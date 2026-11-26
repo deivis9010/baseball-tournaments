@@ -16,7 +16,18 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## In progress
 
-- Nothing. Next up: H2.
+- **H2 — API base (NestJS)** (branch `feat/h2-api-base`)
+  - [x] Workspace `apps/api` and toolchain (Nest CLI, Jest with thresholds) (2026-11-26)
+  - [ ] Validated config, coded errors, structured logs, HTTP security
+  - [ ] Database, health, layered `example` module (disabled in production)
+  - [ ] Docs, ADR 0006, OWASP review
+
+## Pending (deferred on purpose)
+
+- **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
+  module that stores sensitive personal data (players' CURP). It must exist before any such field is
+  persisted.
+- e2e tests for `401`, `403` and another organization on `example`: marked `TODO(H6)` until auth exists.
 
 ## Next
 

@@ -23,6 +23,36 @@ Every error response has the same body:
   never reaches the client.
 - Do not catch an error only to rethrow it unchanged. Catch only to add context or recover.
 
+## Generic codes
+
+The filter keeps the HTTP status of an `HttpException` and maps it to a generic code:
+
+| Status                       | Code                                                         |
+| ---------------------------- | ------------------------------------------------------------ |
+| 400                          | `VALIDATION_FAILED`, or `REQUEST_MALFORMED` when unparseable |
+| 401                          | `UNAUTHENTICATED`                                            |
+| 403                          | `FORBIDDEN`                                                  |
+| 404                          | `ROUTE_NOT_FOUND`                                            |
+| 409                          | `CONFLICT`                                                   |
+| 413                          | `PAYLOAD_TOO_LARGE`                                          |
+| 415                          | `REQUEST_MALFORMED`                                          |
+| 429                          | `RATE_LIMIT_EXCEEDED`                                        |
+| 503                          | `SERVICE_UNAVAILABLE`                                        |
+| any other 4xx                | `REQUEST_REJECTED`                                           |
+| any other 5xx, unknown error | `INTERNAL_ERROR` (`500` for unknown errors)                  |
+
+`REQUEST_MALFORMED` is only for a body or URL that cannot be parsed (invalid JSON, bad
+percent-encoding) and for `415`.
+
+### `VALIDATION_FAILED` details
+
+- `details.fields` lists `{ field, constraints }` (constraint keys, never messages or values). It is
+  present for DTO validation of body, query and params, and may be absent for other `400`s (for
+  example a built-in `Parse*Pipe`). The web must not assume it exists.
+- Field paths come from the client, so a path that does not match `^[A-Za-z0-9_.]{1,64}$` is replaced
+  by `<invalid-field>`.
+- At most 50 fields are reported; when more failed, `details.truncated` is `true`.
+
 ## Validation results versus errors
 
 Game capture distinguishes two levels:

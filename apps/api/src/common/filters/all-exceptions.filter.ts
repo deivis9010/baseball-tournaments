@@ -1,0 +1,102 @@
+import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
+import { AppError } from '../errors/app-error';
+import { ERROR_CODES, type ErrorCode } from '../errors/error-codes';
+import type { ErrorResponse } from '../errors/error-response';
+
+interface ErrorReply {
+  readonly status: number;
+  readonly body: ErrorResponse;
+}
+
+/**
+ * Codes of the HttpException statuses with a meaning of their own (the status is always kept):
+ * 400 VALIDATION_FAILED (REQUEST_MALFORMED when the body or URL cannot be parsed),
+ * 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 ROUTE_NOT_FOUND, 409 CONFLICT, 413 PAYLOAD_TOO_LARGE,
+ * 415 REQUEST_MALFORMED, 429 RATE_LIMIT_EXCEEDED, 503 SERVICE_UNAVAILABLE.
+ * Any other 4xx → REQUEST_REJECTED; any other status → INTERNAL_ERROR (see `defaultCodeFor`).
+ */
+const CODE_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
+  [HttpStatus.BAD_REQUEST]: ERROR_CODES.VALIDATION_FAILED,
+  [HttpStatus.UNAUTHORIZED]: ERROR_CODES.UNAUTHENTICATED,
+  [HttpStatus.FORBIDDEN]: ERROR_CODES.FORBIDDEN,
+  [HttpStatus.NOT_FOUND]: ERROR_CODES.ROUTE_NOT_FOUND,
+  [HttpStatus.CONFLICT]: ERROR_CODES.CONFLICT,
+  [HttpStatus.PAYLOAD_TOO_LARGE]: ERROR_CODES.PAYLOAD_TOO_LARGE,
+  [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: ERROR_CODES.REQUEST_MALFORMED,
+  [HttpStatus.TOO_MANY_REQUESTS]: ERROR_CODES.RATE_LIMIT_EXCEEDED,
+  [HttpStatus.SERVICE_UNAVAILABLE]: ERROR_CODES.SERVICE_UNAVAILABLE,
+};
+
+const INTERNAL_ERROR_REPLY: ErrorReply = {
+  status: HttpStatus.INTERNAL_SERVER_ERROR,
+  body: { code: ERROR_CODES.INTERNAL_ERROR },
+};
+
+/**
+ * Turns every error into the body `{ code, message?, details? }`. Only an `AppError` carries a
+ * message (written by our code); the message of any other error may hold user input or internal
+ * details, so it is dropped. The stack never reaches the client.
+ *
+ * HttpException statuses map to codes as documented in `CODE_BY_STATUS`, keeping the status.
+ * Anything that is not an AppError or HttpException → 500 INTERNAL_ERROR.
+ */
+@Catch()
+export class AllExceptionsFilter implements ExceptionFilter {
+  constructor(private readonly adapterHost: HttpAdapterHost) {}
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const { status, body } = toErrorReply(exception);
+    const response = host.switchToHttp().getResponse<unknown>();
+    this.adapterHost.httpAdapter.reply(response, body, status);
+  }
+}
+
+function toErrorReply(exception: unknown): ErrorReply {
+  if (exception instanceof AppError) return fromAppError(exception);
+  if (exception instanceof HttpException) return fromHttpException(exception);
+  if (isBodyParseError(exception)) {
+    return { status: HttpStatus.BAD_REQUEST, body: { code: ERROR_CODES.REQUEST_MALFORMED } };
+  }
+  // TODO(H2-T4): log the unknown error (with the request id) through the structured logger.
+  return INTERNAL_ERROR_REPLY;
+}
+
+function fromAppError(error: AppError): ErrorReply {
+  return {
+    status: error.status,
+    body: {
+      code: error.code,
+      ...(error.message === '' ? {} : { message: error.message }),
+      ...(error.details === undefined ? {} : { details: error.details }),
+    },
+  };
+}
+
+function fromHttpException(exception: HttpException): ErrorReply {
+  const status = exception.getStatus();
+  if (status === (HttpStatus.BAD_REQUEST as number) && isMalformedRequest(exception)) {
+    return { status, body: { code: ERROR_CODES.REQUEST_MALFORMED } };
+  }
+  const code = CODE_BY_STATUS[status] ?? defaultCodeFor(status);
+  return { status, body: { code } };
+}
+
+/** Any 4xx without a code of its own means "the client must change the request". */
+function defaultCodeFor(status: number): ErrorCode {
+  return status >= 400 && status < 500 ? ERROR_CODES.REQUEST_REJECTED : ERROR_CODES.INTERNAL_ERROR;
+}
+
+/**
+ * The Express adapter wraps the SyntaxError of body-parser (invalid JSON) and the URIError of an
+ * invalid percent-encoding in a BadRequestException, keeping the original error as `cause`.
+ */
+function isMalformedRequest(exception: HttpException): boolean {
+  const { cause } = exception;
+  return cause instanceof SyntaxError || cause instanceof URIError;
+}
+
+/** A body-parser error that reached the filter without being wrapped (for example by another adapter). */
+function isBodyParseError(value: unknown): boolean {
+  return value instanceof Error && 'type' in value && value.type === 'entity.parse.failed';
+}

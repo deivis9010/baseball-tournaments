@@ -51,6 +51,15 @@ export default defineConfig(
   },
 
   {
+    name: 'project/api',
+    files: ['apps/api/**/*.ts'],
+    rules: {
+      // NestJS modules are empty classes whose behavior lives in their decorator.
+      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+    },
+  },
+
+  {
     name: 'project/imports',
     files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
     plugins: { 'import-x': importX },
