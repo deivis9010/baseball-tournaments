@@ -18,9 +18,12 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 - **H2 — API base (NestJS)** (branch `feat/h2-api-base`)
   - [x] Workspace `apps/api` and toolchain (Nest CLI, Jest with thresholds) (2026-11-26)
-  - [ ] Validated config, coded errors, structured logs, HTTP security
+  - [x] Validated config, coded errors, structured logs, HTTP security (2026-11-27)
   - [ ] Database, health, layered `example` module (disabled in production)
-  - [ ] Docs, ADR 0006, OWASP review
+  - [ ] Docs, ADR 0006, OWASP review. The ADR must record: Nest 12 ESM-only + Jest VM modules flag
+        (warning silenced, revisit in H5); `rejectOutsidePrefix` (unprefixed routes → JSON 404);
+        `TRUST_PROXY=true` means one hop; helmet CSP `upgrade-insecure-requests` breaks Swagger over
+        plain-http LAN IPs; health without terminus; `example` disabled in production.
 
 ## Pending (deferred on purpose)
 

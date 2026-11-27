@@ -1,0 +1,127 @@
+import { Writable } from 'node:stream';
+import { describe, expect, it } from '@jest/globals';
+import { pino, type LoggerOptions } from 'pino';
+import type { Options } from 'pino-http';
+import { buildLoggerParams, levelForResponse, serializeRequest } from '../../../../src/common/logging/logger-params';
+import { LOG_CENSOR, LOG_REDACT_PATHS } from '../../../../src/common/logging/log-redaction';
+
+const fakeRequest = {};
+
+/** The pino-http options of the params (always an object in our config). */
+function pinoHttpOptionsOf(nodeEnv: 'development' | 'test' | 'production'): Options {
+  const { pinoHttp } = buildLoggerParams({ logLevel: 'info', nodeEnv });
+  if (pinoHttp === undefined || Array.isArray(pinoHttp) || !('level' in pinoHttp)) {
+    throw new Error('expected pino-http options');
+  }
+  return pinoHttp;
+}
+
+/** A pino logger with the redaction of the app that writes its lines to memory. */
+function buildMemoryLogger(redact: LoggerOptions['redact']): { logger: pino.Logger; lines: string[] } {
+  const lines: string[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback): void {
+      lines.push(chunk.toString());
+      callback();
+    },
+  });
+  return { logger: pino({ level: 'info', redact }, stream), lines };
+}
+
+describe('buildLoggerParams', () => {
+  it('uses the configured log level', () => {
+    const { pinoHttp } = buildLoggerParams({ logLevel: 'warn', nodeEnv: 'production' });
+
+    expect(pinoHttp).toMatchObject({ level: 'warn' });
+  });
+
+  it('uses pino-pretty only in development', () => {
+    const options = pinoHttpOptionsOf('development');
+
+    expect(options.transport).toMatchObject({ target: 'pino-pretty' });
+  });
+
+  it.each(['test', 'production'] as const)('writes plain JSON without transport in %s', (nodeEnv) => {
+    const options = pinoHttpOptionsOf(nodeEnv);
+
+    expect(options.transport).toBeUndefined();
+  });
+
+  it('redacts the authorization and cookie headers, set-cookie, passwords and tokens', async () => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({
+      req: { headers: { authorization: 'Bearer fake-token', cookie: 'sid=fake', accept: 'application/json' } },
+      res: { headers: { 'set-cookie': 'sid=fake' } },
+      body: { password: 'fake-password', token: 'fake-token' },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged: unknown = JSON.parse(lines.join(''));
+    expect(logged).toMatchObject({
+      req: { headers: { authorization: LOG_CENSOR, cookie: LOG_CENSOR, accept: 'application/json' } },
+      res: { headers: { 'set-cookie': LOG_CENSOR } },
+      body: { password: LOG_CENSOR, token: LOG_CENSOR },
+    });
+    expect(lines.join('')).not.toContain('fake-token');
+  });
+
+  it('configures every exported redact path', () => {
+    const options = pinoHttpOptionsOf('production');
+
+    expect(options.redact).toEqual({ paths: [...LOG_REDACT_PATHS], censor: LOG_CENSOR });
+  });
+});
+
+describe('serializeRequest', () => {
+  it('keeps id, method, path, headers and remote address and drops the query string', () => {
+    const serialized = serializeRequest({
+      id: 'fake-id',
+      method: 'GET',
+      url: '/fake?token=fake-token',
+      headers: { accept: 'application/json' },
+      remoteAddress: '127.0.0.1',
+      query: { token: 'fake-token' },
+      params: {},
+      remotePort: 1234,
+    } as Parameters<typeof serializeRequest>[0]);
+
+    expect(serialized).toEqual({
+      id: 'fake-id',
+      method: 'GET',
+      url: '/fake',
+      headers: { accept: 'application/json' },
+      remoteAddress: '127.0.0.1',
+    });
+  });
+
+  it('drops the raw incoming x-request-id header and keeps the other headers', () => {
+    const serialized = serializeRequest({
+      id: 'fake-final-id',
+      headers: { 'x-request-id': 'fake-raw-id', accept: 'application/json' },
+    });
+
+    expect(serialized.headers).toEqual({ accept: 'application/json' });
+    expect(serialized.id).toBe('fake-final-id');
+  });
+
+  it('keeps a url without query string as it is', () => {
+    const serialized = serializeRequest({ url: '/fake' });
+
+    expect(serialized.url).toBe('/fake');
+  });
+});
+
+describe('levelForResponse', () => {
+  it.each([
+    [200, 'info'],
+    [404, 'warn'],
+    [500, 'error'],
+  ] as const)('logs a %i response at %s', (statusCode, level) => {
+    expect(levelForResponse(fakeRequest, { statusCode })).toBe(level);
+  });
+
+  it('logs a failed response at error', () => {
+    expect(levelForResponse(fakeRequest, { statusCode: 200 }, new Error('fake'))).toBe('error');
+  });
+});

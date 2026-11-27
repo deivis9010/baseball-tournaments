@@ -1,13 +1,35 @@
-import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import type { IncomingHttpHeaders } from 'node:http';
+import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Inject } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { PinoLogger } from 'nestjs-pino';
 import { AppError } from '../errors/app-error';
 import { ERROR_CODES, type ErrorCode } from '../errors/error-codes';
 import type { ErrorResponse } from '../errors/error-response';
+import { withoutQuery } from '../logging/logger-params';
+import { REQUEST_ID_HEADER, resolveRequestId } from '../logging/request-id';
 
 interface ErrorReply {
   readonly status: number;
   readonly body: ErrorResponse;
+  /** True only for errors our code does not know (they are logged; expected 4xx are not). */
+  readonly unexpected?: boolean;
 }
+
+/**
+ * The part of the request the filter reads. `id` and `log` are set by pino-http (see `genReqId`);
+ * `log` is set on every request its middleware has seen, which will then get a response log line.
+ */
+interface RequestWithId {
+  readonly id?: unknown;
+  readonly log?: unknown;
+  readonly method?: unknown;
+  readonly url?: unknown;
+  readonly originalUrl?: unknown;
+  readonly headers?: IncomingHttpHeaders;
+}
+
+/** The part of `PinoLogger` the filter uses. */
+export type FilterLogger = Pick<PinoLogger, 'error' | 'warn' | 'setContext'>;
 
 /**
  * Codes of the HttpException statuses with a meaning of their own (the status is always kept):
@@ -28,9 +50,10 @@ const CODE_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: ERROR_CODES.SERVICE_UNAVAILABLE,
 };
 
-const INTERNAL_ERROR_REPLY: ErrorReply = {
+const UNEXPECTED_ERROR_REPLY: ErrorReply = {
   status: HttpStatus.INTERNAL_SERVER_ERROR,
   body: { code: ERROR_CODES.INTERNAL_ERROR },
+  unexpected: true,
 };
 
 /**
@@ -40,16 +63,54 @@ const INTERNAL_ERROR_REPLY: ErrorReply = {
  *
  * HttpException statuses map to codes as documented in `CODE_BY_STATUS`, keeping the status.
  * Anything that is not an AppError or HttpException → 500 INTERNAL_ERROR.
+ *
+ * Every error response carries `x-request-id`. Errors raised before the logger middleware (invalid
+ * JSON, body too large) have no id yet, so one is resolved here. Unknown errors are logged at
+ * `error` with the request id and the error (stack included). Expected errors are logged by the
+ * request log of pino-http, except when the error came before its middleware (body-parser: 400
+ * REQUEST_MALFORMED, 413 PAYLOAD_TOO_LARGE). Those requests have no `req.log` (the marker pino-http
+ * sets on every request it sees), so the filter logs them at `warn` with only method, path (no
+ * query string), request id and code. Detecting the missing marker, instead of listing codes, also
+ * covers any future error raised before the logger. The body and headers are never logged.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  constructor(private readonly adapterHost: HttpAdapterHost) {}
+  constructor(
+    private readonly adapterHost: HttpAdapterHost,
+    @Inject(PinoLogger) private readonly logger: FilterLogger,
+  ) {
+    this.logger.setContext(AllExceptionsFilter.name);
+  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const { status, body } = toErrorReply(exception);
-    const response = host.switchToHttp().getResponse<unknown>();
-    this.adapterHost.httpAdapter.reply(response, body, status);
+    const http = host.switchToHttp();
+    const request = http.getRequest<RequestWithId>();
+    const response = http.getResponse<unknown>();
+    const { status, body, unexpected } = toErrorReply(exception);
+    const requestId = requestIdOf(request);
+
+    if (unexpected === true) {
+      this.logger.error({ err: exception, reqId: requestId }, 'Unexpected error');
+    } else if (request.log === undefined) {
+      this.logger.warn(
+        { reqId: requestId, method: request.method, path: pathOf(request), code: body.code },
+        'Request rejected before the request logger',
+      );
+    }
+    const { httpAdapter } = this.adapterHost;
+    httpAdapter.setHeader(response, REQUEST_ID_HEADER, requestId);
+    httpAdapter.reply(response, body, status);
   }
+}
+
+/** The id pino-http gave the request, or a new one when the error came before its middleware. */
+function requestIdOf(request: RequestWithId): string {
+  return typeof request.id === 'string' ? request.id : resolveRequestId(request.headers ?? {});
+}
+
+function pathOf(request: RequestWithId): string | undefined {
+  const url = typeof request.originalUrl === 'string' ? request.originalUrl : request.url;
+  return typeof url === 'string' ? withoutQuery(url) : undefined;
 }
 
 function toErrorReply(exception: unknown): ErrorReply {
@@ -58,8 +119,7 @@ function toErrorReply(exception: unknown): ErrorReply {
   if (isBodyParseError(exception)) {
     return { status: HttpStatus.BAD_REQUEST, body: { code: ERROR_CODES.REQUEST_MALFORMED } };
   }
-  // TODO(H2-T4): log the unknown error (with the request id) through the structured logger.
-  return INTERNAL_ERROR_REPLY;
+  return UNEXPECTED_ERROR_REPLY;
 }
 
 function fromAppError(error: AppError): ErrorReply {

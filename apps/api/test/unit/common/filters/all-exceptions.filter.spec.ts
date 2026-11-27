@@ -20,7 +20,7 @@ import { ValidationError } from 'class-validator';
 import { AppError } from '../../../../src/common/errors/app-error';
 import { ERROR_CODES } from '../../../../src/common/errors/error-codes';
 import { validationExceptionFactory } from '../../../../src/common/errors/validation-exception.factory';
-import { AllExceptionsFilter } from '../../../../src/common/filters/all-exceptions.filter';
+import { AllExceptionsFilter, type FilterLogger } from '../../../../src/common/filters/all-exceptions.filter';
 
 function buildValidationError(fields: Partial<ValidationError>): ValidationError {
   return Object.assign(new ValidationError(), { children: [] }, fields);
@@ -32,18 +32,54 @@ interface RecordedReply {
   readonly status: number | undefined;
 }
 
-/** The only part of the HTTP adapter the filter uses; it records the reply instead of sending it. */
-type RecordingAdapter = Pick<HttpServer, 'reply'> & { readonly replies: RecordedReply[] };
+/** The only part of the HTTP adapter the filter uses; it records replies and headers instead of sending them. */
+type RecordingAdapter = Pick<HttpServer, 'reply' | 'setHeader'> & {
+  readonly replies: RecordedReply[];
+  readonly headers: Map<string, string>;
+};
 
 function buildRecordingAdapter(): RecordingAdapter {
   const replies: RecordedReply[] = [];
+  const headers = new Map<string, string>();
   return {
     replies,
+    headers,
     reply(response: unknown, body: unknown, status?: number): void {
       replies.push({ response, body, status });
     },
+    setHeader(_response: unknown, name: string, value: string): void {
+      headers.set(name, value);
+    },
   };
 }
+
+interface LoggedError {
+  readonly obj: unknown;
+  readonly msg: string | undefined;
+}
+
+/** The only part of PinoLogger the filter uses; it records the error and warn logs. */
+type RecordingLogger = FilterLogger & { readonly errors: LoggedError[]; readonly warnings: LoggedError[] };
+
+function buildRecordingLogger(): RecordingLogger {
+  const errors: LoggedError[] = [];
+  const warnings: LoggedError[] = [];
+  return {
+    errors,
+    warnings,
+    error(obj: unknown, msg?: string): void {
+      errors.push({ obj, msg });
+    },
+    warn(obj: unknown, msg?: string): void {
+      warnings.push({ obj, msg });
+    },
+    setContext(): void {
+      // The context name is irrelevant for these tests.
+    },
+  };
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function notUsedByTheFilter(): never {
   throw new Error('fake ArgumentsHost: not used by the filter');
@@ -70,23 +106,104 @@ function buildHttpHost(request: unknown, response: unknown): ArgumentsHost {
 }
 
 describe('AllExceptionsFilter', () => {
-  const fakeRequest = { method: 'GET', url: '/fake' };
+  // `log` is the marker pino-http sets on every request it has seen (and will log itself).
+  const fakeRequest = { method: 'GET', url: '/fake', id: 'fake-request-id', log: {}, headers: {} };
   const fakeResponse = { fake: 'response' };
   let adapter: RecordingAdapter;
+  let logger: RecordingLogger;
   let filter: AllExceptionsFilter;
 
   beforeEach(() => {
     adapter = buildRecordingAdapter();
+    logger = buildRecordingLogger();
     const adapterHost = new HttpAdapterHost();
-    // The filter only calls `reply`; a full adapter needs a real HTTP server. The single cast is on purpose.
+    // The filter only calls `reply` and `setHeader`; a full adapter needs a real HTTP server. The single cast is on purpose.
     adapterHost.httpAdapter = adapter as unknown as HttpAdapterHost['httpAdapter'];
-    filter = new AllExceptionsFilter(adapterHost);
+    filter = new AllExceptionsFilter(adapterHost, logger);
   });
 
-  function replyTo(exception: unknown): RecordedReply | undefined {
-    filter.catch(exception, buildHttpHost(fakeRequest, fakeResponse));
+  function replyTo(exception: unknown, request: unknown = fakeRequest): RecordedReply | undefined {
+    filter.catch(exception, buildHttpHost(request, fakeResponse));
     return adapter.replies[0];
   }
+
+  it('logs an unknown error with the request id and the error', () => {
+    const error = new Error('fake internal detail');
+
+    replyTo(error);
+
+    expect(logger.errors).toEqual([{ obj: { err: error, reqId: 'fake-request-id' }, msg: 'Unexpected error' }]);
+  });
+
+  it('does not log an expected 4xx error', () => {
+    replyTo(new NotFoundException());
+
+    expect(logger.errors).toEqual([]);
+  });
+
+  it('does not log an AppError', () => {
+    replyTo(new AppError(ERROR_CODES.CONFLICT, 409));
+
+    expect(logger.errors).toEqual([]);
+  });
+
+  it('does not warn about an expected error of a request the request logger has seen', () => {
+    replyTo(new NotFoundException());
+
+    expect(logger.warnings).toEqual([]);
+  });
+
+  it('warns with only method, path, request id and code about an error raised before the request logger', () => {
+    const request = {
+      method: 'POST',
+      originalUrl: '/api/fake?token=fake-token',
+      url: '/api/fake?token=fake-token',
+      headers: { 'x-request-id': 'fake-incoming-id', cookie: 'sid=fake' },
+      body: { password: 'fake-password' },
+    };
+
+    replyTo(new PayloadTooLargeException(), request);
+
+    expect(logger.warnings).toEqual([
+      {
+        obj: { reqId: 'fake-incoming-id', method: 'POST', path: '/api/fake', code: 'PAYLOAD_TOO_LARGE' },
+        msg: 'Request rejected before the request logger',
+      },
+    ]);
+  });
+
+  it('falls back to url for the path when originalUrl is missing', () => {
+    replyTo(new BadRequestException('fake', { cause: new SyntaxError('fake') }), { url: '/api/fake', headers: {} });
+
+    expect(logger.warnings[0]?.obj).toMatchObject({ path: '/api/fake', code: 'REQUEST_MALFORMED' });
+  });
+
+  it('logs an unknown error raised before the request logger only at error', () => {
+    replyTo(new Error('fake'), { headers: {} });
+
+    expect(logger.warnings).toEqual([]);
+    expect(logger.errors).toHaveLength(1);
+  });
+
+  it('sets the request id given by the logger middleware on the error response', () => {
+    replyTo(new NotFoundException());
+
+    expect(adapter.headers.get('x-request-id')).toBe('fake-request-id');
+  });
+
+  it('resolves a request id when the error came before the logger middleware', () => {
+    const request = { headers: { 'x-request-id': 'fake-incoming-id' } };
+
+    replyTo(new PayloadTooLargeException(), request);
+
+    expect(adapter.headers.get('x-request-id')).toBe('fake-incoming-id');
+  });
+
+  it('generates a request id when the request has neither id nor headers', () => {
+    replyTo(new Error('fake'), {});
+
+    expect(adapter.headers.get('x-request-id')).toMatch(UUID_PATTERN);
+  });
 
   it('answers an AppError with its own status, code, message and details', () => {
     const error = new AppError(ERROR_CODES.SERVICE_UNAVAILABLE, 503, { retryAfterSeconds: 30 }, 'fake reason');
