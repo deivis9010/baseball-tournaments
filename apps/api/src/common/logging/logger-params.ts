@@ -1,7 +1,9 @@
 import type { ServerResponse } from 'node:http';
 import type { Params } from 'nestjs-pino';
 import type { LevelWithSilent } from 'pino';
+import { GLOBAL_PREFIX } from '../../core/bootstrap/configure-app';
 import type { AppConfigService } from '../../core/config/app-config.service';
+import { HEALTH_ROUTE } from '../../core/health/health.constants';
 import { LOG_CENSOR, LOG_REDACT_PATHS } from './log-redaction';
 import { genReqId, REQUEST_ID_HEADER } from './request-id';
 
@@ -49,15 +51,39 @@ export function withoutQuery(url: string): string {
   return queryStart === -1 ? url : url.slice(0, queryStart);
 }
 
-/** 5xx or a failed response → error; 4xx (the client must change the request) → warn; else info. */
+/** The part of the request `levelForResponse` reads (`originalUrl` is set by Express). */
+export interface LevelRequest {
+  readonly method?: unknown;
+  readonly url?: unknown;
+  readonly originalUrl?: unknown;
+}
+
+const HEALTH_PATH = `/${GLOBAL_PREFIX}/${HEALTH_ROUTE}`;
+
+/**
+ * 5xx or a failed response → error; 4xx (the client must change the request) → warn; else info.
+ * A successful `GET /api/health` → silent (no log line): platform probes poll it every few seconds
+ * and would flood the logs. A failed one (503) is still logged.
+ *
+ * This is done here and not with `autoLogging.ignore`, because pino-http calls `ignore` when the
+ * request arrives, before the status is known, so it would hide the failures too.
+ */
 export function levelForResponse(
-  _req: unknown,
+  req: LevelRequest,
   res: Pick<ServerResponse, 'statusCode'>,
   error?: Error,
 ): LevelWithSilent {
   if (error !== undefined || res.statusCode >= 500) return 'error';
   if (res.statusCode >= 400) return 'warn';
+  if (isHealthCheck(req)) return 'silent';
   return 'info';
+}
+
+function isHealthCheck(req: LevelRequest): boolean {
+  const url = typeof req.originalUrl === 'string' ? req.originalUrl : req.url;
+  if (req.method !== 'GET' || typeof url !== 'string') return false;
+  const path = withoutQuery(url);
+  return path === HEALTH_PATH || path === `${HEALTH_PATH}/`;
 }
 
 type LoggerConfig = Pick<AppConfigService, 'logLevel' | 'nodeEnv'>;
@@ -74,7 +100,6 @@ export function buildLoggerParams(config: LoggerConfig): Params {
       customLogLevel: levelForResponse,
       redact: { paths: [...LOG_REDACT_PATHS], censor: LOG_CENSOR },
       serializers: { req: serializeRequest },
-      // TODO(H2-T7): skip the automatic request logs of /api/health with `autoLogging.ignore`.
       ...(config.nodeEnv === 'development'
         ? { transport: { target: 'pino-pretty', options: { singleLine: true } } }
         : {}),

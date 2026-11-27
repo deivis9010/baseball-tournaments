@@ -7,9 +7,10 @@ import { AppLoggerModule } from './common/logging/logger.module';
 import { AppThrottlerModule } from './common/security/throttler.config';
 import { AppConfigModule } from './core/config/config.module';
 import { DatabaseModule } from './core/database/database.module';
+import { HealthModule } from './core/health/health.module';
 
 @Module({
-  imports: [AppConfigModule, AppLoggerModule, AppThrottlerModule, DatabaseModule],
+  imports: [AppConfigModule, AppLoggerModule, AppThrottlerModule, DatabaseModule, HealthModule],
   providers: [
     // Registered as providers (not with useGlobal* in main.ts) so every app built from AppModule,
     // including the e2e tests, gets the same error handling, validation and rate limit.

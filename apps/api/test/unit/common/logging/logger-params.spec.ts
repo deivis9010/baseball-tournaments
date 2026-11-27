@@ -124,4 +124,29 @@ describe('levelForResponse', () => {
   it('logs a failed response at error', () => {
     expect(levelForResponse(fakeRequest, { statusCode: 200 }, new Error('fake'))).toBe('error');
   });
+
+  it.each(['/api/health', '/api/health/', '/api/health?probe=fake'])('does not log a successful GET %s', (url) => {
+    expect(levelForResponse({ method: 'GET', originalUrl: url }, { statusCode: 200 })).toBe('silent');
+  });
+
+  it('reads the path from url when originalUrl is missing', () => {
+    expect(levelForResponse({ method: 'GET', url: '/api/health' }, { statusCode: 200 })).toBe('silent');
+  });
+
+  it('logs a failed health check at error', () => {
+    expect(levelForResponse({ method: 'GET', originalUrl: '/api/health' }, { statusCode: 503 })).toBe('error');
+  });
+
+  it('logs a rate-limited health check at warn', () => {
+    expect(levelForResponse({ method: 'GET', originalUrl: '/api/health' }, { statusCode: 429 })).toBe('warn');
+  });
+
+  it.each([
+    ['POST', '/api/health'],
+    ['GET', '/api/healthz'],
+    ['GET', '/api/health/fake'],
+    ['GET', '/health'],
+  ])('logs a successful %s %s at info', (method, url) => {
+    expect(levelForResponse({ method, originalUrl: url }, { statusCode: 200 })).toBe('info');
+  });
 });
