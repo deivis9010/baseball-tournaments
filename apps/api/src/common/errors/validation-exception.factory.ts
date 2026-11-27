@@ -35,6 +35,7 @@ function collectFieldErrors(errors: readonly ValidationError[], parentPath: stri
   });
 }
 
-function toSafeField(path: string): string {
+/** The field path itself when it is safe to reflect back to the client, otherwise the placeholder. */
+export function toSafeField(path: string): string {
   return SAFE_FIELD_PATH.test(path) ? path : INVALID_FIELD_PLACEHOLDER;
 }

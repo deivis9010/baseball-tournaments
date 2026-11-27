@@ -29,7 +29,7 @@ interface RequestWithId {
 }
 
 /** The part of `PinoLogger` the filter uses. */
-export type FilterLogger = Pick<PinoLogger, 'error' | 'warn' | 'setContext'>;
+export type FilterLogger = Pick<PinoLogger, 'error' | 'warn' | 'debug' | 'setContext'>;
 
 /**
  * Codes of the HttpException statuses with a meaning of their own (the status is always kept):
@@ -72,6 +72,9 @@ const UNEXPECTED_ERROR_REPLY: ErrorReply = {
  * sets on every request it sees), so the filter logs them at `warn` with only method, path (no
  * query string), request id and code. Detecting the missing marker, instead of listing codes, also
  * covers any future error raised before the logger. The body and headers are never logged.
+ * A 404 ROUTE_NOT_FOUND raised before the logger (a path outside `/api`, see `rejectOutsidePrefix`)
+ * is logged at `debug` instead: those requests skip the rate limit, so a scanner could otherwise
+ * fill the logs with warnings.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -92,10 +95,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (unexpected === true) {
       this.logger.error({ err: exception, reqId: requestId }, 'Unexpected error');
     } else if (request.log === undefined) {
-      this.logger.warn(
-        { reqId: requestId, method: request.method, path: pathOf(request), code: body.code },
-        'Request rejected before the request logger',
-      );
+      const fields = { reqId: requestId, method: request.method, path: pathOf(request), code: body.code };
+      if (body.code === ERROR_CODES.ROUTE_NOT_FOUND) {
+        this.logger.debug(fields, 'Request rejected before the request logger');
+      } else {
+        this.logger.warn(fields, 'Request rejected before the request logger');
+      }
     }
     const { httpAdapter } = this.adapterHost;
     httpAdapter.setHeader(response, REQUEST_ID_HEADER, requestId);

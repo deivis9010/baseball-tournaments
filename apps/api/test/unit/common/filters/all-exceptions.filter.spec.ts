@@ -58,20 +58,29 @@ interface LoggedError {
   readonly msg: string | undefined;
 }
 
-/** The only part of PinoLogger the filter uses; it records the error and warn logs. */
-type RecordingLogger = FilterLogger & { readonly errors: LoggedError[]; readonly warnings: LoggedError[] };
+/** The only part of PinoLogger the filter uses; it records the error, warn and debug logs. */
+type RecordingLogger = FilterLogger & {
+  readonly errors: LoggedError[];
+  readonly warnings: LoggedError[];
+  readonly debugs: LoggedError[];
+};
 
 function buildRecordingLogger(): RecordingLogger {
   const errors: LoggedError[] = [];
   const warnings: LoggedError[] = [];
+  const debugs: LoggedError[] = [];
   return {
     errors,
     warnings,
+    debugs,
     error(obj: unknown, msg?: string): void {
       errors.push({ obj, msg });
     },
     warn(obj: unknown, msg?: string): void {
       warnings.push({ obj, msg });
+    },
+    debug(obj: unknown, msg?: string): void {
+      debugs.push({ obj, msg });
     },
     setContext(): void {
       // The context name is irrelevant for these tests.
@@ -176,6 +185,33 @@ describe('AllExceptionsFilter', () => {
     replyTo(new BadRequestException('fake', { cause: new SyntaxError('fake') }), { url: '/api/fake', headers: {} });
 
     expect(logger.warnings[0]?.obj).toMatchObject({ path: '/api/fake', code: 'REQUEST_MALFORMED' });
+  });
+
+  it('logs a 404 raised before the request logger at debug, not warn', () => {
+    const request = { method: 'GET', originalUrl: '/fake-scan?probe=fake', headers: { 'x-request-id': 'fake-id' } };
+
+    replyTo(new NotFoundException(), request);
+
+    expect(logger.warnings).toEqual([]);
+    expect(logger.debugs).toEqual([
+      {
+        obj: { reqId: 'fake-id', method: 'GET', path: '/fake-scan', code: 'ROUTE_NOT_FOUND' },
+        msg: 'Request rejected before the request logger',
+      },
+    ]);
+  });
+
+  it('keeps warn for a malformed body raised before the request logger', () => {
+    replyTo(new BadRequestException('fake', { cause: new SyntaxError('fake') }), { url: '/api/fake', headers: {} });
+
+    expect(logger.debugs).toEqual([]);
+    expect(logger.warnings).toHaveLength(1);
+  });
+
+  it('does not log at debug a 404 of a request the request logger has seen', () => {
+    replyTo(new NotFoundException());
+
+    expect(logger.debugs).toEqual([]);
   });
 
   it('logs an unknown error raised before the request logger only at error', () => {

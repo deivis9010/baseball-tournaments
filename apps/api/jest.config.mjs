@@ -1,17 +1,36 @@
 // @ts-check
 // Plain ESM config so Jest does not need ts-node to read it.
 
-/** @type {import('jest').Config} */
-const config = {
-  rootDir: '.',
+/** Options shared by both projects. */
+const shared = {
+  rootDir: import.meta.dirname,
   testEnvironment: 'node',
   // Provides the required environment variables to every test, so no .env file is needed.
   setupFiles: ['<rootDir>/test/helpers/set-test-env.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
-  testMatch: ['<rootDir>/test/**/*.spec.ts', '<rootDir>/test/**/*.e2e-spec.ts'],
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },
+};
+
+/** @type {import('jest').Config} */
+const config = {
+  rootDir: '.',
+  // Two projects so only the tests that need MongoDB start it: Jest runs a project's global setup
+  // only when at least one of its tests is selected (`npm run test:unit` never starts MongoDB).
+  projects: [
+    { ...shared, displayName: 'unit', testMatch: ['<rootDir>/test/unit/**/*.spec.ts'] },
+    {
+      ...shared,
+      displayName: 'db',
+      testMatch: ['<rootDir>/test/integration/**/*.spec.ts', '<rootDir>/test/e2e/**/*.e2e-spec.ts'],
+      // Starts one in-memory replica set for the whole run (unless MONGODB_TEST_URI is set).
+      globalSetup: '<rootDir>/test/global-setup.ts',
+      globalTeardown: '<rootDir>/test/global-teardown.ts',
+      // Building the app connects to MongoDB, slower than a unit test.
+      testTimeout: 20_000,
+    },
+  ],
   collectCoverageFrom: ['src/**/*.ts', '!src/main.ts'],
   coverageDirectory: 'coverage',
   coverageThreshold: {

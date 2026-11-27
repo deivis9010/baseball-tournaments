@@ -23,7 +23,11 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - [ ] Docs, ADR 0006, OWASP review. The ADR must record: Nest 12 ESM-only + Jest VM modules flag
         (warning silenced, revisit in H5); `rejectOutsidePrefix` (unprefixed routes → JSON 404);
         `TRUST_PROXY=true` means one hop; helmet CSP `upgrade-insecure-requests` breaks Swagger over
-        plain-http LAN IPs; health without terminus; `example` disabled in production.
+        plain-http LAN IPs; health without terminus; `example` disabled in production;
+        `strictQuery: 'throw'` (fail closed); tests on mongodb-memory-server (Mongo 8.2.6) with the
+        `MONGODB_TEST_URI` opt-in; local Docker Mongo on port 27018 (27017 is often taken by a
+        native MongoDB service on Windows).
+  - [ ] Task 8: map mongoose `CastError`/`ValidationError` to `400 VALIDATION_FAILED` (no values).
 
 ## Pending (deferred on purpose)
 
