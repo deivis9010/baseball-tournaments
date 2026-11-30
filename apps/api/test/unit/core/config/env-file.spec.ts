@@ -14,7 +14,7 @@ describe('shouldIgnoreEnvFile', () => {
     expect(ignored).toBe(false);
   });
 
-  it('reads the env file when NODE_ENV is not set, because development is the default', () => {
+  it('reads the env file when NODE_ENV is not set, because locally the file is what sets it', () => {
     const ignored = shouldIgnoreEnvFile(undefined);
 
     expect(ignored).toBe(false);

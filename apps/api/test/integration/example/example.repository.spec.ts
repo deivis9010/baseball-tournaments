@@ -147,6 +147,39 @@ describe('ExampleRepository (integration)', () => {
     expect(error).toMatchObject({ name: 'ValidationError' });
   });
 
+  it('removes the description from the document when the update sets it to null', async () => {
+    const created = await repository.create(buildExampleInput());
+
+    const updated = await repository.update(created.id, { description: null });
+
+    const stored = await exampleModel.collection.findOne({ _id: new Types.ObjectId(created.id) });
+    expect(updated).not.toHaveProperty('description');
+    expect(stored).not.toHaveProperty('description');
+  });
+
+  it('removes the description and sets the name in the same update', async () => {
+    const created = await repository.create(buildExampleInput());
+
+    const updated = await repository.update(created.id, { name: 'Example renamed', description: null });
+
+    expect(updated).toMatchObject({ name: 'Example renamed' });
+    expect(updated).not.toHaveProperty('description');
+  });
+
+  it('never stores an empty description on create', async () => {
+    const error = await errorOf(repository.create(buildExampleInput({ description: '' })));
+
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minlength' } } });
+  });
+
+  it('never stores an empty description on update', async () => {
+    const created = await repository.create(buildExampleInput());
+
+    const error = await errorOf(repository.update(created.id, { description: '' }));
+
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minlength' } } });
+  });
+
   it('returns null when updating a missing id', async () => {
     expect(await repository.update(MISSING_ID, { name: 'Example missing' })).toBeNull();
   });

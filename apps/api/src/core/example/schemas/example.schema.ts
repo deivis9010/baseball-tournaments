@@ -18,7 +18,8 @@ export class Example {
   @Prop({ type: String, required: true, unique: true, trim: true, minlength: 1, maxlength: EXAMPLE_NAME_MAX_LENGTH })
   name!: string;
 
-  @Prop({ type: String, maxlength: EXAMPLE_DESCRIPTION_MAX_LENGTH })
+  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
+  @Prop({ type: String, minlength: 1, maxlength: EXAMPLE_DESCRIPTION_MAX_LENGTH })
   description?: string;
 }
 

@@ -4,12 +4,8 @@ import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key
 import type { Page, PageRequest } from '../../../../src/common/database/page';
 import { AppError } from '../../../../src/common/errors/app-error';
 import { toExampleResponse } from '../../../../src/core/example/dto/example-response.dto';
-import {
-  type CreateExampleInput,
-  type ExampleRecord,
-  ExampleRepository,
-  type UpdateExampleInput,
-} from '../../../../src/core/example/example.repository';
+import { ExampleRepository } from '../../../../src/core/example/example.repository';
+import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from '../../../../src/core/example/example.types';
 import { ExampleService } from '../../../../src/core/example/example.service';
 import { buildExampleInput } from '../../../builders/example.builder';
 

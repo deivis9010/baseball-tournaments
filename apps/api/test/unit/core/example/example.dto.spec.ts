@@ -202,6 +202,12 @@ describe('toCreateExampleInput', () => {
 
     expect(toCreateExampleInput(dto)).not.toHaveProperty('description');
   });
+
+  it('leaves out a description of only spaces, because empty means no description', () => {
+    const dto = plainToInstance(CreateExampleDto, { name: 'Fake name', description: '   ' });
+
+    expect(toCreateExampleInput(dto)).toEqual({ name: 'Fake name' });
+  });
 });
 
 describe('toUpdateExampleInput', () => {
@@ -218,6 +224,12 @@ describe('toUpdateExampleInput', () => {
     const dto = plainToInstance(UpdateExampleDto, { name: 'Fake name', description: 'Fake description' });
 
     expect(toUpdateExampleInput(dto)).toEqual({ name: 'Fake name', description: 'Fake description' });
+  });
+
+  it('maps a description of only spaces to null, which means remove it', () => {
+    const dto = plainToInstance(UpdateExampleDto, { description: '   ' });
+
+    expect(toUpdateExampleInput(dto)).toEqual({ description: null });
   });
 
   it('rejects a body without fields with 400 VALIDATION_FAILED and atLeastOneField', () => {

@@ -2,7 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { DEFAULT_DEV_CORS_ORIGINS, EnvSchema } from './env.schema';
 
-/** Empty variables (`PORT=` in a .env file) count as not set, so their default applies. */
+/** Empty variables (`PORT=` in a .env file) count as not set: their default applies, or a required one fails. */
 function withoutEmptyValues(raw: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined && value !== ''));
 }

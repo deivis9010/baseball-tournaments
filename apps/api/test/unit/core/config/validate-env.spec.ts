@@ -100,6 +100,30 @@ describe('validateEnv', () => {
     expect(act).not.toThrow(/S3cretPass|fake-user/);
   });
 
+  it('rejects a missing NODE_ENV instead of falling back to development', () => {
+    const raw = buildRawEnv({ NODE_ENV: undefined });
+
+    const act = (): unknown => validateEnv(raw);
+
+    expect(act).toThrow(/NODE_ENV \(isDefined/);
+  });
+
+  it('rejects an empty NODE_ENV instead of falling back to development', () => {
+    const raw = buildRawEnv({ NODE_ENV: '' });
+
+    const act = (): unknown => validateEnv(raw);
+
+    expect(act).toThrow(/NODE_ENV \(isDefined/);
+  });
+
+  it.each(['development', 'test', 'production'])('accepts NODE_ENV %s', (nodeEnv) => {
+    const raw = buildRawEnv({ NODE_ENV: nodeEnv, CORS_ORIGINS: 'https://app.example.com' });
+
+    const env = validateEnv(raw);
+
+    expect(env.NODE_ENV).toBe(nodeEnv);
+  });
+
   it('rejects an unknown NODE_ENV', () => {
     const raw = buildRawEnv({ NODE_ENV: 'staging' });
 
@@ -114,7 +138,6 @@ describe('validateEnv', () => {
     const env = validateEnv(raw);
 
     expect(env).toMatchObject({
-      NODE_ENV: 'development',
       PORT: 3000,
       CORS_ORIGINS: ['http://localhost:5173'],
       RATE_LIMIT_TTL_MS: 60000,

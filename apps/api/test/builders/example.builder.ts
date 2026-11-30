@@ -1,4 +1,4 @@
-import type { CreateExampleInput } from '../../src/core/example/example.repository';
+import type { CreateExampleInput } from '../../src/core/example/example.types';
 
 let sequence = 0;
 

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { ExampleRecord } from '../example.repository';
+import type { ExampleRecord } from '../example.types';
 
 /** An example as the API returns it: only public fields, dates as ISO 8601 strings in UTC. */
 export interface ExampleResponse {

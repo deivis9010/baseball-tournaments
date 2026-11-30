@@ -60,16 +60,21 @@ describe('importInNodeEnvs', () => {
     expect(imports).toEqual([]);
   });
 
-  it('leaves the module out when NODE_ENV is empty, although the config falls back to development', async () => {
-    const imports = await importedModulesWith('');
-
-    expect(imports).toEqual([]);
+  it('does not decide anything for an empty NODE_ENV: the environment validation fails first', async () => {
+    await expect(importedModulesWith('')).rejects.toThrow('NODE_ENV');
   });
 
-  it('imports the module when NODE_ENV is not set, because the validated default is development', async () => {
-    const imports = await importedModulesWith(undefined);
+  it('does not decide anything for a missing NODE_ENV: the environment validation fails first', async () => {
+    await expect(importedModulesWith(undefined)).rejects.toThrow('NODE_ENV');
+  });
 
-    expect(imports).toEqual([FakeModule]);
+  it('validates NODE_ENV again when deciding instead of comparing the raw string', async () => {
+    await ConfigModule.forRoot({ validate: validateEnv, ignoreEnvFile: true });
+    process.env.NODE_ENV = 'production ';
+
+    const act = importInNodeEnvs(FakeModule, ALLOWED);
+
+    await expect(act).rejects.toThrow('NODE_ENV');
   });
 
   it('does not decide anything for a misspelled NODE_ENV: the environment validation fails first', async () => {

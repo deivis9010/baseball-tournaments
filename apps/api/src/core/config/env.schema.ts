@@ -3,6 +3,7 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
+  IsDefined,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -50,13 +51,20 @@ function toList({ value }: { value: unknown }): unknown {
 /**
  * Environment variables of the API, validated at startup.
  *
- * - Required: MONGODB_URI always; CORS_ORIGINS only in production.
+ * - Required: NODE_ENV and MONGODB_URI always; CORS_ORIGINS only in production.
  * - Every other variable has a default (the field initializer).
  */
 export class EnvSchema {
+  /**
+   * Required, no default (secure default): a deployment that forgets it fails at startup instead of
+   * running in development mode (Swagger and the dev-only modules exposed). Locally it comes from the
+   * env file (see `.env.example`). The `!` only tells TypeScript that `validateEnv` fills it;
+   * `IsDefined` rejects a missing or empty value with a clear constraint name.
+   */
   @Expose()
+  @IsDefined()
   @IsIn(NODE_ENVS)
-  NODE_ENV: NodeEnv = 'development';
+  NODE_ENV!: NodeEnv;
 
   @Expose()
   @Transform(toInteger)

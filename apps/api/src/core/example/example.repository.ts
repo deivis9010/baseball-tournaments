@@ -1,26 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { Model, UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
+import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from './example.types';
 import { Example, type ExampleStored } from './schemas/example.schema';
-
-/** An example as the rest of the app sees it: a plain object, `id` as a string, no Mongoose types. */
-export interface ExampleRecord {
-  readonly id: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-}
-
-export interface CreateExampleInput {
-  readonly name: string;
-  readonly description?: string;
-}
-
-/** Fields to change; a missing key keeps its value. */
-export type UpdateExampleInput = Partial<CreateExampleInput>;
 
 /** Newest first; `_id` breaks ties of the same millisecond, so pages never overlap or skip. */
 const DEFAULT_SORT = { createdAt: -1, _id: -1 } as const;
@@ -65,11 +49,14 @@ export class ExampleRepository {
     return { items: found.map(toExampleRecord), total };
   }
 
-  /** Runs the schema validators on the changed fields and returns the updated record. */
+  /**
+   * Sets the given fields, removes (`$unset`) the ones that are `null`, runs the schema validators on
+   * the changed fields and returns the updated record.
+   */
   async update(id: string, patch: UpdateExampleInput): Promise<ExampleRecord | null> {
     try {
       const updated = await this.exampleModel
-        .findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after', runValidators: true })
+        .findByIdAndUpdate(id, toUpdateQuery(patch), { returnDocument: 'after', runValidators: true })
         .lean<ExampleStored>()
         .exec();
       return updated === null ? null : toExampleRecord(updated);
@@ -83,6 +70,22 @@ export class ExampleRepository {
     const { deletedCount } = await this.exampleModel.deleteOne({ _id: id }).exec();
     return deletedCount === 1;
   }
+}
+
+/**
+ * `$set` for the fields with a value, `$unset` for the ones that are `null` (remove), nothing for the
+ * absent ones (keep). An empty operator is left out, since MongoDB rejects some empty ones.
+ */
+function toUpdateQuery(patch: UpdateExampleInput): UpdateQuery<Example> {
+  const set: Partial<Example> = {};
+  const unset: Partial<Record<keyof Example, 1>> = {};
+  if (patch.name !== undefined) set.name = patch.name;
+  if (patch.description === null) unset.description = 1;
+  else if (patch.description !== undefined) set.description = patch.description;
+  return {
+    ...(Object.keys(set).length > 0 ? { $set: set } : {}),
+    ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+  };
 }
 
 /** Copies only the known fields, so no internal key (`_id`, `$__`...) leaves the repository. */

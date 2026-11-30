@@ -5,12 +5,8 @@ import type { PaginatedResponse } from '../../common/dto/paginated-response';
 import { AppError } from '../../common/errors/app-error';
 import { ERROR_CODES } from '../../common/errors/error-codes';
 import { type ExampleResponse, toExampleResponse } from './dto/example-response.dto';
-import {
-  type CreateExampleInput,
-  type ExampleRecord,
-  ExampleRepository,
-  type UpdateExampleInput,
-} from './example.repository';
+import { ExampleRepository } from './example.repository';
+import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from './example.types';
 
 /**
  * Business rules of the reference `example` resource. It knows nothing about HTTP or Mongoose: it

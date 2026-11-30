@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
 import type { ExampleResponse } from '../../src/core/example/dto/example-response.dto';
-import type { CreateExampleInput } from '../../src/core/example/example.repository';
+import type { CreateExampleInput } from '../../src/core/example/example.types';
 import { EXAMPLE_NAME_MAX_LENGTH, Example } from '../../src/core/example/schemas/example.schema';
 import { buildExampleInput } from '../builders/example.builder';
 import { createTestApp } from '../helpers/create-test-app';
@@ -97,6 +97,18 @@ describe('Examples (e2e)', () => {
 
       const body: unknown = response.body;
       expect(exampleOf(body)).toMatchObject({ name: 'Fake example B', description: 'Fake description B' });
+    });
+
+    it('answers 201 without description and stores none when description is only spaces', async () => {
+      const response = await request(app.getHttpServer())
+        .post(ROUTE)
+        .send({ name: 'Fake example E', description: '  ' });
+
+      const body: unknown = response.body;
+      const stored = await exampleModel.collection.findOne({ name: 'Fake example E' });
+      expect(response.status).toBe(201);
+      expect(body).not.toHaveProperty('description');
+      expect(stored).not.toHaveProperty('description');
     });
 
     it('answers 400 VALIDATION_FAILED with details.fields for an unknown field', async () => {
@@ -246,6 +258,46 @@ describe('Examples (e2e)', () => {
         description: 'Fake kept description',
         createdAt: created.createdAt,
       });
+    });
+
+    it('answers 200 without description and removes it when description is only spaces', async () => {
+      const created = await createExample({ description: 'Fake removed description' });
+
+      const response = await request(app.getHttpServer()).patch(`${ROUTE}/${created.id}`).send({ description: '   ' });
+
+      const body: unknown = response.body;
+      const stored = await exampleModel.collection.findOne({ name: created.name });
+      expect(response.status).toBe(200);
+      expect(body).not.toHaveProperty('description');
+      expect(stored).not.toHaveProperty('description');
+    });
+
+    it('answers 200 renaming the example and removing its description in the same request', async () => {
+      const created = await createExample({ description: 'Fake removed description' });
+
+      const response = await request(app.getHttpServer())
+        .patch(`${ROUTE}/${created.id}`)
+        .send({ name: 'Fake renamed example F', description: '' });
+
+      const body: unknown = response.body;
+      const stored = await exampleModel.collection.findOne({ name: 'Fake renamed example F' });
+      expect(response.status).toBe(200);
+      expect(exampleOf(body)).toMatchObject({ id: created.id, name: 'Fake renamed example F' });
+      expect(body).not.toHaveProperty('description');
+      expect(stored).not.toHaveProperty('description');
+    });
+
+    it('answers 200 for an empty description on an example that has none, as a real update', async () => {
+      const creation = await request(app.getHttpServer()).post(ROUTE).send({ name: 'Fake example G' }).expect(201);
+      const creationBody: unknown = creation.body;
+      const created = exampleOf(creationBody);
+
+      const response = await request(app.getHttpServer()).patch(`${ROUTE}/${created.id}`).send({ description: '' });
+
+      const body: unknown = response.body;
+      expect(response.status).toBe(200);
+      expect(exampleOf(body)).toMatchObject({ id: created.id, name: created.name });
+      expect(body).not.toHaveProperty('description');
     });
 
     it('answers 400 VALIDATION_FAILED with atLeastOneField for an empty body', async () => {
