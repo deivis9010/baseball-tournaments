@@ -17,10 +17,42 @@ import {
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import { HttpAdapterHost } from '@nestjs/core';
 import { ValidationError } from 'class-validator';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Error as MongooseError, Mongoose } from 'mongoose';
 import { AppError } from '../../../../src/common/errors/app-error';
 import { ERROR_CODES } from '../../../../src/common/errors/error-codes';
 import { validationExceptionFactory } from '../../../../src/common/errors/validation-exception.factory';
 import { AllExceptionsFilter, type FilterLogger } from '../../../../src/common/filters/all-exceptions.filter';
+
+/** A separate Mongoose instance, so the throwaway model is not registered on the global one. */
+const fakeMongoose = new Mongoose();
+
+/** Throwaway schema with one path per kind of failure: required, cast, maxlength and a custom validator. */
+@Schema()
+class FakeDocument {
+  @Prop({ type: String, required: true })
+  name!: string;
+
+  @Prop({ type: Number })
+  count?: number;
+
+  @Prop({ type: String, maxlength: 10 })
+  note?: string;
+
+  @Prop({ type: String, validate: (value: string) => value.startsWith('FAKE-') })
+  code?: string;
+}
+const FakeDocumentModel = fakeMongoose.model(FakeDocument.name, SchemaFactory.createForClass(FakeDocument));
+
+/** The real Mongoose ValidationError of a document with `values` (`validate` needs no database). */
+async function validationErrorOf(values: Record<string, unknown>): Promise<unknown> {
+  return new FakeDocumentModel(values).validate().then(
+    () => {
+      throw new Error('expected the fake document to be invalid');
+    },
+    (error: unknown) => error,
+  );
+}
 
 function buildValidationError(fields: Partial<ValidationError>): ValidationError {
   return Object.assign(new ValidationError(), { children: [] }, fields);
@@ -373,6 +405,83 @@ describe('AllExceptionsFilter', () => {
     const reply = replyTo(new Error('fake internal detail'));
 
     expect(reply).toEqual({ response: fakeResponse, status: 500, body: { code: 'INTERNAL_ERROR' } });
+  });
+
+  describe('Mongoose errors', () => {
+    const fakeSecretValue = 'fake-secret-value';
+
+    it('answers a CastError with 400 VALIDATION_FAILED and the cast path', () => {
+      const error = new MongooseError.CastError('ObjectId', fakeSecretValue, 'teamId');
+
+      const reply = replyTo(error);
+
+      expect(reply).toEqual({
+        response: fakeResponse,
+        status: 400,
+        body: { code: 'VALIDATION_FAILED', details: { fields: [{ field: 'teamId', constraints: ['cast'] }] } },
+      });
+    });
+
+    it('answers a ValidationError with every invalid path and its validator kind', async () => {
+      const error = await validationErrorOf({ name: '', count: fakeSecretValue, note: 'x'.repeat(11) });
+
+      const reply = replyTo(error);
+
+      expect(reply?.status).toBe(400);
+      expect(reply?.body).toEqual({
+        code: 'VALIDATION_FAILED',
+        details: {
+          fields: expect.arrayContaining([
+            { field: 'name', constraints: ['required'] },
+            { field: 'count', constraints: ['cast'] },
+            { field: 'note', constraints: ['maxlength'] },
+          ]) as unknown,
+        },
+      });
+    });
+
+    it('reports a custom validator as isValid, not by its kind', async () => {
+      const error = await validationErrorOf({ name: 'fake', code: fakeSecretValue });
+
+      const reply = replyTo(error);
+
+      expect(reply?.body).toEqual({
+        code: 'VALIDATION_FAILED',
+        details: { fields: [{ field: 'code', constraints: ['isValid'] }] },
+      });
+    });
+
+    it('never echoes the rejected value or the Mongoose message', async () => {
+      const error = await validationErrorOf({ name: fakeSecretValue, count: fakeSecretValue });
+
+      const reply = replyTo(error);
+
+      expect(JSON.stringify(reply?.body)).not.toContain(fakeSecretValue);
+      expect(reply?.body).not.toHaveProperty('message');
+    });
+
+    it('does not log a Mongoose validation error as unexpected', () => {
+      replyTo(new MongooseError.CastError('ObjectId', fakeSecretValue, 'teamId'));
+
+      expect(logger.errors).toEqual([]);
+    });
+
+    it('answers a StrictModeError with a generic 500, because it is a bug in the query', () => {
+      const error = new MongooseError.StrictModeError('fakeUnknownField');
+
+      const reply = replyTo(error);
+
+      expect(reply).toEqual({ response: fakeResponse, status: 500, body: { code: 'INTERNAL_ERROR' } });
+      expect(logger.errors).toHaveLength(1);
+    });
+
+    it('answers an error only named ValidationError without Mongoose field errors with a generic 500', () => {
+      const error = Object.assign(new Error('fake'), { name: 'ValidationError', errors: { name: 'fake' } });
+
+      const reply = replyTo(error);
+
+      expect(reply?.status).toBe(500);
+    });
   });
 
   it('answers a thrown non-Error value with a generic 500', () => {

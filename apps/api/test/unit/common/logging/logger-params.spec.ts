@@ -1,5 +1,6 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from '@jest/globals';
+import { mongo } from 'mongoose';
 import { pino, type LoggerOptions } from 'pino';
 import type { Options } from 'pino-http';
 import { buildLoggerParams, levelForResponse, serializeRequest } from '../../../../src/common/logging/logger-params';
@@ -66,6 +67,27 @@ describe('buildLoggerParams', () => {
     expect(lines.join('')).not.toContain('fake-token');
   });
 
+  it('keeps the value of a MongoDB driver error out of a logged error', async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback): void {
+        lines.push(chunk.toString());
+        callback();
+      },
+    });
+    const logger = pino({ level: 'info', serializers: pinoHttpOptionsOf('production').serializers }, stream);
+    const driverError = Object.assign(
+      new mongo.MongoServerError({ code: 11000, errmsg: 'E11000 dup key: { email: "fake-person@example.test" }' }),
+      { keyPattern: { email: 1 }, keyValue: { email: 'fake-person@example.test' } },
+    );
+
+    logger.error({ err: new Error('wrapper', { cause: driverError }) }, 'Unexpected error');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(lines.join('')).not.toContain('fake-person');
+    expect(lines.join('')).toContain('"keyFields":["email"]');
+  });
+
   it('configures every exported redact path', () => {
     const options = pinoHttpOptionsOf('production');
 
@@ -127,6 +149,14 @@ describe('levelForResponse', () => {
 
   it.each(['/api/health', '/api/health/', '/api/health?probe=fake'])('does not log a successful GET %s', (url) => {
     expect(levelForResponse({ method: 'GET', originalUrl: url }, { statusCode: 200 })).toBe('silent');
+  });
+
+  it('does not log a successful HEAD /api/health', () => {
+    expect(levelForResponse({ method: 'HEAD', originalUrl: '/api/health' }, { statusCode: 200 })).toBe('silent');
+  });
+
+  it('logs a failed HEAD /api/health at error', () => {
+    expect(levelForResponse({ method: 'HEAD', originalUrl: '/api/health' }, { statusCode: 503 })).toBe('error');
   });
 
   it('reads the path from url when originalUrl is missing', () => {

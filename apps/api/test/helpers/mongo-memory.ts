@@ -2,7 +2,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 
 /**
  * MongoDB binary of the in-memory server. Same major/minor as the Docker image of
- * docker-compose.yml (`mongo:8`, currently 8.2), so tests and development run the same server.
+ * docker-compose.yml (`mongo:8.2`), so tests and development run the same server.
  * Change both together.
  *
  * The binary is downloaded on the first run and cached in `~/.cache/mongodb-binaries` (outside

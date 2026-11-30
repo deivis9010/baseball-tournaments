@@ -2,6 +2,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Inject } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PinoLogger } from 'nestjs-pino';
+import { toMongooseValidationDetails } from '../database/mongoose-validation-details';
 import { AppError } from '../errors/app-error';
 import { ERROR_CODES, type ErrorCode } from '../errors/error-codes';
 import type { ErrorResponse } from '../errors/error-response';
@@ -62,7 +63,10 @@ const UNEXPECTED_ERROR_REPLY: ErrorReply = {
  * details, so it is dropped. The stack never reaches the client.
  *
  * HttpException statuses map to codes as documented in `CODE_BY_STATUS`, keeping the status.
- * Anything that is not an AppError or HttpException → 500 INTERNAL_ERROR.
+ * A Mongoose `CastError` or `ValidationError` (a value the DTO let through but the schema rejects)
+ * → 400 VALIDATION_FAILED with `details.fields` (paths and constraint keys only, see
+ * `toMongooseValidationDetails`). Anything else that is not an AppError or HttpException, including
+ * a Mongoose `StrictModeError` (a bug in our query), → 500 INTERNAL_ERROR.
  *
  * Every error response carries `x-request-id`. Errors raised before the logger middleware (invalid
  * JSON, body too large) have no id yet, so one is resolved here. Unknown errors are logged at
@@ -123,6 +127,10 @@ function toErrorReply(exception: unknown): ErrorReply {
   if (exception instanceof HttpException) return fromHttpException(exception);
   if (isBodyParseError(exception)) {
     return { status: HttpStatus.BAD_REQUEST, body: { code: ERROR_CODES.REQUEST_MALFORMED } };
+  }
+  const mongooseDetails = toMongooseValidationDetails(exception);
+  if (mongooseDetails !== undefined) {
+    return { status: HttpStatus.BAD_REQUEST, body: { code: ERROR_CODES.VALIDATION_FAILED, details: mongooseDetails } };
   }
   return UNEXPECTED_ERROR_REPLY;
 }

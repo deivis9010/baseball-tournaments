@@ -63,3 +63,9 @@ Game capture distinguishes two levels:
 ## Logging
 
 Log with the structured logger (pino). Never log passwords, tokens, cookies or CURPs.
+
+- Errors are logged under the `err` key, which goes through `serializeError`
+  (`common/logging/error-serializer.ts`). It copies known fields only and drops the message of MongoDB
+  driver errors (`Mongo*`), which quotes the offending value (`dup key: { email: "..." }`) or hosts.
+- Do not attach a driver error as `cause` of our own errors, and do not log objects such as `keyValue`
+  or a request body directly: the serializer only protects what is logged as `err`.
