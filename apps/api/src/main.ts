@@ -16,6 +16,11 @@ async function bootstrap(): Promise<void> {
   const config = app.get(AppConfigService);
   configureApp(app, config);
   await app.listen(config.port);
+  const logger = app.get(Logger);
+  logger.log(`API (${config.nodeEnv}) listening on http://localhost:${String(config.port)}/api`, 'Bootstrap');
+  if (config.nodeEnv === 'development') {
+    logger.log(`Swagger at http://localhost:${String(config.port)}/api/docs`, 'Bootstrap');
+  }
 }
 
 void bootstrap();

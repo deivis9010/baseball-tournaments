@@ -1,6 +1,7 @@
 import type { MongooseModuleFactoryOptions } from '@nestjs/mongoose';
 import type { Connection, Schema } from 'mongoose';
 import type { AppConfigService } from '../config/app-config.service';
+import { logConnectionEvents } from './connection-events';
 
 /** How long the driver looks for a reachable server before an operation (or the startup) fails. */
 export const SERVER_SELECTION_TIMEOUT_MS = 5_000;
@@ -37,7 +38,8 @@ type DatabaseConfig = Pick<AppConfigService, 'mongodbUri'>;
  * times, `CONNECT_RETRY_DELAY_MS` apart (about 17 s in total); then `init`/`listen` rejects and the
  * process exits, so the platform restarts it (fail fast, never serve requests without a database).
  * Once connected, the driver reconnects by itself after an outage; meanwhile queries fail after the
- * server selection timeout. The health endpoint (H2 Task 7) reports the connection state.
+ * server selection timeout. The health endpoint reports the connection state, and
+ * `logConnectionEvents` logs every change of it.
  */
 export function buildMongooseOptions(config: DatabaseConfig): MongooseModuleFactoryOptions {
   return {
@@ -46,7 +48,10 @@ export function buildMongooseOptions(config: DatabaseConfig): MongooseModuleFact
     serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
     retryAttempts: CONNECT_RETRY_ATTEMPTS,
     retryDelay: CONNECT_RETRY_DELAY_MS,
-    onConnectionCreate: enforceStrictQuery,
+    onConnectionCreate: (connection) => {
+      enforceStrictQuery(connection);
+      logConnectionEvents(connection);
+    },
   };
 }
 
