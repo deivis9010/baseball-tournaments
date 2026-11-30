@@ -14,7 +14,7 @@ It starts with the aluminum-bat tournament of a local league in Mérida, Yucatá
 
 ```bash
 npm ci
-docker compose up -d   # local MongoDB replica set on localhost:27017
+docker compose up -d   # local MongoDB replica set on localhost:27019
 npm run lint
 npm run typecheck
 ```

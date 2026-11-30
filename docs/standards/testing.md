@@ -12,14 +12,20 @@ CI fails below the thresholds (from H5). Thresholds may rise; they never drop wi
 
 ## API test types
 
-| Folder             | What                                        | How                                           |
-| ------------------ | ------------------------------------------- | --------------------------------------------- |
-| `test/unit`        | Services and pure functions                 | Dependencies replaced with fakes; no database |
-| `test/integration` | Repositories and services with the database | `mongodb-memory-server`                       |
-| `test/e2e`         | HTTP endpoints, including guards and errors | `supertest` against the Nest app              |
+| Folder             | What                                        | How                                                |
+| ------------------ | ------------------------------------------- | -------------------------------------------------- |
+| `test/unit`        | Services and pure functions (`*.spec.ts`)   | Dependencies replaced with fakes; no database      |
+| `test/integration` | Repositories and services with the database | `mongodb-memory-server` (`*.spec.ts`)              |
+| `test/e2e`         | HTTP endpoints, including guards and errors | `supertest` against the Nest app (`*.e2e-spec.ts`) |
 
-Shared helpers: `test/builders` (test data builders with sensible defaults), `test/fixtures` (fixed data
-sets), `test/helpers` (app and database setup).
+Run one type with `npm run test:unit`, `test:integration` or `test:e2e` in `apps/api`. Integration and
+e2e tests share one in-memory MongoDB replica set per run (same major.minor as the Docker image) and a
+database per test file; set `MONGODB_TEST_URI` to use a real server instead (see `apps/api/.env.example`).
+Unit tests never start MongoDB.
+
+Shared helpers: `test/builders` (test data builders with sensible defaults), `test/helpers` (app and
+database setup, for example `createTestApp`), and `test/fixtures` (fixed data sets, created when first
+needed).
 
 ## Rules
 
@@ -29,6 +35,6 @@ sets), `test/helpers` (app and database setup).
 - Test the public behavior, not private details. Do not test the framework.
 - Every bug fix comes with a test that fails without the fix.
 - Every endpoint has e2e tests for: success, validation error, no session (`401`), wrong role (`403`) and
-  another organization's resource.
+  another organization's resource. Until auth exists (H6) the last three are marked `TODO(H6)`.
 - Test data is invented. Never use real names, phones or CURPs; use builders that generate fake ones.
 - No `.only` or skipped tests in committed code without a `TODO` with the reason.

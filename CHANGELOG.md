@@ -13,3 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADRs 0001–0005: recording decisions, stack, npm workspaces, generic/domain boundary, languages.
 - Claude Code tooling: `planner`, `developer` and `tester` agents, eight skills (`/iterate` and others), rules by folder, `educational` output style, and hooks that format edited files and block access to secrets.
 - `npm run check` script that runs lint, typecheck and format check in sequence.
+- API base in `apps/api` (NestJS 12): environment validated at startup (`NODE_ENV` required), coded error
+  responses `{ code, message?, details? }`, structured logs with pino and `x-request-id`, helmet, CORS
+  allow-list, rate limit, 100 kb JSON body limit, JSON 404 outside `/api`, MongoDB connection with
+  `sanitizeFilter` and `strictQuery: 'throw'`, `GET /api/health`, Swagger at `/api/docs` in development,
+  and the reference `/api/examples` module (development and test only). Jest unit, integration and e2e
+  tests on an in-memory MongoDB. `npm run dev -w @baseball-tournaments/api` starts it in watch mode.
+- ADR 0006: API foundation.
+
+### Changed
+
+- The local MongoDB of Docker Compose listens on port 27019 (was 27017), published on `127.0.0.1` only,
+  and pins the `mongo:8.2` image (was `mongo:8`), the same version as the test server.

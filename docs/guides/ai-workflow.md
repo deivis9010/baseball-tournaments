@@ -44,6 +44,9 @@ Loaded automatically when Claude works on matching files: `api.md` (`apps/api/**
 
 - After an edit, Prettier formats the edited file.
 - Reading or editing `.env` files and keys is blocked (`.env.example` is allowed), also through shell commands.
+  In a shell command the hook blocks any standalone `.env` token, even inside a `sed` pattern or a
+  heredoc. This is by design (fail closed): it cannot tell a file name from text. To edit text that
+  mentions `.env` inside `.env.example`, use the Edit tool, which only checks the file path.
 
 ## Output style
 
