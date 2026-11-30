@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { MONGODB_MEMORY_URI_VAR, MONGODB_TEST_URI_VAR, nonEmptyEnv, withDatabaseName } from './mongo-test-env';
 
-const UNUSED_TEST_MONGODB_URI = 'mongodb://localhost:27018/?replicaSet=rs0';
+const UNUSED_TEST_MONGODB_URI = 'mongodb://localhost:27019/?replicaSet=rs0';
 const mongodbUri = nonEmptyEnv(MONGODB_TEST_URI_VAR) ?? nonEmptyEnv(MONGODB_MEMORY_URI_VAR) ?? UNUSED_TEST_MONGODB_URI;
 
 process.env.NODE_ENV = 'test';

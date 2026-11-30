@@ -18,9 +18,17 @@ Every error response has the same body:
 
 - Services throw `AppError` (in `common/errors`) with a code and an HTTP status. They never throw Nest
   `HttpException` directly, so business logic does not depend on HTTP.
-- A global exception filter turns `AppError`, validation errors and unknown errors into the shape above.
+- A global exception filter (`common/filters/all-exceptions.filter.ts`) turns `AppError`, `HttpException`,
+  validation errors and unknown errors into the shape above. Only an `AppError` keeps its `message`; the
+  message of any other error is dropped.
+- A repository turns a unique index violation into `DuplicateKeyError` (`common/database`), and the
+  service maps it to a domain `409` code. If a service forgets, the filter answers `500`.
+- A Mongoose `CastError` or `ValidationError` (a value the DTO let through but the schema rejects)
+  answers `400 VALIDATION_FAILED`, with the constraint `cast` or the validator kind (`required`,
+  `maxlength`…, or `isValid` when the kind is not a plain identifier). A `StrictModeError` is a bug in
+  our query and answers `500`.
 - Unknown errors return `500` with code `INTERNAL_ERROR` and are logged with a request id; the stack trace
-  never reaches the client.
+  never reaches the client. Every error response carries the `x-request-id` header.
 - Do not catch an error only to rethrow it unchanged. Catch only to add context or recover.
 
 ## Generic codes
@@ -47,8 +55,9 @@ percent-encoding) and for `415`.
 ### `VALIDATION_FAILED` details
 
 - `details.fields` lists `{ field, constraints }` (constraint keys, never messages or values). It is
-  present for DTO validation of body, query and params, and may be absent for other `400`s (for
-  example a built-in `Parse*Pipe`). The web must not assume it exists.
+  present for DTO validation of body, query and params, for `ParseObjectIdPipe` (`isMongoId`) and for
+  Mongoose validation errors, and may be absent for other `400`s (for example a built-in `Parse*Pipe`).
+  The web must not assume it exists.
 - Field paths come from the client, so a path that does not match `^[A-Za-z0-9_.]{1,64}$` is replaced
   by `<invalid-field>`.
 - At most 50 fields are reported; when more failed, `details.truncated` is `true`.

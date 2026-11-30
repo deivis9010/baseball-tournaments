@@ -24,8 +24,13 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
 
 ## Payloads
 
-- Input is a DTO validated with `class-validator`; the global `ValidationPipe` uses `whitelist` and
-  `forbidNonWhitelisted`, so unknown fields are rejected.
+- Input is a DTO validated with `class-validator`; the global `ValidationPipe` uses `whitelist`,
+  `forbidNonWhitelisted` and `transform`, so unknown fields are rejected and the DTO is a class instance.
+  JSON bodies only, at most 100 kb.
+- Absent is not `null`: optional fields use `@IsOptionalButNotNull()` and PATCH DTOs
+  `PartialType(..., { skipNullProperties: false })`, so `null` is rejected. Strings use `@Trim()`.
+- A `PATCH` that changes no field answers `400` with the constraint `atLeastOneField`; an empty optional
+  string removes the field. The controller maps the DTO to a plain input interface for the service.
 - Output is a response DTO, never a raw Mongoose document. Internal fields (`passwordHash`, encrypted CURP,
   `__v`) are never returned.
 - JSON in `camelCase`. Dates as ISO 8601 strings in UTC. Money is out of scope.
@@ -38,4 +43,5 @@ the typecheck on both sides.
 
 ## Documentation
 
-OpenAPI is generated from Nest decorators and served only in development.
+OpenAPI is generated from Nest decorators and served only in development, at `/api/docs`. List
+endpoints use `@ApiPaginatedResponse(ItemDto)`.

@@ -55,7 +55,7 @@ describe('HealthService', () => {
 
   it('answers 503 without the driver message when the ping rejects', async () => {
     const service = new HealthService(
-      fakeConnection(() => Promise.reject(new Error('connect ECONNREFUSED fake-host:27018'))),
+      fakeConnection(() => Promise.reject(new Error('connect ECONNREFUSED fake-host:27019'))),
     );
 
     const error = await errorOf(service);

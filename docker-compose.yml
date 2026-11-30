@@ -1,19 +1,20 @@
 # Local development only. MongoDB runs as a single-node replica set
 # because multi-document transactions require a replica set.
 #
-# Port 27018 end to end (mongod, host mapping and the member host): 27017 is often taken by a
-# native MongoDB service (common on Windows). A replica set advertises its member host to drivers,
-# and a driver using `replicaSet=rs0` reconnects to that host. So mongod must listen on the same
-# port it is mapped to; listening on 27017 inside while mapped to 27018 outside would send drivers
-# to `localhost:27017`, the native service.
+# Port 27019 end to end (mongod, host mapping and the member host): 27017 is often taken by a
+# native MongoDB service (common on Windows) and 27018 by other local projects. A replica set
+# advertises its member host to drivers, and a driver using `replicaSet=rs0` reconnects to that
+# host. So mongod must listen on the same port it is mapped to; listening on 27017 inside while
+# mapped to 27019 outside would send drivers to `localhost:27017`, the native service.
 services:
   mongo:
     # Same major.minor as the mongodb-memory-server binary of the tests (8.2.x).
     image: mongo:8.2
     container_name: baseball-tournaments-mongo
-    command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27018']
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27019']
+    # Published on 127.0.0.1 only: the database has no authentication, keep it off the LAN.
     ports:
-      - '27018:27018'
+      - '127.0.0.1:27019:27019'
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -22,10 +23,10 @@ services:
         - CMD
         - mongosh
         - --port
-        - '27018'
+        - '27019'
         - --quiet
         - --eval
-        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27018' }] }).ok }"
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27019' }] }).ok }"
       interval: 5s
       timeout: 10s
       retries: 20

@@ -22,11 +22,11 @@ Packages are imported by name, for example `@baseball-tournaments/contracts`.
 The repository is built so that its generic part can later be extracted into a reusable starter
 ([ADR 0004](decisions/0004-generic-domain-boundary.md)).
 
-| Layer    | Generic                                                                             | Baseball                                               |
-| -------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| API      | `apps/api/src/core/` (auth, users, organizations, audit-log, health), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
-| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)          | `apps/web/src/features/`                               |
-| Packages | `packages/contracts/src/core`                                                       | `packages/rules`, `packages/contracts/src/baseball`    |
+| Layer    | Generic                                                                              | Baseball                                               |
+| -------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| API      | `apps/api/src/core/` (config, database, health; auth, users… from H6), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
+| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)           | `apps/web/src/features/`                               |
+| Packages | `packages/contracts/src/core`                                                        | `packages/rules`, `packages/contracts/src/baseball`    |
 
 Generic code never imports domain code; ESLint fails otherwise. Domain code may import generic code.
 The generic "organization" is the league: memberships are `{ organizationId, role, scope? }`, where
@@ -42,20 +42,53 @@ The generic "organization" is the league: memberships are `{ organizationId, rol
 | Schema     | `schemas/*.schema.ts` | Document shape and indexes                                    | Logic                              |
 | DTO        | `dto/*.dto.ts`        | Input validation and output shape                             | —                                  |
 
+The controller maps each validated DTO to a plain input interface (`<module>.types.ts`) before calling
+the service, and the repository returns plain records, never Mongoose documents. `core/example` is the
+reference module that `/new-module` copies.
+
+## API folders (`apps/api/src`)
+
+| Folder              | Contains                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `main.ts`           | Creates the app (logs buffered, body parser off), applies `configureApp`, listens           |
+| `app.module.ts`     | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers |
+| `core/config`       | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`             |
+| `core/bootstrap`    | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e     |
+| `core/database`     | Mongoose connection with `sanitizeFilter` and `strictQuery: 'throw'`, fail-fast startup     |
+| `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
+| `core/example`      | Reference layered module, imported only in `development` and `test`                         |
+| `common/errors`     | `AppError`, error codes, error body types, `ValidationPipe` exception factory               |
+| `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
+| `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
+| `common/security`   | Rate limit (`ThrottlerModule`) from the config                                              |
+| `common/database`   | `DuplicateKeyError`, Mongoose validation error details, page types for repositories         |
+| `common/dto`        | `PaginationQueryDto` and `PaginatedResponse`                                                |
+| `common/decorators` | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                    |
+| `common/pipes`      | `ParseObjectIdPipe`                                                                         |
+| `common/validation` | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                               |
+| `modules/` (domain) | Baseball modules, from the domain phase                                                     |
+
+Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
+
 ## Request flow
 
 ```
-client ──HTTP──▶ main.ts (helmet, CORS allow-list, rate limit, ValidationPipe, /api prefix)
-          ──▶ guards (session, role, organization membership)
+client ──HTTP──▶ helmet ─▶ CORS allow-list ─▶ rejectOutsidePrefix (outside /api → 404)
+          ──▶ JSON body parser (100 kb) ─▶ pino-http (request id, request log)
+          ──▶ rate limit guard ─▶ guards (session, role, organization membership; from H6)
+          ──▶ ValidationPipe (whitelist, forbidNonWhitelisted, transform)
           ──▶ controller ──▶ service ──▶ repository ──▶ MongoDB
-          ◀── response DTO, or AppError ──▶ global exception filter ──▶ { code, message?, details? }
+          ◀── response DTO, or error ──▶ AllExceptionsFilter ──▶ { code, message?, details? }
 ```
 
-The web shows translated text for each `code`; the API never returns user-facing sentences.
+Every response carries `x-request-id`. Body parser errors (invalid JSON, too large) reach the filter
+before the request logger, so the filter logs them itself. The web shows translated text for each
+`code`; the API never returns user-facing sentences.
 
 ## Data
 
-- MongoDB (local replica set with Docker Compose, Atlas in the demo). The replica set enables transactions.
+- MongoDB (local replica set with Docker Compose on port 27019, Atlas in the demo). The replica set
+  enables transactions.
 - Integrity rules are protected with unique indexes, not only with code.
 - Standings, leaders and eligibility are computed from approved game data, not stored by hand.
 - The CURP (Mexican personal ID) is encrypted in its own collection with an HMAC fingerprint for lookups and is never public.
