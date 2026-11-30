@@ -1,0 +1,4 @@
+/* Touch target of at least 44 px (Bootstrap's form-select is about 38 px high). */
+.language-selector {
+  min-height: 2.75rem;
+}
