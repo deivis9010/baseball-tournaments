@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, Max, Min } from 'class-validator';
 
@@ -14,11 +15,13 @@ export const MAX_PAGE_LIMIT = 100;
  * A missing key keeps the default of the property.
  */
 export class PaginationQueryDto {
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: DEFAULT_PAGE })
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page: number = DEFAULT_PAGE;
 
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: MAX_PAGE_LIMIT, default: DEFAULT_PAGE_LIMIT })
   @Type(() => Number)
   @IsInt()
   @Min(1)

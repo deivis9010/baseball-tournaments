@@ -3,8 +3,9 @@ import 'reflect-metadata';
 import { describe, expect, it } from '@jest/globals';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { CreateExampleDto } from '../../../../src/core/example/dto/create-example.dto';
-import { UpdateExampleDto } from '../../../../src/core/example/dto/update-example.dto';
+import { AppError } from '../../../../src/common/errors/app-error';
+import { CreateExampleDto, toCreateExampleInput } from '../../../../src/core/example/dto/create-example.dto';
+import { toUpdateExampleInput, UpdateExampleDto } from '../../../../src/core/example/dto/update-example.dto';
 import {
   EXAMPLE_DESCRIPTION_MAX_LENGTH,
   EXAMPLE_NAME_MAX_LENGTH,
@@ -102,18 +103,36 @@ describe('CreateExampleDto', () => {
     expect(failed).toContain('description.isString');
   });
 
-  it('lets a name of only spaces through, leaving the rejection to the schema trim', () => {
+  it('rejects a name of only spaces, because it is trimmed before validation', () => {
     const failed = failuresOf(CreateExampleDto, { name: '   ' });
 
+    expect(failed).toEqual(['name.isNotEmpty']);
+  });
+
+  it('accepts a name that fits the maximum once trimmed', () => {
+    const failed = failuresOf(CreateExampleDto, { name: `  ${'x'.repeat(EXAMPLE_NAME_MAX_LENGTH)}  ` });
+
     expect(failed).toEqual([]);
+  });
+
+  it('trims the name and the description', () => {
+    const dto = plainToInstance(CreateExampleDto, { name: '  Fake name ', description: ' Fake description  ' });
+
+    expect(dto).toEqual({ name: 'Fake name', description: 'Fake description' });
   });
 });
 
 describe('UpdateExampleDto', () => {
-  it('accepts an empty body', () => {
+  it('passes an empty body to the mapping, which rejects it', () => {
     const failed = failuresOf(UpdateExampleDto, {});
 
     expect(failed).toEqual([]);
+  });
+
+  it('rejects a name of only spaces, because it is trimmed before validation', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: '   ' });
+
+    expect(failed).toEqual(['name.isNotEmpty']);
   });
 
   it('accepts only a description', () => {
@@ -168,6 +187,60 @@ describe('UpdateExampleDto', () => {
     const failed = failuresOf(UpdateExampleDto, { $set: { name: 'Fake name' } });
 
     expect(failed).toEqual(['$set.whitelistValidation']);
+  });
+});
+
+describe('toCreateExampleInput', () => {
+  it('copies the name and the description', () => {
+    const dto = plainToInstance(CreateExampleDto, { name: 'Fake name', description: 'Fake description' });
+
+    expect(toCreateExampleInput(dto)).toEqual({ name: 'Fake name', description: 'Fake description' });
+  });
+
+  it('leaves out an omitted description instead of passing undefined', () => {
+    const dto = plainToInstance(CreateExampleDto, { name: 'Fake name' });
+
+    expect(toCreateExampleInput(dto)).not.toHaveProperty('description');
+  });
+});
+
+describe('toUpdateExampleInput', () => {
+  it('copies only the fields present in the body', () => {
+    const dto = plainToInstance(UpdateExampleDto, { description: 'New fake description' });
+
+    const input = toUpdateExampleInput(dto);
+
+    expect(input).toEqual({ description: 'New fake description' });
+    expect(input).not.toHaveProperty('name');
+  });
+
+  it('copies both fields when both are present', () => {
+    const dto = plainToInstance(UpdateExampleDto, { name: 'Fake name', description: 'Fake description' });
+
+    expect(toUpdateExampleInput(dto)).toEqual({ name: 'Fake name', description: 'Fake description' });
+  });
+
+  it('rejects a body without fields with 400 VALIDATION_FAILED and atLeastOneField', () => {
+    const dto = plainToInstance(UpdateExampleDto, {});
+
+    let error: unknown;
+    try {
+      toUpdateExampleInput(dto);
+    } catch (thrown) {
+      error = thrown;
+    }
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      status: 400,
+      details: {
+        fields: [
+          { field: 'name', constraints: ['atLeastOneField'] },
+          { field: 'description', constraints: ['atLeastOneField'] },
+        ],
+      },
+    });
   });
 });
 

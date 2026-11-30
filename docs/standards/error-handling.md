@@ -52,6 +52,9 @@ percent-encoding) and for `415`.
 - Field paths come from the client, so a path that does not match `^[A-Za-z0-9_.]{1,64}$` is replaced
   by `<invalid-field>`.
 - At most 50 fields are reported; when more failed, `details.truncated` is `true`.
+- A partial update (`PATCH`) that changes no field is rejected with every updatable field and the
+  constraint `atLeastOneField` (`assertAtLeastOneField` in `common/validation`, called in the
+  DTO → input mapping).
 
 ## Validation results versus errors
 

@@ -1,23 +1,32 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
+import { Trim } from '../../../common/validation/trim.decorator';
+import type { CreateExampleInput } from '../example.repository';
 import { EXAMPLE_DESCRIPTION_MAX_LENGTH, EXAMPLE_NAME_MAX_LENGTH } from '../schemas/example.schema';
 
 /**
  * Body of `POST /api/examples`. The limits come from the schema, so the DTO and the database never
- * disagree. The schema also trims `name`; a name of only spaces passes here and the schema rejects it
- * (400 VALIDATION_FAILED either way). `description` may be omitted but not `null`.
+ * disagree. `name` and `description` are trimmed before validation, so a name of only spaces fails
+ * `isNotEmpty` here (400 VALIDATION_FAILED). `description` may be omitted but not `null`.
  */
 export class CreateExampleDto {
   @ApiProperty({ minLength: 1, maxLength: EXAMPLE_NAME_MAX_LENGTH, example: 'Fake example' })
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(EXAMPLE_NAME_MAX_LENGTH)
   readonly name!: string;
 
   @ApiPropertyOptional({ maxLength: EXAMPLE_DESCRIPTION_MAX_LENGTH })
+  @Trim()
   @IsOptionalButNotNull()
   @IsString()
   @MaxLength(EXAMPLE_DESCRIPTION_MAX_LENGTH)
   readonly description?: string;
+}
+
+/** The service input of a validated body. An omitted `description` stays absent (not `undefined`). */
+export function toCreateExampleInput(dto: CreateExampleDto): CreateExampleInput {
+  return { name: dto.name, ...(dto.description === undefined ? {} : { description: dto.description }) };
 }
