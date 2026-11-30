@@ -1,0 +1,194 @@
+// class-validator reads decorator metadata; in the app Nest loads this polyfill, here nothing else does.
+import 'reflect-metadata';
+import { describe, expect, it } from '@jest/globals';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { CreateExampleDto } from '../../../../src/core/example/dto/create-example.dto';
+import { UpdateExampleDto } from '../../../../src/core/example/dto/update-example.dto';
+import {
+  EXAMPLE_DESCRIPTION_MAX_LENGTH,
+  EXAMPLE_NAME_MAX_LENGTH,
+} from '../../../../src/core/example/schemas/example.schema';
+
+/** The options of the global ValidationPipe that matter for a body. */
+const PIPE_OPTIONS = { whitelist: true, forbidNonWhitelisted: true } as const;
+
+/** What the global ValidationPipe does with a body: transform, then validate. Returns `property.constraint` keys. */
+function failuresOf(dtoClass: new () => object, body: Record<string, unknown>): string[] {
+  const dto = plainToInstance(dtoClass, body);
+  return validateSync(dto, PIPE_OPTIONS).flatMap((error) =>
+    Object.keys(error.constraints ?? {}).map((constraint) => `${error.property}.${constraint}`),
+  );
+}
+
+describe('CreateExampleDto', () => {
+  it('accepts a name and a description', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'Fake name', description: 'Fake description' });
+
+    expect(failed).toEqual([]);
+  });
+
+  it('accepts a name without description', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'Fake name' });
+
+    expect(failed).toEqual([]);
+  });
+
+  it('requires a name', () => {
+    const failed = failuresOf(CreateExampleDto, { description: 'Fake description' });
+
+    expect(failed).toEqual(expect.arrayContaining(['name.isString', 'name.isNotEmpty']));
+  });
+
+  it('rejects an empty name', () => {
+    const failed = failuresOf(CreateExampleDto, { name: '' });
+
+    expect(failed).toEqual(['name.isNotEmpty']);
+  });
+
+  it('accepts a name of exactly the maximum length', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'x'.repeat(EXAMPLE_NAME_MAX_LENGTH) });
+
+    expect(failed).toEqual([]);
+  });
+
+  it('rejects a name longer than the maximum', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'x'.repeat(EXAMPLE_NAME_MAX_LENGTH + 1) });
+
+    expect(failed).toEqual(['name.maxLength']);
+  });
+
+  it('rejects a description longer than the maximum', () => {
+    const body = { name: 'Fake name', description: 'x'.repeat(EXAMPLE_DESCRIPTION_MAX_LENGTH + 1) };
+
+    const failed = failuresOf(CreateExampleDto, body);
+
+    expect(failed).toEqual(['description.maxLength']);
+  });
+
+  it('rejects a name that is not a string', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 42 });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects a description that is not a string', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'Fake name', description: ['Fake'] });
+
+    expect(failed).toContain('description.isString');
+  });
+
+  it('rejects a name holding a query operator object', () => {
+    const failed = failuresOf(CreateExampleDto, { name: { $ne: null } });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects an unknown property', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'Fake name', $where: 'true' });
+
+    expect(failed).toEqual(['$where.whitelistValidation']);
+  });
+
+  it('rejects a null name', () => {
+    const failed = failuresOf(CreateExampleDto, { name: null });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects a null description, which would be stored and returned as null', () => {
+    const failed = failuresOf(CreateExampleDto, { name: 'Fake name', description: null });
+
+    expect(failed).toContain('description.isString');
+  });
+
+  it('lets a name of only spaces through, leaving the rejection to the schema trim', () => {
+    const failed = failuresOf(CreateExampleDto, { name: '   ' });
+
+    expect(failed).toEqual([]);
+  });
+});
+
+describe('UpdateExampleDto', () => {
+  it('accepts an empty body', () => {
+    const failed = failuresOf(UpdateExampleDto, {});
+
+    expect(failed).toEqual([]);
+  });
+
+  it('accepts only a description', () => {
+    const failed = failuresOf(UpdateExampleDto, { description: 'Fake description' });
+
+    expect(failed).toEqual([]);
+  });
+
+  it('rejects an empty name', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: '' });
+
+    expect(failed).toEqual(['name.isNotEmpty']);
+  });
+
+  it('rejects a name longer than the maximum', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: 'x'.repeat(EXAMPLE_NAME_MAX_LENGTH + 1) });
+
+    expect(failed).toEqual(['name.maxLength']);
+  });
+
+  it('rejects a description longer than the maximum', () => {
+    const failed = failuresOf(UpdateExampleDto, { description: 'x'.repeat(EXAMPLE_DESCRIPTION_MAX_LENGTH + 1) });
+
+    expect(failed).toEqual(['description.maxLength']);
+  });
+
+  it('rejects a name that is not a string', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: true });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects a name holding a query operator object', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: { $gt: '' } });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects a null name instead of passing it to the database', () => {
+    const failed = failuresOf(UpdateExampleDto, { name: null });
+
+    expect(failed).toContain('name.isString');
+  });
+
+  it('rejects a null description, which would be stored and returned as null', () => {
+    const failed = failuresOf(UpdateExampleDto, { description: null });
+
+    expect(failed).toContain('description.isString');
+  });
+
+  it('rejects an unknown property', () => {
+    const failed = failuresOf(UpdateExampleDto, { $set: { name: 'Fake name' } });
+
+    expect(failed).toEqual(['$set.whitelistValidation']);
+  });
+});
+
+/** Metadata key `@ApiProperty()` writes per property (`DECORATORS.API_MODEL_PROPERTIES` in `@nestjs/swagger`). */
+const API_MODEL_PROPERTIES = 'swagger/apiModelProperties';
+
+function openApiPropertyOf(dtoClass: new () => object, property: string): Record<string, unknown> {
+  const metadata: unknown = Reflect.getMetadata(API_MODEL_PROPERTIES, dtoClass.prototype as object, property);
+  return typeof metadata === 'object' && metadata !== null ? (metadata as Record<string, unknown>) : {};
+}
+
+describe('UpdateExampleDto OpenAPI metadata', () => {
+  it('documents name as optional with the limits of the create body', () => {
+    const name = openApiPropertyOf(UpdateExampleDto, 'name');
+
+    expect(name).toMatchObject({ required: false, minLength: 1, maxLength: EXAMPLE_NAME_MAX_LENGTH });
+  });
+
+  it('documents description as optional with the limit of the create body', () => {
+    const description = openApiPropertyOf(UpdateExampleDto, 'description');
+
+    expect(description).toMatchObject({ required: false, maxLength: EXAMPLE_DESCRIPTION_MAX_LENGTH });
+  });
+});
