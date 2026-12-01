@@ -45,7 +45,7 @@ export function AppErrorBoundary({ standalone = false }: AppErrorBoundaryProps) 
   );
 
   return standalone ? (
-    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="py-3">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="app-main py-3">
       {content}
     </main>
   ) : (

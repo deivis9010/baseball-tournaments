@@ -1,10 +1,17 @@
 /* Layout styles. Colors are explicit so the contrast (WCAG AA, 4.5:1) does not depend on the theme. */
 
-/* Strong focus ring, visible on light and dark backgrounds, for every control in the layouts. */
+/* Strong focus ring, visible on light and dark backgrounds, for every control in the layouts.
+   Inside `.app-main` the element + class selectors outrank Bootstrap's `.btn:focus-visible` and
+   `.form-control:focus` glow (about 2:1 against white), so page controls get the same ring. */
 .skip-link:focus-visible,
 .app-header a:focus-visible,
 .app-header select:focus-visible,
-.bottom-nav a:focus-visible {
+.bottom-nav a:focus-visible,
+.app-main a:focus-visible,
+.app-main button:focus-visible,
+.app-main input:focus-visible,
+.app-main select:focus-visible,
+.app-main textarea:focus-visible {
   outline: 3px solid #0a3d91;
   outline-offset: 2px;
   box-shadow: 0 0 0 5px #ffffff;
@@ -46,7 +53,9 @@
   color: #495057;
 }
 
-.app-header-link.active {
+/* Same specificity boost as Bootstrap's `.navbar-nav .nav-link.active` (plus one class), which
+   otherwise paints the active link black regardless of the stylesheet order. */
+.app-header .navbar-nav .app-header-link.active {
   color: #0a3d91;
   font-weight: 600;
   text-decoration: underline;
@@ -110,10 +119,20 @@
   padding-bottom: 5rem;
 }
 
+/* When the page scrolls to show a focused control (Tab), keep it above the fixed bottom bar, so
+   the bar never hides the focus (WCAG 2.2, 2.4.11) on short screens such as a phone in landscape. */
+html:has(.bottom-nav) {
+  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
 /* The bar is hidden from md up (d-md-none), so the extra room is not needed there. */
 @media (min-width: 768px) {
   .app-main {
     padding-bottom: 1.5rem;
+  }
+
+  html:has(.bottom-nav) {
+    scroll-padding-bottom: 0;
   }
 }
 
