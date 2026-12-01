@@ -22,6 +22,7 @@ describe('isErrorResponse', () => {
     ['an object without code', { message: 'x' }],
     ['a numeric code', { code: 1 }],
     ['an empty code', { code: '' }],
+    ['a whitespace-only code', { code: ' \t\n ' }],
     ['a non-string message', { code: 'FORBIDDEN', message: 3 }],
   ])('rejects %s', (_label: string, value: unknown) => {
     const result = isErrorResponse(value);

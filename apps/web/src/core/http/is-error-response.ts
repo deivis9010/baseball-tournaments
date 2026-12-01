@@ -6,12 +6,12 @@ export interface ErrorResponseBody {
   readonly details?: unknown;
 }
 
-/** Narrows a parsed response body to the API error shape: a non-empty `code` and an optional string `message`. */
+/** Narrows a parsed response body to the API error shape: a non-blank `code` and an optional string `message`. */
 export function isErrorResponse(value: unknown): value is ErrorResponseBody {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false;
   }
-  if (!('code' in value) || typeof value.code !== 'string' || value.code === '') {
+  if (!('code' in value) || typeof value.code !== 'string' || value.code.trim() === '') {
     return false;
   }
   return !('message' in value) || value.message === undefined || typeof value.message === 'string';
