@@ -296,6 +296,18 @@ describe('createHttpClient security and edge cases', () => {
     ['a newline inside the path', '/\n/evil.example.test'],
     ['a hash', '/teams#x'],
     ['an empty path', ''],
+    ['dot-dot segments', '/../../evil.example.test'],
+    ['a dot-dot segment in the middle', '/teams/../admin'],
+    ['a single dot segment', '/a/./b'],
+    ['a trailing dot-dot segment', '/teams/..'],
+    ['percent-encoded dot-dot segments', '/%2e%2e/admin'],
+    ['uppercase percent-encoded dots', '/%2E%2E/admin'],
+    ['a mixed encoded dot-dot segment', '/teams/.%2E/admin'],
+    ['a percent-encoded single dot', '/a/%2e/b'],
+    ['a dot-dot segment followed by a C0 control', '/..\u0001'],
+    ['a NUL character', '/teams\u0000'],
+    ['a tab inside the path', '/a\tb'],
+    ['a DEL character', '/a\x7f'],
   ])('rejects %s without calling fetch', async (_label: string, path: string) => {
     const fake = fakeFetch(() => jsonResponse({}));
 
@@ -308,7 +320,6 @@ describe('createHttpClient security and edge cases', () => {
 
   it.each([
     ['an encoded double slash', '/%2F%2Fevil.example.test'],
-    ['dot segments', '/../../evil.example.test'],
     ['an at sign', '/@evil.example.test'],
   ])('keeps %s on the app origin with a path base URL', async (_label: string, path: string) => {
     const fake = fakeFetch(() => jsonResponse({}));
@@ -320,7 +331,6 @@ describe('createHttpClient security and edge cases', () => {
 
   it.each([
     ['an encoded double slash', '/%2F%2Fevil.example.test'],
-    ['dot segments', '/../../evil.example.test'],
     ['an at sign', '/@evil.example.test'],
   ])('keeps %s on the API origin with an absolute base URL', async (_label: string, path: string) => {
     const fake = fakeFetch(() => jsonResponse({}));
@@ -329,6 +339,71 @@ describe('createHttpClient security and edge cases', () => {
     await client.get(path);
 
     expect(originOf(fake.calls[0]?.url)).toBe('https://api.example.test');
+  });
+
+  it.each([
+    ['a trailing control character after a dot-dot segment', '/..'],
+    ['a trailing unit separator after a dot-dot segment', '/..'],
+  ])('rejects %s that the URL parser would resolve above the base', async (_label: string, path: string) => {
+    // The URL parser strips trailing C0 controls, so `..` becomes `..` only after parsing.
+    const fake = fakeFetch(() => jsonResponse({}));
+
+    const error = await caught(clientWith(fake).get(path));
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it('rejects a trailing control character after a dot-dot segment with an absolute base URL', async () => {
+    const fake = fakeFetch(() => jsonResponse({}));
+    const client = createHttpClient({ baseUrl: 'https://api.example.test/v1', fetchFn: fake.fetchFn });
+
+    const error = await caught(client.get('/..'));
+
+    expect(error).toBeInstanceOf(Error);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['a double-encoded dot-dot segment', '/%252e%252e/admin', '/api/%252e%252e/admin'],
+    ['a dot-dot followed by an encoded slash', '/..%2f/admin', '/api/..%2f/admin'],
+  ])('sends %s as a literal segment below the base', async (_label: string, path: string, expected: string) => {
+    const fake = fakeFetch(() => jsonResponse({}));
+
+    await clientWith(fake).get(path);
+
+    expect(fake.calls[0]?.url).toBe(expected);
+    expect(new URL(fake.calls[0]?.url ?? '', `${appOrigin}/`).pathname.startsWith('/api/')).toBe(true);
+  });
+
+  it('accepts dots inside a segment name', async () => {
+    const fake = fakeFetch(() => jsonResponse({}));
+
+    await clientWith(fake).get('/files/report.v2..json');
+
+    expect(fake.calls[0]?.url).toBe('/api/files/report.v2..json');
+  });
+
+  it('rejects a successful response with a body and no Content-Type as UNEXPECTED_RESPONSE', async () => {
+    // A byte body gets no automatic Content-Type, unlike a string body.
+    const fake = fakeFetch(() => new Response(new TextEncoder().encode('{"id":"1"}'), { status: 200 }));
+
+    const error = await caught(clientWith(fake).get('/teams'));
+
+    expect(error).toMatchObject({ status: 200, code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  it('rejects a path that resolves to another origin through a base URL the env would refuse', async () => {
+    // The inner `https:/evil...` of a blob URL parses as another origin: only the second check sees it.
+    const fake = fakeFetch(() => jsonResponse({}));
+    const client = createHttpClient({ baseUrl: 'blob:https:', fetchFn: fake.fetchFn });
+
+    const error = await caught(client.get('/evil.example.test/steal'));
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(fake.calls).toHaveLength(0);
   });
 
   it('keeps a path on the app origin when the base URL is the origin root', async () => {
