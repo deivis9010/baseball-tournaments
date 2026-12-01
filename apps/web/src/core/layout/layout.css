@@ -1,0 +1,118 @@
+/* Layout styles. Colors are explicit so the contrast (WCAG AA, 4.5:1) does not depend on the theme. */
+
+/* Strong focus ring, visible on light and dark backgrounds, for every control in the layouts. */
+.skip-link:focus-visible,
+.app-header a:focus-visible,
+.app-header select:focus-visible,
+.bottom-nav a:focus-visible {
+  outline: 3px solid #0a3d91;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #ffffff;
+}
+
+/* The main container only receives programmatic focus as the skip link target; it is not
+   interactive, so it shows no focus ring. */
+.app-main:focus {
+  outline: none;
+}
+
+/* The skip link appears over the header while focused (visually-hidden-focusable shows it). */
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1080;
+  padding: 0.75rem 1rem;
+  background-color: #ffffff;
+  color: #0a3d91;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.app-navbar {
+  background-color: #ffffff;
+}
+
+.app-brand,
+.app-header-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.app-header-link {
+  /* #495057 on white: 8.2:1. */
+  color: #495057;
+}
+
+.app-header-link.active {
+  color: #0a3d91;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* #664d03 on #fff3cd: about 7:1. */
+.admin-notice {
+  background-color: #fff3cd;
+  color: #664d03;
+  font-weight: 600;
+}
+
+/* Bottom bar: #212529 text on white (15:1); active link in #0a3d91 (10:1) with a top marker,
+   so the state does not depend on color alone. */
+.bottom-nav {
+  background-color: #ffffff;
+  border-top: 1px solid #adb5bd;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bottom-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: 3.5rem;
+  min-width: 2.75rem;
+  padding: 0.25rem;
+  border-top: 3px solid transparent;
+  color: #212529;
+  font-size: 0.8125rem;
+}
+
+.bottom-nav-link.active {
+  border-top-color: #0a3d91;
+  color: #0a3d91;
+  font-weight: 600;
+}
+
+.bottom-nav-icon {
+  display: inline-flex;
+  line-height: 1;
+}
+
+.bottom-nav-icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.app-main {
+  padding-top: 1rem;
+  /* Room for the fixed bottom bar, so it never covers the end of the content. */
+  padding-bottom: 5rem;
+}
+
+/* The bar is hidden from md up (d-md-none), so the extra room is not needed there. */
+@media (min-width: 768px) {
+  .app-main {
+    padding-bottom: 1.5rem;
+  }
+}

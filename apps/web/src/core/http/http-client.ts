@@ -298,6 +298,9 @@ export function createHttpClient({
       const currentToken = tokenStore.get();
       let newToken: string | null;
       if (currentToken !== null && currentToken !== sentToken) {
+        // TODO(H6): when the generation changed (logout plus a new login, possibly of another user),
+        // this retries the in-flight request with the new identity. Decide in H6 to not retry across
+        // generations (preferred) or to retry only idempotent methods.
         newToken = currentToken;
       } else {
         // The session this request was sent with ended meanwhile (logout) and no new one started.

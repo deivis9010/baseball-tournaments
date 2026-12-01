@@ -13,6 +13,14 @@ export const coreEs = {
       en: 'English',
     },
   },
+  layout: {
+    skipToContent: 'Saltar al contenido',
+    publicNav: 'Navegación principal',
+    publicBottomNav: 'Accesos rápidos',
+    adminNav: 'Navegación de administración',
+    adminBottomNav: 'Accesos rápidos de administración',
+    adminNotice: 'Área de administración',
+  },
   // `satisfies` makes a code of `ERROR_CODES` without a text (or an extra key) fail typecheck.
   errors: {
     INTERNAL_ERROR: 'Algo salió mal. Inténtalo de nuevo en unos minutos.',

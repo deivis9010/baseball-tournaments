@@ -9,6 +9,14 @@ export const coreEn: CoreMessages = {
       en: 'English',
     },
   },
+  layout: {
+    skipToContent: 'Skip to content',
+    publicNav: 'Main navigation',
+    publicBottomNav: 'Quick links',
+    adminNav: 'Administration navigation',
+    adminBottomNav: 'Administration quick links',
+    adminNotice: 'Administration area',
+  },
   errors: {
     INTERNAL_ERROR: 'Something went wrong. Please try again in a few minutes.',
     VALIDATION_FAILED: 'Some data is not valid. Please review it and try again.',

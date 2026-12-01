@@ -1,17 +1,35 @@
+import { useState } from 'react';
 import Container from 'react-bootstrap/Container';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 
-import { LanguageSelector } from '../core/i18n/LanguageSelector';
 import { useTranslation } from '../core/i18n/use-translation';
+import { PublicLayout } from '../core/layout/PublicLayout';
 
-export function App() {
+function Home() {
   const { t } = useTranslation();
 
   return (
-    <Container as="main" className="py-4">
-      {/* Temporary place: the layouts (Task 8) move the selector to the header. */}
-      <LanguageSelector />
+    <Container>
       <h1>{t('app.name')}</h1>
       <p className="lead">{t('app.tagline')}</p>
     </Container>
   );
+}
+
+/**
+ * Temporary shell: one public route inside the layout, with no sections yet.
+ * TODO(H3): Task 9 replaces it with the real router, pages and navigation items.
+ */
+export function App() {
+  const [router] = useState(() =>
+    createBrowserRouter([
+      {
+        element: <PublicLayout brandKey="app.name" items={[]} />,
+        children: [{ index: true, element: <Home /> }],
+      },
+    ]),
+  );
+
+  return <RouterProvider router={router} />;
 }
