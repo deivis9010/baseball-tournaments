@@ -1,4 +1,6 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
+// Theme overrides must come right after Bootstrap, so they win by order.
+import './core/layout/theme.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

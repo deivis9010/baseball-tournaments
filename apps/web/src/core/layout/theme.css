@@ -1,0 +1,40 @@
+/* Theme overrides through Bootstrap 5.3 CSS custom properties (no Sass). Imported right after the
+   Bootstrap stylesheet, so these rules win by order at equal specificity.
+
+   Bootstrap's default primary #0d6efd is only about 4.5:1 on white: borderline for WCAG AA and
+   hard to read in sunlight. The theme primary is the navy #0a3d91 (about 10:1 on white), already
+   used for focus rings and active links; #072c69 (about 13:1) is the hover/active shade. */
+:root,
+[data-bs-theme='light'] {
+  --bs-primary: #0a3d91;
+  --bs-primary-rgb: 10, 61, 145;
+  --bs-primary-text-emphasis: #04183a;
+  --bs-link-color: #0a3d91;
+  --bs-link-color-rgb: 10, 61, 145;
+  --bs-link-hover-color: #072c69;
+  --bs-link-hover-color-rgb: 7, 44, 105;
+}
+
+.btn-primary {
+  --bs-btn-bg: #0a3d91;
+  --bs-btn-border-color: #0a3d91;
+  --bs-btn-hover-bg: #072c69;
+  --bs-btn-hover-border-color: #072c69;
+  --bs-btn-focus-shadow-rgb: 10, 61, 145;
+  --bs-btn-active-bg: #072c69;
+  --bs-btn-active-border-color: #051f4a;
+  --bs-btn-disabled-bg: #0a3d91;
+  --bs-btn-disabled-border-color: #0a3d91;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: #0a3d91;
+  --bs-btn-border-color: #0a3d91;
+  --bs-btn-hover-bg: #0a3d91;
+  --bs-btn-hover-border-color: #0a3d91;
+  --bs-btn-focus-shadow-rgb: 10, 61, 145;
+  --bs-btn-active-bg: #0a3d91;
+  --bs-btn-active-border-color: #0a3d91;
+  --bs-btn-disabled-color: #0a3d91;
+  --bs-btn-disabled-border-color: #0a3d91;
+}

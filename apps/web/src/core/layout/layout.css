@@ -37,7 +37,12 @@
   text-decoration: underline;
 }
 
-.app-navbar {
+/* `.navbar.app-navbar` is the same element as Bootstrap's `.navbar`, which defines the navbar
+   variables; two classes outrank it regardless of the stylesheet order. Link colors: #495057 on
+   white (8.2:1); active link #0a3d91 (10:1). */
+.navbar.app-navbar {
+  --bs-navbar-color: #495057;
+  --bs-navbar-active-color: #0a3d91;
   background-color: #ffffff;
 }
 
@@ -48,15 +53,8 @@
   min-height: 2.75rem;
 }
 
-.app-header-link {
-  /* #495057 on white: 8.2:1. */
-  color: #495057;
-}
-
-/* Same specificity boost as Bootstrap's `.navbar-nav .nav-link.active` (plus one class), which
-   otherwise paints the active link black regardless of the stylesheet order. */
-.app-header .navbar-nav .app-header-link.active {
-  color: #0a3d91;
+/* The active state does not depend on color alone: bold and underlined too. */
+.app-header-link.active {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.3em;
