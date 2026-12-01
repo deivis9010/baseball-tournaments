@@ -116,3 +116,9 @@
     padding-bottom: 1.5rem;
   }
 }
+
+/* The page heading receives programmatic focus after a navigation (FocusOnNavigate); it is not
+   interactive, so it shows no focus ring, like the main container above. */
+.app-main h1[tabindex='-1']:focus {
+  outline: none;
+}

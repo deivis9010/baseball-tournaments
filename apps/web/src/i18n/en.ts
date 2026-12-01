@@ -12,4 +12,20 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     name: 'Pokbol',
     tagline: 'Your league, up to date',
   },
+  nav: {
+    home: 'Home',
+    admin: 'Administration',
+    publicSite: 'Public site',
+  },
+  home: {
+    title: 'Home',
+    description: 'Soon you will find the schedule, results, standings and stats of the tournament here.',
+  },
+  admin: {
+    title: 'Administration',
+    description: 'Here you will manage the league, tournaments, teams and games. Coming soon.',
+    notFound: {
+      home: 'Go to administration',
+    },
+  },
 });

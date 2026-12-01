@@ -62,8 +62,8 @@ describe('PublicLayout', () => {
     const headerNav = screen.getByRole('navigation', { name: 'Navegación principal' });
     const bottomNav = screen.getByRole('navigation', { name: 'Accesos rápidos' });
 
-    expect(within(headerNav).getByRole('link', { name: 'English' })).toHaveAttribute('aria-current', 'page');
-    expect(within(bottomNav).getByRole('link', { name: 'English' })).toHaveAttribute('aria-current', 'page');
+    expect(within(headerNav).getByRole('link', { name: 'Administración' })).toHaveAttribute('aria-current', 'page');
+    expect(within(bottomNav).getByRole('link', { name: 'Administración' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('does not mark the home link on another page', () => {
@@ -71,7 +71,7 @@ describe('PublicLayout', () => {
 
     const bottomNav = screen.getByRole('navigation', { name: 'Accesos rápidos' });
 
-    expect(within(bottomNav).getByRole('link', { name: 'Español' })).not.toHaveAttribute('aria-current');
+    expect(within(bottomNav).getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
   });
 
   it('moves the current page mark when a link is followed', async () => {
@@ -79,9 +79,9 @@ describe('PublicLayout', () => {
     renderLayout(layout, '/');
     const bottomNav = screen.getByRole('navigation', { name: 'Accesos rápidos' });
 
-    await user.click(within(bottomNav).getByRole('link', { name: 'English' }));
+    await user.click(within(bottomNav).getByRole('link', { name: 'Administración' }));
 
-    expect(within(bottomNav).getByRole('link', { name: 'English' })).toHaveAttribute('aria-current', 'page');
+    expect(within(bottomNav).getByRole('link', { name: 'Administración' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Second content')).toBeInTheDocument();
   });
 

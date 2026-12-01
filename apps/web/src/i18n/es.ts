@@ -12,6 +12,23 @@ export const es = mergeMessages(coreEs, {
     name: 'Pokbol',
     tagline: 'Tu liga, al día',
   },
+  nav: {
+    home: 'Inicio',
+    admin: 'Administración',
+    publicSite: 'Sitio público',
+  },
+  home: {
+    title: 'Inicio',
+    description:
+      'Pronto podrás consultar aquí el calendario, los resultados, las posiciones y las estadísticas del torneo.',
+  },
+  admin: {
+    title: 'Administración',
+    description: 'Aquí administrarás la liga, los torneos, los equipos y los partidos. Disponible pronto.',
+    notFound: {
+      home: 'Ir a administración',
+    },
+  },
 });
 
 export type Messages = typeof es;

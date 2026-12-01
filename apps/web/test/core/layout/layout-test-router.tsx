@@ -7,10 +7,10 @@ import type { Locale } from '../../../src/core/i18n/types';
 import type { NavItem } from '../../../src/core/layout/nav-item';
 import { renderWithProviders } from '../../helpers/render-with-providers';
 
-/** Two invented sections, reusing existing keys as labels: core has no section texts of its own. */
+/** Two sections labeled with the app's navigation keys (core has no section texts of its own). */
 export const testNavItems: readonly NavItem[] = [
-  { to: '/', labelKey: 'language.names.es', icon: <svg />, end: true },
-  { to: '/second', labelKey: 'language.names.en', icon: <svg /> },
+  { to: '/', labelKey: 'nav.home', icon: <svg />, end: true },
+  { to: '/second', labelKey: 'nav.admin', icon: <svg /> },
 ];
 
 /** Renders a layout as the parent route of `/` and `/second`, starting at `path`. */

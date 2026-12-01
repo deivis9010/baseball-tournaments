@@ -21,6 +21,19 @@ export const coreEs = {
     adminBottomNav: 'Accesos rápidos de administración',
     adminNotice: 'Área de administración',
   },
+  pages: {
+    notFound: {
+      title: 'Página no encontrada',
+      description: 'La página que buscas no existe o cambió de dirección.',
+      home: 'Ir al inicio',
+    },
+    error: {
+      title: 'Algo salió mal',
+      description: 'No pudimos mostrar esta página. Recárgala o vuelve al inicio.',
+      reload: 'Recargar la página',
+      home: 'Ir al inicio',
+    },
+  },
   // `satisfies` makes a code of `ERROR_CODES` without a text (or an extra key) fail typecheck.
   errors: {
     INTERNAL_ERROR: 'Algo salió mal. Inténtalo de nuevo en unos minutos.',

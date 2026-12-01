@@ -17,6 +17,19 @@ export const coreEn: CoreMessages = {
     adminBottomNav: 'Administration quick links',
     adminNotice: 'Administration area',
   },
+  pages: {
+    notFound: {
+      title: 'Page not found',
+      description: 'The page you are looking for does not exist or has moved.',
+      home: 'Go to the home page',
+    },
+    error: {
+      title: 'Something went wrong',
+      description: 'We could not show this page. Reload it or go back to the home page.',
+      reload: 'Reload the page',
+      home: 'Go to the home page',
+    },
+  },
   errors: {
     INTERNAL_ERROR: 'Something went wrong. Please try again in a few minutes.',
     VALIDATION_FAILED: 'Some data is not valid. Please review it and try again.',
