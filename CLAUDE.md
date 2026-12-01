@@ -11,6 +11,7 @@ Current state and next steps: [docs/status.md](docs/status.md).
 npm ci                      # install (never `npm install` in CI)
 docker compose up -d        # local MongoDB replica set on localhost:27019
 npm run dev -w @baseball-tournaments/api   # API in watch mode (needs apps/api/.env, see .env.example)
+npm run dev -w @baseball-tournaments/web   # web on Vite, localhost:5173 (proxies /api to localhost:3000)
 npm run lint                # ESLint, zero warnings allowed
 npm run typecheck           # tsc in every workspace
 npm run check               # lint + typecheck + format:check

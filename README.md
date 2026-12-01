@@ -19,6 +19,16 @@ npm run lint
 npm run typecheck
 ```
 
+## Running the apps
+
+```bash
+npm run dev -w @baseball-tournaments/api   # API on localhost:3000 (needs apps/api/.env, see .env.example)
+npm run dev -w @baseball-tournaments/web   # web on http://localhost:5173
+```
+
+The web dev server proxies `/api` to the API on `localhost:3000`, so start both to call the API.
+The web needs no `.env`: `VITE_API_BASE_URL` defaults to `/api` (see `apps/web/.env.example`).
+
 ## Scripts
 
 | Script                 | What it does                                 |
@@ -35,7 +45,7 @@ npm run typecheck
 ## Structure
 
 ```
-apps/        api (NestJS) and web (React + Vite) — coming next
+apps/        api (NestJS) and web (React + Vite + Bootstrap)
 packages/    shared code: contracts (types shared by api and web)
 ```
 
