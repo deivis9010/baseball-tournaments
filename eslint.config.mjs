@@ -2,6 +2,7 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import importX from 'eslint-plugin-import-x';
+import reactHooks from 'eslint-plugin-react-hooks';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -57,6 +58,24 @@ export default defineConfig(
       // NestJS modules are empty classes whose behavior lives in their decorator.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
     },
+  },
+
+  {
+    name: 'project/web',
+    files: ['apps/web/**/*.{ts,tsx}'],
+    extends: [reactHooks.configs.flat.recommended],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: {
+      // Zero-warnings policy: hook mistakes are errors, not warnings.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
+    },
+  },
+
+  {
+    name: 'project/web-config-files',
+    files: ['apps/web/vite.config.ts', 'apps/web/vitest.config.ts'],
+    languageOptions: { globals: { ...globals.node } },
   },
 
   {

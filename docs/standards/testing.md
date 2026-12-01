@@ -27,6 +27,24 @@ Shared helpers: `test/builders` (test data builders with sensible defaults), `te
 database setup, for example `createTestApp`), and `test/fixtures` (fixed data sets, created when first
 needed).
 
+## Web tests
+
+Specs live in `apps/web/test` and mirror `src` (`src/core/http/http-client.ts` →
+`test/core/http/http-client.spec.ts`), named `*.spec.ts` or `*.spec.tsx`. They run with Vitest and
+Testing Library on jsdom and import `describe`, `it` and `expect` from `vitest` (no globals).
+`test/helpers` holds shared helpers such as `renderWithProviders`. Coverage counts `src` without
+`main.tsx` and the translation files, with the thresholds above.
+
+`test/setup.ts` registers the jest-dom matchers by hand (`expect.extend(matchers)` with
+`@testing-library/jest-dom/matchers`) and calls `cleanup` in `afterEach`. It does not import
+`@testing-library/jest-dom/vitest`: that entry imports its own `vitest`, which on Windows can resolve
+to a second module instance (drive letter casing) and leave the test's `expect` without the matchers.
+Without Vitest globals, Testing Library cannot register its automatic cleanup, hence the `afterEach`.
+
+jsdom does not lay out or paint, so CSS and layout behavior (focus rings, the bottom bar covering
+content, scroll padding, breakpoints) is checked in a real browser (headless Chrome) and the result is
+recorded in the pull request.
+
 ## Rules
 
 - One behavior per test. Name tests by behavior: `rejects a roster entry after the deadline`.

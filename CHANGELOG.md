@@ -20,6 +20,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the reference `/api/examples` module (development and test only). Jest unit, integration and e2e
   tests on an in-memory MongoDB. `npm run dev -w @baseball-tournaments/api` starts it in watch mode.
 - ADR 0006: API foundation.
+- Web base in `apps/web` (React 19 + Vite + react-bootstrap): own typed i18n es/en with a language
+  selector, coded errors shown as translated text, an HTTP client with a dev `/api` proxy to the API,
+  an in-memory access token with a single-flight refresh, public and admin layouts with a skip link and
+  a bottom nav on phones, a router with home, admin placeholder and 404 pages, focus moved to the page
+  heading and a tab title per route, a PWA manifest with provisional Pokbol icons (no service worker),
+  and accessibility fixes (focus visible above the bottom bar, strong focus rings, darker primary
+  color). Vitest and Testing Library tests. `npm run dev -w @baseball-tournaments/web` starts it.
+- ADR 0007: web foundation.
 
 ### Changed
 

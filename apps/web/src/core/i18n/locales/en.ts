@@ -1,0 +1,50 @@
+import type { CoreMessages } from './es';
+
+/** Generic (core) texts in English. Typed against the Spanish shape: a missing or extra key fails typecheck. */
+export const coreEn: CoreMessages = {
+  language: {
+    label: 'Language',
+    names: {
+      es: 'Español',
+      en: 'English',
+    },
+  },
+  layout: {
+    skipToContent: 'Skip to content',
+    publicNav: 'Main navigation',
+    publicBottomNav: 'Quick links',
+    adminNav: 'Administration navigation',
+    adminBottomNav: 'Administration quick links',
+    adminNotice: 'Administration area',
+  },
+  pages: {
+    notFound: {
+      title: 'Page not found',
+      description: 'The page you are looking for does not exist or has moved.',
+      home: 'Go to the home page',
+    },
+    error: {
+      title: 'Something went wrong',
+      description: 'We could not show this page. Reload it or go back to the home page.',
+      reload: 'Reload the page',
+      home: 'Go to the home page',
+    },
+  },
+  errors: {
+    INTERNAL_ERROR: 'Something went wrong. Please try again in a few minutes.',
+    VALIDATION_FAILED: 'Some data is not valid. Please review it and try again.',
+    REQUEST_MALFORMED: 'We could not process the request. Reload the page and try again.',
+    REQUEST_REJECTED: 'We could not complete the request. Please try again.',
+    UNAUTHENTICATED: 'Your session has expired. Please sign in again.',
+    FORBIDDEN: 'You do not have permission to do this.',
+    CONFLICT: 'The data changed or already exists. Reload the page and try again.',
+    ROUTE_NOT_FOUND: 'We could not find what you are looking for. Go back to the home page.',
+    PAYLOAD_TOO_LARGE: 'The data you sent is too large. Reduce its size and try again.',
+    RATE_LIMIT_EXCEEDED: 'Too many requests. Wait a moment and try again.',
+    SERVICE_UNAVAILABLE: 'The service is not available right now. Please try again later.',
+    NETWORK_ERROR: 'Cannot reach the server. Check your internet connection and try again.',
+    UNEXPECTED_RESPONSE: 'The server sent an unexpected response. Please try again later.',
+    UNKNOWN: 'An unexpected error occurred. Please try again.',
+    reference: 'Reference: {id}',
+  },
+};

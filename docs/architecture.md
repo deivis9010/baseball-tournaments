@@ -85,6 +85,42 @@ Every response carries `x-request-id`. Body parser errors (invalid JSON, too lar
 before the request logger, so the filter logs them itself. The web shows translated text for each
 `code`; the API never returns user-facing sentences.
 
+## Web folders (`apps/web/src`)
+
+| Folder               | Contains                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages        |
+| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)  |
+| `core/http`          | `createHttpClient`, the app's `apiClient`, `ApiError`, error codes and `translateError`         |
+| `core/session`       | In-memory access token store with session generation, single-flight refresh coordinator, config |
+| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`          |
+| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`           |
+| `core/ui`            | Shared components, for example `ErrorAlert`                                                     |
+| `core/pages`         | Generic pages, for example `NotFoundPage`                                                       |
+| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                 |
+| `app/`               | Composition: route tree, nav items, error boundary, app pages (home, admin placeholder)         |
+| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys             |
+| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet  |
+
+Core receives what it shows from the app (nav items, brand and title keys), so it never imports
+`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md).
+
+## Web request flow
+
+```
+component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClient
+          ──▶ fetch /api/... with credentials and Authorization: Bearer <in-memory token>
+          ──▶ dev: Vite proxy /api ──▶ API on http://localhost:3000
+          ◀── 2xx JSON ──▶ unknown body, narrowed by the caller
+          ◀── 401 ──▶ refresh coordinator (one refresh per session generation) ──▶ retry once
+                      no token or 401 again ──▶ session expired (notified once)
+          ◀── error ──▶ ApiError { status, code, details?, requestId? }
+                        (no response → NETWORK_ERROR, body not { code } → UNEXPECTED_RESPONSE)
+          ──▶ translateError / ErrorAlert ──▶ errors.<CODE> text in the current language
+```
+
+The server `message` is never kept or shown. Until H6 the refresh is a stub that returns no token.
+
 ## Data
 
 - MongoDB (local replica set with Docker Compose on port 27019, Atlas in the demo). The replica set
@@ -97,7 +133,8 @@ before the request logger, so the filter logs them itself. The web shows transla
 
 Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Secure`, `SameSite=Lax`
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
-so the cookie works across browsers.
+so the cookie works across browsers. The web keeps the access token only in memory
+([ADR 0007](decisions/0007-web-foundation.md)).
 
 ## Deployment (demo)
 

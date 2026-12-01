@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Simplified Pokbol icon for 16-32 px: thicker shapes, no ball stitches. -->
+  <defs>
+    <path id="shield" d="M32 3 L57 11 V31 C57 46 46 56 32 61 C18 56 7 46 7 31 V11 Z" />
+    <clipPath id="shield-clip"><use href="#shield" /></clipPath>
+  </defs>
+  <use href="#shield" fill="#12284c" />
+  <rect x="0" y="41" width="64" height="23" fill="#1e7b45" clip-path="url(#shield-clip)" />
+  <path d="M19 19 L44 49 M45 19 L20 49" stroke="#f2b705" stroke-width="6" stroke-linecap="round" />
+  <circle cx="32" cy="18" r="7" fill="#ffffff" stroke="#12284c" stroke-width="1.5" />
+  <use href="#shield" fill="none" stroke="#f2b705" stroke-width="3.5" stroke-linejoin="round" />
+</svg>
