@@ -15,12 +15,12 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it } from '@jest/globals';
+import { ERROR_CODES } from '@baseball-tournaments/contracts/core';
 import { HttpAdapterHost } from '@nestjs/core';
 import { ValidationError } from 'class-validator';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Error as MongooseError, Mongoose } from 'mongoose';
 import { AppError } from '../../../../src/common/errors/app-error';
-import { ERROR_CODES } from '../../../../src/common/errors/error-codes';
 import { validationExceptionFactory } from '../../../../src/common/errors/validation-exception.factory';
 import { AllExceptionsFilter, type FilterLogger } from '../../../../src/common/filters/all-exceptions.filter';
 

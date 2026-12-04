@@ -1,6 +1,6 @@
+import { ERROR_CODES } from '@baseball-tournaments/contracts/core';
 import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../../../../src/common/errors/app-error';
-import { ERROR_CODES } from '../../../../src/common/errors/error-codes';
 
 describe('AppError', () => {
   it('keeps its code, status, details and message', () => {

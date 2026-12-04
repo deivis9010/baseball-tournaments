@@ -1,8 +1,9 @@
+import type { HealthResponse } from '@baseball-tournaments/contracts/core';
 import { Controller, Get, Header } from '@nestjs/common';
 import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
-import { type HealthResponse, HealthResponseDto } from './dto/health-response.dto';
+import { HealthResponseDto } from './dto/health-response.dto';
 import { HEALTH_RATE_LIMIT, HEALTH_ROUTE } from './health.constants';
 import { HealthService } from './health.service';
 

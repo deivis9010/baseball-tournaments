@@ -4,7 +4,7 @@ export interface PageRequest {
   readonly limit: number;
 }
 
-/** One page of a repository list; the service adds `page` and `limit` to build `PaginatedResponse`. */
+/** One page of a repository list; the service adds `page` and `limit` to build the contract `PaginatedResponse`. */
 export interface Page<T> {
   readonly items: T[];
   /** Number of documents that match the query across all pages. */

@@ -1,7 +1,6 @@
+import { ERROR_CODES, type ValidationErrorDetails } from '@baseball-tournaments/contracts/core';
 import { HttpStatus } from '@nestjs/common';
 import { AppError } from '../errors/app-error';
-import { ERROR_CODES } from '../errors/error-codes';
-import type { ValidationErrorDetails } from '../errors/error-response';
 
 /** Constraint key reported on every updatable field when a body changes none of them. */
 export const AT_LEAST_ONE_FIELD = 'atLeastOneField';

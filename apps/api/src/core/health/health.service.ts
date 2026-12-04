@@ -1,8 +1,7 @@
+import { ERROR_CODES, type HealthDownDetails, type HealthResponse } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { AppError } from '../../common/errors/app-error';
-import { ERROR_CODES } from '../../common/errors/error-codes';
-import type { HealthResponse } from './dto/health-response.dto';
 import { HEALTH_PING_TIMEOUT_MS } from './health.constants';
 
 /** `ConnectionStates.connected` of Mongoose. */
@@ -15,7 +14,7 @@ export interface HealthConnection {
 }
 
 /** Body sent with the 503: which check failed, never why (no error message, host or URI). */
-export const MONGO_DOWN_DETAILS = { checks: { mongo: 'down' } } as const;
+export const MONGO_DOWN_DETAILS = { checks: { mongo: 'down' } } as const satisfies HealthDownDetails;
 
 /**
  * Reports whether the API can serve requests: MongoDB must be connected and answer a ping in

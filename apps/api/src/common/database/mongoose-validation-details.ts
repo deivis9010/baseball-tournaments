@@ -1,5 +1,5 @@
-import type { FieldError, ValidationErrorDetails } from '../errors/error-response';
-import { MAX_FIELD_ERRORS, toSafeField } from '../errors/validation-exception.factory';
+import { type FieldError, MAX_FIELD_ERRORS, type ValidationErrorDetails } from '@baseball-tournaments/contracts/core';
+import { toSafeField } from '../errors/validation-exception.factory';
 
 /** Constraint reported for a value Mongoose could not cast to the type of its path. */
 export const CAST_CONSTRAINT = 'cast';

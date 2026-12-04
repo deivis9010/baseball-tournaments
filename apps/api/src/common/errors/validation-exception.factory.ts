@@ -1,14 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
+import {
+  ERROR_CODES,
+  type FieldError,
+  INVALID_FIELD_PLACEHOLDER,
+  MAX_FIELD_ERRORS,
+  type ValidationErrorDetails,
+} from '@baseball-tournaments/contracts/core';
 import type { ValidationError } from 'class-validator';
 import { AppError } from './app-error';
-import { ERROR_CODES } from './error-codes';
-import type { FieldError, ValidationErrorDetails } from './error-response';
-
-/** Most invalid fields reported in one error, so a huge body cannot produce a huge reply. */
-export const MAX_FIELD_ERRORS = 50;
-
-/** Reported instead of a field path that is not safe to reflect back to the client. */
-export const INVALID_FIELD_PLACEHOLDER = '<invalid-field>';
 
 /** Field paths are client input (unknown keys, nested keys); only plain identifiers are echoed. */
 const SAFE_FIELD_PATH = /^[A-Za-z0-9_.]{1,64}$/;

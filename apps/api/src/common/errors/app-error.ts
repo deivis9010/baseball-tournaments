@@ -1,5 +1,4 @@
-import type { ErrorCode } from './error-codes';
-import type { ErrorDetails } from './error-response';
+import type { ErrorCode, ErrorDetails } from '@baseball-tournaments/contracts/core';
 
 /**
  * Error that services throw to stop an operation with a stable code. It does not extend Nest's

@@ -1,11 +1,10 @@
 import type { IncomingHttpHeaders } from 'node:http';
+import { ERROR_CODES, type ErrorCode, type ErrorResponse } from '@baseball-tournaments/contracts/core';
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Inject } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PinoLogger } from 'nestjs-pino';
 import { toMongooseValidationDetails } from '../database/mongoose-validation-details';
 import { AppError } from '../errors/app-error';
-import { ERROR_CODES, type ErrorCode } from '../errors/error-codes';
-import type { ErrorResponse } from '../errors/error-response';
 import { withoutQuery } from '../logging/logger-params';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../logging/request-id';
 

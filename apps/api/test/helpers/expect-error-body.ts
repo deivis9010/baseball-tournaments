@@ -1,5 +1,5 @@
 import { expect } from '@jest/globals';
-import type { ErrorCode } from '../../src/common/errors/error-codes';
+import type { ErrorCode } from '@baseball-tournaments/contracts/core';
 
 /** An error body as the client receives it (`docs/standards/error-handling.md`). */
 export interface ErrorBody {

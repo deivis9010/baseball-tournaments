@@ -1,12 +1,9 @@
+import { INVALID_FIELD_PLACEHOLDER, MAX_FIELD_ERRORS } from '@baseball-tournaments/contracts/core';
 import { describe, expect, it } from '@jest/globals';
 import { plainToInstance, Type } from 'class-transformer';
 import { IsInt, IsString, MinLength, ValidateNested, ValidationError, validateSync } from 'class-validator';
 import { AppError } from '../../../../src/common/errors/app-error';
-import {
-  INVALID_FIELD_PLACEHOLDER,
-  MAX_FIELD_ERRORS,
-  validationExceptionFactory,
-} from '../../../../src/common/errors/validation-exception.factory';
+import { validationExceptionFactory } from '../../../../src/common/errors/validation-exception.factory';
 
 function buildValidationError(fields: Partial<ValidationError>): ValidationError {
   return Object.assign(new ValidationError(), { children: [] }, fields);
