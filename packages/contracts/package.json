@@ -3,9 +3,29 @@
   "version": "0.0.0",
   "private": true,
   "description": "Types and constants shared by the api and the web app.",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "type": "module",
+  "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./baseball": {
+      "types": "./dist/baseball/index.d.ts",
+      "default": "./dist/baseball/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "vitest": "5.1.2"
   }
 }
