@@ -1,0 +1,51 @@
+name: CodeQL
+
+# Advanced setup: CodeQL "default setup" must stay disabled in the repository settings
+# (Settings > Code security > Code scanning); both at once make the SARIF uploads conflict.
+# No `paths` filters: a required check that is skipped blocks the pull request.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # Weekly run so new queries in the CodeQL bundle also check unchanged code.
+  # Off the hour to avoid the scheduler peak.
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The job id equals its name so the required check name stays stable.
+jobs:
+  codeql-analyze:
+    name: codeql-analyze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # Upload the SARIF results to code scanning.
+      security-events: write
+      # Check out the code.
+      contents: read
+      # Read the workflow run metadata (required in private repositories; kept so the
+      # workflow keeps working if the repository visibility changes).
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `build-mode: none` extracts JavaScript/TypeScript from source, so no `npm ci` is needed.
+      # No `paths-ignore` config: the fresh checkout has no dist, coverage or node_modules,
+      # because nothing is installed or built in this job.
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:javascript-typescript
