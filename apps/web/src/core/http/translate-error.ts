@@ -8,7 +8,7 @@ import { isKnownErrorCode } from './error-codes';
  */
 export function translateError(error: unknown, t: TranslateFunction): string {
   if (error instanceof ApiError && isKnownErrorCode(error.code)) {
-    // `errors.${ErrorCode}` must be a registered key: a code without a text fails typecheck.
+    // `errors.${WebErrorCode}` must be a registered key: a code without a text fails typecheck.
     return t(`errors.${error.code}`);
   }
   return t('errors.UNKNOWN');

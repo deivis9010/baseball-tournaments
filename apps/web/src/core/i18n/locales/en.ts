@@ -42,6 +42,8 @@ export const coreEn: CoreMessages = {
     PAYLOAD_TOO_LARGE: 'The data you sent is too large. Reduce its size and try again.',
     RATE_LIMIT_EXCEEDED: 'Too many requests. Wait a moment and try again.',
     SERVICE_UNAVAILABLE: 'The service is not available right now. Please try again later.',
+    EXAMPLE_NOT_FOUND: 'We could not find the example. It may have been deleted.',
+    EXAMPLE_NAME_TAKEN: 'An example with that name already exists. Choose another one.',
     NETWORK_ERROR: 'Cannot reach the server. Check your internet connection and try again.',
     UNEXPECTED_RESPONSE: 'The server sent an unexpected response. Please try again later.',
     UNKNOWN: 'An unexpected error occurred. Please try again.',

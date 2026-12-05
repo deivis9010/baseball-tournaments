@@ -1,6 +1,6 @@
 import type { AccessTokenStore } from '../session/access-token-store';
 import { ApiError } from './api-error';
-import { ERROR_CODES } from './error-codes';
+import { WEB_ERROR_CODES } from './error-codes';
 import { isErrorResponse } from './is-error-response';
 
 export type QueryParams = Readonly<Record<string, string | number | boolean | undefined>>;
@@ -133,13 +133,13 @@ function toNetworkError(error: unknown, signal: AbortSignal | undefined): unknow
   }
   if (error instanceof TypeError) {
     // The TypeError text is not kept: it may name hosts. No response, so status 0 and no request id.
-    return new ApiError({ status: 0, code: ERROR_CODES.NETWORK_ERROR });
+    return new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR });
   }
   return error;
 }
 
 function unexpectedResponse(status: number, requestId: string | undefined): ApiError {
-  return new ApiError({ status, code: ERROR_CODES.UNEXPECTED_RESPONSE, requestId });
+  return new ApiError({ status, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE, requestId });
 }
 
 /**
@@ -171,7 +171,7 @@ function readResponse(response: Response, text: string): unknown {
 
 /** A `401`, or the API code for a missing or expired session. */
 function isUnauthenticated(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.code === ERROR_CODES.UNAUTHENTICATED);
+  return error instanceof ApiError && (error.status === 401 || error.code === WEB_ERROR_CODES.UNAUTHENTICATED);
 }
 
 async function settleOrNull(refresh: Promise<string | null>): Promise<string | null> {
