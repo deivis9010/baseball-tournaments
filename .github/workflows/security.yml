@@ -1,0 +1,106 @@
+name: Security
+
+# No `paths` filters: a required check that is skipped blocks the pull request.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # Weekly run so advisories published after the last push are caught in unchanged code.
+  # Off the hour to avoid the scheduler peak, and apart from the CodeQL schedule.
+  schedule:
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+
+# Nothing by default: each job asks only for what it needs, so a new job starts with no access.
+permissions: {}
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Git hooks are for local commits only.
+  HUSKY: 0
+
+# Job ids equal their names so the required check names stay stable.
+jobs:
+  security-audit:
+    name: security-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Check out the code.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # `npm audit signatures` checks the installed tree, so the install comes first.
+      # `--ignore-scripts` blocks dependency install scripts (see ci.yml).
+      - run: npm ci --ignore-scripts
+      # Known vulnerabilities of high or critical severity in any dependency fail the job.
+      - run: npm audit --audit-level=high
+      # Verifies the registry signatures and provenance attestations of the installed packages.
+      - run: npm audit signatures
+
+  security-gitleaks:
+    name: security-gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Check out the code and its history.
+      contents: read
+    steps:
+      # Full history (all branches and tags) so a pull request scan covers every commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The official MIT-licensed release binary instead of gitleaks/gitleaks-action: the action
+      # is under a proprietary EULA, needs the GITHUB_TOKEN (and `pull-requests: read`) to list
+      # pull request commits, and downloads an older default gitleaks without a checksum check.
+      # The archive hash is pinned here, so a replaced release asset fails the job.
+      # To update: bump both values from gitleaks_<version>_checksums.txt of the new release.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          mkdir -p "${RUNNER_TEMP}/gitleaks"
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/gitleaks" gitleaks
+          "${RUNNER_TEMP}/gitleaks/gitleaks" version
+      # `gitleaks git` scans `git log --all`; `--redact` keeps any finding out of the public log.
+      - name: Scan the git history
+        run: |
+          "${RUNNER_TEMP}/gitleaks/gitleaks" git . --redact --verbose --no-banner --exit-code 1
+
+  # A job skipped by `if` reports success, so this check can be required without blocking
+  # pushes to main. It needs the dependency graph enabled in the repository settings
+  # (Settings > Code security > Dependency graph); otherwise the API answers 403.
+  security-dependency-review:
+    name: security-dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Check out the code and read the dependency diff of the pull request.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No pull request comment, so `pull-requests: write` is not needed.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
