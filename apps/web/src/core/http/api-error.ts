@@ -1,3 +1,5 @@
+import type { ErrorDetails } from '@baseball-tournaments/contracts/core';
+
 import type { ErrorResponseBody } from './is-error-response';
 
 export interface ApiErrorInit {
@@ -5,7 +7,8 @@ export interface ApiErrorInit {
   status: number;
   /** Error code. A plain string: the API may send domain codes the web does not know yet. */
   code: string;
-  details?: unknown;
+  /** A plain object; narrow it with a guard such as `isValidationErrorDetails` before reading it. */
+  details?: ErrorDetails;
   /** Value of the `x-request-id` response header, to find the request in the API logs. */
   requestId?: string;
 }
@@ -17,7 +20,7 @@ export interface ApiErrorInit {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly details?: unknown;
+  readonly details: ErrorDetails | undefined;
   readonly requestId?: string;
 
   constructor({ status, code, details, requestId }: ApiErrorInit) {
@@ -29,7 +32,7 @@ export class ApiError extends Error {
     this.requestId = requestId;
   }
 
-  /** Builds the error from a validated response body, dropping its `message`. */
+  /** Builds the error from a body read by `parseErrorResponse`, which already dropped the `message`. */
   static fromResponse(status: number, body: ErrorResponseBody, requestId?: string): ApiError {
     return new ApiError({ status, code: body.code, details: body.details, requestId });
   }

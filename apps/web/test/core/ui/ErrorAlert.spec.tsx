@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../../src/core/http/api-error';
+import { parseErrorResponse } from '../../../src/core/http/is-error-response';
 import { ErrorAlert } from '../../../src/core/ui/ErrorAlert';
 import { renderWithProviders } from '../../helpers/render-with-providers';
 
@@ -73,7 +74,11 @@ describe('ErrorAlert', () => {
   });
 
   it('shows the generic text for a code the web does not know', () => {
-    const error = ApiError.fromResponse(409, { code: 'ROSTER_DEADLINE_PASSED', message: sensitiveMessage });
+    const body = parseErrorResponse({ code: 'ROSTER_DEADLINE_PASSED', message: sensitiveMessage });
+    if (body === undefined) {
+      throw new Error('expected an error body');
+    }
+    const error = ApiError.fromResponse(409, body);
     renderWithProviders(<ErrorAlert error={error} />);
 
     const alert = screen.getByRole('alert');

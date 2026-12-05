@@ -1,7 +1,7 @@
 import type { AccessTokenStore } from '../session/access-token-store';
 import { ApiError } from './api-error';
 import { WEB_ERROR_CODES } from './error-codes';
-import { isErrorResponse } from './is-error-response';
+import { parseErrorResponse } from './is-error-response';
 
 export type QueryParams = Readonly<Record<string, string | number | boolean | undefined>>;
 
@@ -17,7 +17,11 @@ export interface BodyRequestOptions extends RequestOptions {
   readonly body?: unknown;
 }
 
-// TODO(H4): type the responses with the contracts package; until then callers narrow `unknown`.
+/**
+ * Responses stay `unknown` on purpose: callers narrow them with a guard typed from the contracts
+ * package (as `isValidationErrorDetails` does for error details). A generic `get<T>()` would be an
+ * unchecked cast of untrusted network data, so the client does not offer one.
+ */
 export interface HttpClient {
   get(path: string, options?: RequestOptions): Promise<unknown>;
   post(path: string, options?: BodyRequestOptions): Promise<unknown>;
@@ -163,8 +167,9 @@ function readResponse(response: Response, text: string): unknown {
     return parsed.value;
   }
   const parsed = parseJson(text);
-  if (parsed.ok && isErrorResponse(parsed.value)) {
-    throw ApiError.fromResponse(response.status, parsed.value, requestId);
+  const errorBody = parsed.ok ? parseErrorResponse(parsed.value) : undefined;
+  if (errorBody !== undefined) {
+    throw ApiError.fromResponse(response.status, errorBody, requestId);
   }
   throw unexpectedResponse(response.status, requestId);
 }
