@@ -1,9 +1,11 @@
 /**
- * Generic contracts shared by the api and the web app: error codes and error shapes, pagination,
- * health and the reference `example` resource.
+ * Generic contracts shared by the api and the web app: platform role and membership, error codes and
+ * error shapes, pagination, health and the reference `example` resource.
  * This package ends up in the public web bundle: nothing internal or secret goes here.
  * This entry must never import from `../baseball`.
  */
+export { PLATFORM_ROLES } from './auth/index.js';
+export type { Membership, MembershipScope, PlatformRole } from './auth/index.js';
 export {
   COMMON_ERROR_CODES,
   ERROR_CODES,
