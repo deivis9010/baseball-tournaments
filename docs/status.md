@@ -54,8 +54,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).
 - The web does not translate validation constraint keys yet (`details.fields[].constraints`); forms
   will need texts for them.
-- `npm audit` reports 20 vulnerabilities in dev tooling on 2026-12-05 (one critical in `cross-spawn`, moderate in
-  `glob` and `minimatch`). To review in H5 together with the CI dependency audit.
+- `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
+  `cross-spawn` to 7.1.2 (critical). Root `overrides` pin `glob` 14.0.7 and `minimatch` 11.0.10 (moderate),
+  because Jest 30.5.2, `test-exclude` 7 and `@nestjs/cli` 12.0.15, the latest releases, still ask for older
+  majors. Remove the overrides once those packages depend on the patched versions.
 - The web `typecheck` script chains the app, node and test projects with `&&`, so an error in the
   first hides the others (minor).
 - The app icons are provisional own artwork. The league's real logo replaces them only after the league
