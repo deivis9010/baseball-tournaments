@@ -13,7 +13,9 @@ baseball rules. Keeping them in one repository lets an agent see both sides of a
 One repository with npm workspaces: `apps/*` and `packages/*`. No Nx or Turborepo for now.
 
 - Root scripts run in every workspace (`npm run test --workspaces --if-present`).
-- Shared packages are imported by name (`@baseball-tournaments/contracts`).
+- Shared packages are imported by name (`@baseball-tournaments/contracts`). Note (H4): the contracts
+  package has no root entry; it is imported by subpath (`/core`, `/baseball`), see
+  [ADR 0008](0008-contracts-package.md).
 - CI installs with `npm ci` from the lock file.
 - Because npm hoists packages, an undeclared dependency would still resolve locally. The ESLint rule
   `import-x/no-extraneous-dependencies` makes every workspace declare what it imports.

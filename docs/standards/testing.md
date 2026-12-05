@@ -45,6 +45,17 @@ jsdom does not lay out or paint, so CSS and layout behavior (focus rings, the bo
 content, scroll padding, breakpoints) is checked in a real browser (headless Chrome) and the result is
 recorded in the pull request.
 
+## Contracts tests
+
+`packages/contracts` runs Vitest in the `node` environment with the thresholds above. Specs live in
+`test/` and mirror `src`, importing `describe`, `it` and `expect` from `vitest`. Besides runtime checks
+of the constants, they hold type tests with `expectTypeOf`; Vitest does not check those types, so the
+package `typecheck` (`tsc --noEmit`) includes the `test` folder and fails when one is wrong.
+
+To prove a contract protects its consumers, run the break drill: change a field or a code in the
+contract, run `npm run typecheck`, check that the API (`implements`, `satisfies`) and the web
+(`satisfies` record of texts, guards) fail, and revert.
+
 ## Rules
 
 - One behavior per test. Name tests by behavior: `rejects a roster entry after the deadline`.

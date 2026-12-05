@@ -12,7 +12,14 @@ Every error response has the same body:
 
 - `code` is stable and `UPPER_SNAKE_CASE`. The web translates it; users never see `message`.
 - `details` carries data the UI needs, such as the invalid fields of a validation error.
-- Codes are listed in `packages/contracts` (from H4); a test checks that each one has a translation in `es` and `en`.
+- Codes live in `packages/contracts/src/core/errors`, grouped by area in `UPPER_SNAKE_CASE` constants
+  (`COMMON_ERROR_CODES`, `EXAMPLE_ERROR_CODES`…) and merged into `ERROR_CODES`. A code is never renamed
+  once released. See [ADR 0008](../decisions/0008-contracts-package.md).
+- The body types (`ErrorResponse`, `ErrorDetails`, `ValidationErrorDetails`, `FieldError`) and the
+  validation constants (`MAX_FIELD_ERRORS`, `INVALID_FIELD_PLACEHOLDER`) come from the same place; the
+  API and the web import them from `@baseball-tournaments/contracts/core`.
+- A new code needs an `errors.<CODE>` text in the web's `es` and `en` files, or the web typecheck fails
+  (the texts are a `satisfies` record over every known code); a test checks it too.
 
 ## In the API
 
@@ -64,6 +71,16 @@ percent-encoding) and for `415`.
 - A partial update (`PATCH`) that changes no field is rejected with every updatable field and the
   constraint `atLeastOneField` (`assertAtLeastOneField` in `common/validation`, called in the
   DTO → input mapping).
+
+## In the web
+
+- The web knows the contract codes plus two client-only codes, `NETWORK_ERROR` (no response) and
+  `UNEXPECTED_RESPONSE` (a body that is not a `{ code }` JSON). They live only in the web
+  (`core/http/error-codes.ts`), and a type check fails if one of them reuses a contract code.
+- `parseErrorResponse` builds `{ code, details? }` from an error body: it never copies the server
+  `message`, and it keeps `details` only when it is a plain object.
+- `details` is narrowed with guards typed from the contracts before use, for example
+  `isValidationErrorDetails`, which also rejects more than `MAX_FIELD_ERRORS` fields.
 
 ## Validation results versus errors
 

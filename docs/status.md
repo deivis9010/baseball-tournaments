@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-01. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
+Updated: 2026-12-05. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -28,6 +28,14 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   icons (no service worker), and accessibility fixes (focus visible above the bottom bar, strong focus
   rings, darker primary). Vitest and Testing Library tests with thresholds. Decisions in
   [ADR 0007](decisions/0007-web-foundation.md).
+- **H4 — Shared contracts** (2026-12-05): `packages/contracts` built as an ESM package to `dist` with
+  only the `./core` and `./baseball` entry points; generic error codes grouped by area, error body and
+  validation `details` types, pagination, health and `example` shapes, platform roles and a generic
+  `Membership`, and the league roles on the baseball side. The API DTOs `implements` the contracts and
+  the web takes its codes from them (plus its client-only codes), parses error bodies with
+  `parseErrorResponse` and narrows validation `details` with `isValidationErrorDetails`. Root scripts
+  build the contracts first. Vitest and type tests in the package. Decisions in
+  [ADR 0008](decisions/0008-contracts-package.md).
 
 ## Pending (deferred on purpose)
 
@@ -41,8 +49,15 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   refresh endpoint and match it in `isRefreshRequest`; clear state and redirect on expiry; do not
   retry a request across session generations (or retry only idempotent methods). CSRF protection on
   the refresh request is also pending; it has no `TODO` in the code yet.
-- Web error codes, response types and error `details` come from a web-local list until H4 moves them
-  to the contracts package (`TODO(H4)`).
+- Baseball error codes: `AppError` is generic and cannot import `contracts/baseball`, so how a domain
+  module throws its own codes is an open question (for example a code registry interface in core that
+  the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).
+- The web does not translate validation constraint keys yet (`details.fields[].constraints`); forms
+  will need texts for them.
+- `npm audit` reports 20 vulnerabilities in dev tooling on 2026-12-05 (one critical in `cross-spawn`, moderate in
+  `glob` and `minimatch`). To review in H5 together with the CI dependency audit.
+- The web `typecheck` script chains the app, node and test projects with `&&`, so an error in the
+  first hides the others (minor).
 - The app icons are provisional own artwork. The league's real logo replaces them only after the league
   gives permission to publish it.
 - Manual checks of the web not done yet: install on Android (maskable icon and splash), screen readers
@@ -52,10 +67,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 | Milestone | Content                                                                           |
 | --------- | --------------------------------------------------------------------------------- |
-| H4        | Shared contracts used by api and web                                              |
 | H5        | CI and security: CodeQL, dependency audit, gitleaks, Dependabot, protected `main` |
 | H6        | Auth, users, organizations and audit log                                          |
-| H7        | Demo deployed on Render, Cloudflare Pages and Atlas                               |
+| H7        | Demo deployed on Render, Cloudflare Pages and Atlas (build the contracts first)   |
 
 ## Open questions with the league
 

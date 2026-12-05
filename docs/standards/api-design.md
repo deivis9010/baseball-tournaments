@@ -38,8 +38,16 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
 
 ## Contracts
 
-Request and response shapes that the web uses live in `packages/contracts` (from H4), so a change breaks
-the typecheck on both sides.
+Request and response shapes that the web uses live in `packages/contracts`, so a change breaks the
+typecheck on both sides ([ADR 0008](../decisions/0008-contracts-package.md)).
+
+- Contracts are plain interfaces and `as const` objects. The class DTOs stay in the API for Swagger and
+  `class-validator`, and each one `implements` its contract (`CreateExampleDto` implements
+  `CreateExampleRequest`); a DTO that drifts from the contract fails typecheck.
+- Constant objects that must match a contract use `satisfies` (for example the `details` of the health
+  `503` against `HealthDownDetails`).
+- Import from the entry points only: `@baseball-tournaments/contracts/core` or
+  `@baseball-tournaments/contracts/baseball`. There is no root entry, and generic code only uses `/core`.
 
 ## Documentation
 

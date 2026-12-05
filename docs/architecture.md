@@ -15,7 +15,7 @@ baseball-tournaments/
 ```
 
 Workspaces are managed with npm ([ADR 0003](decisions/0003-npm-workspaces-monorepo.md)).
-Packages are imported by name, for example `@baseball-tournaments/contracts`.
+Packages are imported by name and entry point, for example `@baseball-tournaments/contracts/core`.
 
 ## Generic and domain code
 
@@ -57,12 +57,12 @@ reference module that `/new-module` copies.
 | `core/database`     | Mongoose connection with `sanitizeFilter` and `strictQuery: 'throw'`, fail-fast startup     |
 | `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
 | `core/example`      | Reference layered module, imported only in `development` and `test`                         |
-| `common/errors`     | `AppError`, error codes, error body types, `ValidationPipe` exception factory               |
+| `common/errors`     | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)     |
 | `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
 | `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
 | `common/security`   | Rate limit (`ThrottlerModule`) from the config                                              |
 | `common/database`   | `DuplicateKeyError`, Mongoose validation error details, page types for repositories         |
-| `common/dto`        | `PaginationQueryDto` and `PaginatedResponse`                                                |
+| `common/dto`        | `PaginationQueryDto` (implements the `PaginationQuery` contract)                            |
 | `common/decorators` | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                    |
 | `common/pipes`      | `ParseObjectIdPipe`                                                                         |
 | `common/validation` | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                               |
@@ -91,7 +91,7 @@ before the request logger, so the filter logs them itself. The web shows transla
 | -------------------- | ----------------------------------------------------------------------------------------------- |
 | `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages        |
 | `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)  |
-| `core/http`          | `createHttpClient`, the app's `apiClient`, `ApiError`, error codes and `translateError`         |
+| `core/http`          | `createHttpClient`, `apiClient`, `ApiError`, client-only codes, guards and `translateError`     |
 | `core/session`       | In-memory access token store with session generation, single-flight refresh coordinator, config |
 | `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`          |
 | `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`           |
@@ -114,12 +114,42 @@ component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClie
           ◀── 2xx JSON ──▶ unknown body, narrowed by the caller
           ◀── 401 ──▶ refresh coordinator (one refresh per session generation) ──▶ retry once
                       no token or 401 again ──▶ session expired (notified once)
-          ◀── error ──▶ ApiError { status, code, details?, requestId? }
+          ◀── error ──▶ parseErrorResponse ──▶ ApiError { status, code, details?, requestId? }
                         (no response → NETWORK_ERROR, body not { code } → UNEXPECTED_RESPONSE)
           ──▶ translateError / ErrorAlert ──▶ errors.<CODE> text in the current language
 ```
 
-The server `message` is never kept or shown. Until H6 the refresh is a stub that returns no token.
+The server `message` is never kept or shown, and `details` is kept only when it is a plain object.
+The codes the web knows (`WEB_ERROR_CODES`) are the contract codes (`ERROR_CODES`) plus the client-only
+`NETWORK_ERROR` and `UNEXPECTED_RESPONSE`. Bodies and `details` stay `unknown` until a guard typed from
+the contracts narrows them, for example `isValidationErrorDetails`. Until H6 the refresh is a stub that
+returns no token.
+
+## Shared contracts (`packages/contracts`)
+
+Types and constants shared by the API and the web, so a change to a shape or a code breaks the
+typecheck of both sides ([ADR 0008](decisions/0008-contracts-package.md)).
+
+| Folder                | Contains                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `src/core/errors`     | Error codes by area (`COMMON_ERROR_CODES`, `EXAMPLE_ERROR_CODES`, `ERROR_CODES`), body types |
+| `src/core/pagination` | `PaginationQuery`, `PaginatedResponse` and the page defaults and maximum                     |
+| `src/core/health`     | `HealthResponse` and the `details` of the `503`                                              |
+| `src/core/example`    | Request and response shapes of the reference `example` module                                |
+| `src/core/auth`       | `PLATFORM_ROLES` and the generic `Membership<TRole>` (`{ organizationId, role, scope? }`)    |
+| `src/baseball`        | `LEAGUE_ROLES` (`board`, `scorer`, `manager`) and `LeagueMembership`                         |
+| `test/`               | Vitest specs and type tests (`expectTypeOf`), mirroring `src`                                |
+
+- **Entry points:** only `@baseball-tournaments/contracts/core` and
+  `@baseball-tournaments/contracts/baseball`. There is no root entry, so each import says which side
+  it uses, and deep imports of internal files fail. Generic code may only import `/core` (ESLint).
+- **Build:** an ESM package compiled with `tsc -p tsconfig.build.json` to `dist` (declarations, their
+  maps and source maps). The API (CommonJS) loads it with `require(esm)` on Node 24; Jest, Vite and
+  Vitest load `dist` directly.
+- **Commands:** `npm run build:contracts` builds it; the root `typecheck`, `test`, `build` and the
+  pre-commit hook build it first. While developing, run `npm run dev -w @baseball-tournaments/contracts`
+  (`tsc --watch`) next to the API, or the consumers see a stale `dist`.
+- Everything in the package reaches the public web bundle: nothing internal or secret goes here.
 
 ## Data
 
