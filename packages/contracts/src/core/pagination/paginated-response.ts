@@ -1,5 +1,3 @@
-// TODO(H4): move to packages/contracts/src/core, so the web types paginated lists from the same source.
-
 /** Body of every paginated list: one page of `items` plus what the UI needs to page through them. */
 export interface PaginatedResponse<T> {
   readonly items: T[];

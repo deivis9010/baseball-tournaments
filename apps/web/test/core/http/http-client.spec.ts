@@ -113,6 +113,33 @@ describe('createHttpClient', () => {
     expect((error as ApiError).message).not.toContain(serverText);
   });
 
+  it('keeps the code and drops details that are not a plain object', async () => {
+    const fake = fakeFetch(() => jsonResponse({ code: 'CONFLICT', details: [serverText] }, 409));
+
+    const error = await caught(clientWith(fake).get('/teams'));
+
+    expect(error).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect((error as ApiError).details).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain(serverText);
+  });
+
+  it('turns an error body with a non-string message into UNEXPECTED_RESPONSE', async () => {
+    const fake = fakeFetch(() => jsonResponse({ code: 'CONFLICT', message: 42 }, 409));
+
+    const error = await caught(clientWith(fake).get('/teams'));
+
+    expect(error).toMatchObject({ status: 409, code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  it('keeps the code and drops null details', async () => {
+    const fake = fakeFetch(() => jsonResponse({ code: 'CONFLICT', details: null }, 409));
+
+    const error = await caught(clientWith(fake).get('/teams'));
+
+    expect(error).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect((error as ApiError).details).toBeUndefined();
+  });
+
   it('turns an HTML error page into UNEXPECTED_RESPONSE without the server text', async () => {
     const fake = fakeFetch(
       () =>

@@ -11,6 +11,7 @@ When a proposal is confirmed or changed during an iteration, update the marker h
 | [data-model.md](data-model.md) | Collections, fields, indexes that protect rules, what is computed, transactions             |
 | [rules.md](rules.md)           | Rosters, eligibility, special games, ties, schedule generation, visible rules, CURP privacy |
 | [screens.md](screens.md)       | Public portal and admin screens, key journeys, phone-first decisions                        |
+| [scoring.md](scoring.md)       | The paper score sheet, the notation legend, player numbers and the box score balance        |
 
 ## Context
 

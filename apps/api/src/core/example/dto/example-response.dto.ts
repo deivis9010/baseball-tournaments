@@ -1,16 +1,11 @@
+import type { ExampleResponse } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { ExampleRecord } from '../example.types';
 
-/** An example as the API returns it: only public fields, dates as ISO 8601 strings in UTC. */
-export interface ExampleResponse {
-  readonly id: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-/** OpenAPI description of `ExampleResponse` (the service returns plain objects of that shape). */
+/**
+ * OpenAPI description of `ExampleResponse` from the contracts package (the service returns plain
+ * objects of that shape): only public fields, dates as ISO 8601 strings in UTC.
+ */
 export class ExampleResponseDto implements ExampleResponse {
   @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a7b' })
   readonly id!: string;

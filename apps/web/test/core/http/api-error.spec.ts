@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../../src/core/http/api-error';
+import { parseErrorResponse, type ErrorResponseBody } from '../../../src/core/http/is-error-response';
 
 const serverMessage = 'E11000 duplicate key on db-internal-host:27017';
+
+/** Reads a raw server body the way the HTTP client does. */
+function bodyOf(raw: unknown): ErrorResponseBody {
+  const body = parseErrorResponse(raw);
+  if (body === undefined) {
+    throw new Error('expected an error body');
+  }
+  return body;
+}
 
 describe('ApiError', () => {
   it('keeps status, code, details and request id', () => {
@@ -24,7 +34,7 @@ describe('ApiError', () => {
   });
 
   it('uses the code as message, not the server message', () => {
-    const error = ApiError.fromResponse(409, { code: 'CONFLICT', message: serverMessage }, 'req-9');
+    const error = ApiError.fromResponse(409, bodyOf({ code: 'CONFLICT', message: serverMessage }), 'req-9');
 
     expect(error.message).toBe('CONFLICT');
     expect(error.message).not.toContain(serverMessage);
@@ -39,7 +49,7 @@ describe('ApiError', () => {
   });
 
   it('keeps the server message out of the stack and the cause', () => {
-    const error = ApiError.fromResponse(500, { code: 'INTERNAL_ERROR', message: serverMessage });
+    const error = ApiError.fromResponse(500, bodyOf({ code: 'INTERNAL_ERROR', message: serverMessage }));
 
     expect(error.stack ?? '').not.toContain(serverMessage);
     expect(error.cause).toBeUndefined();
@@ -53,5 +63,12 @@ describe('ApiError', () => {
 
     expect(error.details).toEqual(details);
     expect(error.requestId).toBeUndefined();
+  });
+
+  it('has no details when the response body has none', () => {
+    const error = ApiError.fromResponse(404, bodyOf({ code: 'ROUTE_NOT_FOUND', details: 'not an object' }));
+
+    expect(error.code).toBe('ROUTE_NOT_FOUND');
+    expect(error.details).toBeUndefined();
   });
 });

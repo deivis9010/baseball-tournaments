@@ -28,8 +28,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and accessibility fixes (focus visible above the bottom bar, strong focus rings, darker primary
   color). Vitest and Testing Library tests. `npm run dev -w @baseball-tournaments/web` starts it.
 - ADR 0007: web foundation.
+- Shared contracts package `packages/contracts`, built as ESM to `dist` with the `./core` and
+  `./baseball` entry points only: generic error codes grouped by area, error body and validation
+  `details` types, pagination, health and `example` shapes, the platform roles and a generic
+  `Membership`. Vitest and type tests. `npm run build:contracts` builds it and
+  `npm run dev -w @baseball-tournaments/contracts` rebuilds it on change.
+- League roles (`board`, `scorer`, `manager`) and `LeagueMembership` on the baseball side of the
+  contracts.
+- `isValidationErrorDetails` in the web to narrow the `details` of a `VALIDATION_FAILED` error.
+- Spanish and English texts for the `example` module error codes.
+- ADR 0008: contracts package.
 
 ### Changed
 
 - The local MongoDB of Docker Compose listens on port 27019 (was 27017), published on `127.0.0.1` only,
   and pins the `mongo:8.2` image (was `mongo:8`), the same version as the test server.
+- The API and the web take their error codes and request and response shapes from the contracts
+  package; the API DTOs implement the contract types.
+- The root `typecheck`, `test` and `build` scripts, `prepare` and the pre-commit hook build the
+  contracts first; `check` runs typecheck, then lint, then format check.
+- The web's error body parser keeps `details` only when it is a plain object.

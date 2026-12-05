@@ -1,6 +1,6 @@
+import { MAX_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { applyDecorators, type Type } from '@nestjs/common';
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from '@nestjs/swagger';
-import { MAX_PAGE_LIMIT } from '../dto/pagination-query.dto';
 
 /**
  * OpenAPI `200` of a paginated list: `PaginatedResponse<item>` (`{ items, total, page, limit }`).

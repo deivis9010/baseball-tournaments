@@ -1,10 +1,9 @@
+import { ERROR_CODES, type ExampleResponse, type PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
-import type { PaginatedResponse } from '../../common/dto/paginated-response';
 import { AppError } from '../../common/errors/app-error';
-import { ERROR_CODES } from '../../common/errors/error-codes';
-import { type ExampleResponse, toExampleResponse } from './dto/example-response.dto';
+import { toExampleResponse } from './dto/example-response.dto';
 import { ExampleRepository } from './example.repository';
 import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from './example.types';
 

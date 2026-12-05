@@ -1,10 +1,7 @@
+import { INVALID_FIELD_PLACEHOLDER, MAX_FIELD_ERRORS } from '@baseball-tournaments/contracts/core';
 import { describe, expect, it } from '@jest/globals';
 import { Error as MongooseError } from 'mongoose';
 import { toMongooseValidationDetails } from '../../../../src/common/database/mongoose-validation-details';
-import {
-  INVALID_FIELD_PLACEHOLDER,
-  MAX_FIELD_ERRORS,
-} from '../../../../src/common/errors/validation-exception.factory';
 
 function buildValidationError(paths: readonly string[], kind = 'required'): MongooseError.ValidationError {
   const error = new MongooseError.ValidationError();

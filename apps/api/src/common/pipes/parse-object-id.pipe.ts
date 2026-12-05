@@ -1,7 +1,6 @@
+import { ERROR_CODES, type ValidationErrorDetails } from '@baseball-tournaments/contracts/core';
 import { type ArgumentMetadata, HttpStatus, Injectable, type PipeTransform } from '@nestjs/common';
 import { AppError } from '../errors/app-error';
-import { ERROR_CODES } from '../errors/error-codes';
-import type { ValidationErrorDetails } from '../errors/error-response';
 import { toSafeField } from '../errors/validation-exception.factory';
 
 /** Exactly the 24 hexadecimal characters of an ObjectId; nothing else is accepted. */

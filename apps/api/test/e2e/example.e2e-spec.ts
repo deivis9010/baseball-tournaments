@@ -1,9 +1,9 @@
+import type { ExampleResponse } from '@baseball-tournaments/contracts/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
-import type { ExampleResponse } from '../../src/core/example/dto/example-response.dto';
 import type { CreateExampleInput } from '../../src/core/example/example.types';
 import { EXAMPLE_NAME_MAX_LENGTH, Example } from '../../src/core/example/schemas/example.schema';
 import { buildExampleInput } from '../builders/example.builder';

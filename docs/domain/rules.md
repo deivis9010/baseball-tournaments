@@ -66,7 +66,9 @@ may exclude players who were already eligible [P].
 
 - **[D]** Today the league identifies players only by name. The app uses the **CURP** (unique across
   teams) and the **number** (identifies within the team). Lineups are given with name and number.
-- [P] The number is unique among the team's active players and belongs to the team entry; each game keeps the number used.
+- [D] The number is unique among the team's active players and belongs to the roster entry (the team
+  number). Players may wear other jerseys, so the number on the score sheet is not an identifier; see
+  [player numbers](scoring.md#player-numbers-d).
 - [P] CURP is required to approve, not to play: the provisional player completes it before the deadline.
 - [P] Format and check digit are validated. That does not prove it belongs to the person.
 - [P] No CURP: board exception with a reason.

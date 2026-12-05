@@ -1,7 +1,7 @@
 import type { AccessTokenStore } from '../session/access-token-store';
 import { ApiError } from './api-error';
-import { ERROR_CODES } from './error-codes';
-import { isErrorResponse } from './is-error-response';
+import { WEB_ERROR_CODES } from './error-codes';
+import { parseErrorResponse } from './is-error-response';
 
 export type QueryParams = Readonly<Record<string, string | number | boolean | undefined>>;
 
@@ -17,7 +17,11 @@ export interface BodyRequestOptions extends RequestOptions {
   readonly body?: unknown;
 }
 
-// TODO(H4): type the responses with the contracts package; until then callers narrow `unknown`.
+/**
+ * Responses stay `unknown` on purpose: callers narrow them with a guard typed from the contracts
+ * package (as `isValidationErrorDetails` does for error details). A generic `get<T>()` would be an
+ * unchecked cast of untrusted network data, so the client does not offer one.
+ */
 export interface HttpClient {
   get(path: string, options?: RequestOptions): Promise<unknown>;
   post(path: string, options?: BodyRequestOptions): Promise<unknown>;
@@ -133,13 +137,13 @@ function toNetworkError(error: unknown, signal: AbortSignal | undefined): unknow
   }
   if (error instanceof TypeError) {
     // The TypeError text is not kept: it may name hosts. No response, so status 0 and no request id.
-    return new ApiError({ status: 0, code: ERROR_CODES.NETWORK_ERROR });
+    return new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR });
   }
   return error;
 }
 
 function unexpectedResponse(status: number, requestId: string | undefined): ApiError {
-  return new ApiError({ status, code: ERROR_CODES.UNEXPECTED_RESPONSE, requestId });
+  return new ApiError({ status, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE, requestId });
 }
 
 /**
@@ -163,15 +167,16 @@ function readResponse(response: Response, text: string): unknown {
     return parsed.value;
   }
   const parsed = parseJson(text);
-  if (parsed.ok && isErrorResponse(parsed.value)) {
-    throw ApiError.fromResponse(response.status, parsed.value, requestId);
+  const errorBody = parsed.ok ? parseErrorResponse(parsed.value) : undefined;
+  if (errorBody !== undefined) {
+    throw ApiError.fromResponse(response.status, errorBody, requestId);
   }
   throw unexpectedResponse(response.status, requestId);
 }
 
 /** A `401`, or the API code for a missing or expired session. */
 function isUnauthenticated(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.code === ERROR_CODES.UNAUTHENTICATED);
+  return error instanceof ApiError && (error.status === 401 || error.code === WEB_ERROR_CODES.UNAUTHENTICATED);
 }
 
 async function settleOrNull(refresh: Promise<string | null>): Promise<string | null> {

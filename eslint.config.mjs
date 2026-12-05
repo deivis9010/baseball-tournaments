@@ -22,6 +22,12 @@ const domainImportPatterns = [
     group: ['@baseball-tournaments/contracts/baseball', '@baseball-tournaments/contracts/baseball/**'],
     message: 'Generic code must only use the core part of the contracts.',
   },
+  {
+    // Relative paths such as `../baseball/index.js` (the contracts package keeps both parts side by side).
+    group: ['**/baseball', '**/baseball/**'],
+    message:
+      'Generic code must not import the baseball part by relative path. See docs/decisions (generic/domain boundary).',
+  },
 ];
 
 export default defineConfig(

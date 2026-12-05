@@ -38,8 +38,18 @@ Tests in `apps/api/test/`: `unit/teams/teams.service.spec.ts`,
 `integration/teams/teams.repository.spec.ts`, `e2e/teams.e2e-spec.ts`, and a builder in `builders/`.
 The e2e tests cover success, validation, `401`, `403` and another organization's resource.
 
-Register the module in `app.module.ts`. Add the request/response types and error codes to
-`packages/contracts` (in `src/core` or `src/baseball` according to the side).
+Register the module in `app.module.ts`.
+
+Shared shapes and codes go to `packages/contracts` (see `.claude/rules/contracts.md`), in `src/core` for
+a generic module or `src/baseball` for a domain one, exported through that side's `index.ts`:
+
+- The request and response shapes as interfaces (`CreateTeamRequest`, `TeamResponse`…). The DTOs
+  `implements` them (`class CreateTeamDto implements CreateTeamRequest`), like `core/example`.
+- The module's error codes as an `UPPER_SNAKE_CASE` group (`TEAM_ERROR_CODES`), like
+  `EXAMPLE_ERROR_CODES`. Every new code gets an `errors.<CODE>` text in the web's `es` and `en` files,
+  or the web typecheck fails. Domain codes cannot reach `AppError` yet: see the open question in
+  ADR 0008 and ask the user before choosing a way.
+- Run `npm run build:contracts` before typechecking the API and the web.
 
 ## 3. Web files (only if asked)
 

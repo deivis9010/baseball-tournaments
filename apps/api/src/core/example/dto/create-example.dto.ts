@@ -1,3 +1,4 @@
+import type { CreateExampleRequest } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
@@ -11,7 +12,7 @@ import { EXAMPLE_DESCRIPTION_MAX_LENGTH, EXAMPLE_NAME_MAX_LENGTH } from '../sche
  * `isNotEmpty` here (400 VALIDATION_FAILED). `description` may be omitted but not `null`; an empty
  * one (only spaces included) means "no description" (see `toCreateExampleInput`).
  */
-export class CreateExampleDto {
+export class CreateExampleDto implements CreateExampleRequest {
   @ApiProperty({ minLength: 1, maxLength: EXAMPLE_NAME_MAX_LENGTH, example: 'Fake example' })
   @Trim()
   @IsString()

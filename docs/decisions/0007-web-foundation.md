@@ -50,7 +50,9 @@ ends up in the JavaScript sent to the browser.
   JSON, for example an HTML page from a proxy). `translateError` shows `errors.<CODE>` for a known code
   and `errors.UNKNOWN` for anything else; every known code must have a text (typecheck and a test).
   `ErrorAlert` shows the translated text and the request id as a support reference.
-- The code list is local to the web until H4 moves it to the contracts package (`TODO(H4)`).
+- The code list is local to the web until H4 moves it to the contracts package. Done in H4: the API
+  codes come from the contracts and only the client-only codes stay in the web, see
+  [ADR 0008](0008-contracts-package.md).
 
 ### HTTP client
 
@@ -58,7 +60,8 @@ ends up in the JavaScript sent to the browser.
   accepts relative paths that stay below the base URL (no absolute URL, `//host`, backslash, dot
   segment, control characters, `?` or `#`; the query goes in `options.query`), checked again on the
   resolved URL. Headers are built by the client; callers cannot set them. Responses are `unknown`
-  until H4 types them; callers narrow them.
+  until H4 types them; callers narrow them. Done in H4: they stay `unknown` and callers narrow them
+  with guards typed from the contracts, see [ADR 0008](0008-contracts-package.md).
 - **Vite dev proxy:** `vite.config.ts` proxies `/api` to the API on `http://localhost:3000` in `dev`
   and `preview` (the dev server on port 5173 with `strictPort`; `preview` on Vite's default 4173). The API is then same-origin, like the `/api` proxy
   planned for production, so the session cookie is first-party and CORS is not involved.
@@ -146,7 +149,8 @@ ends up in the JavaScript sent to the browser.
 
 ### Integration points
 
-- **H4:** take the error codes, response types and error `details` from the contracts package.
+- **H4:** take the error codes, response types and error `details` from the contracts package. Done in
+  H4, see [ADR 0008](0008-contracts-package.md).
 - **H6:** call the real refresh endpoint (with CSRF protection on that request), match it in
   `isRefreshRequest`, make sign in call `accessTokenStore.set`, clear state and redirect on expiry,
   guard the admin routes, and decide the retry policy across session generations (do not retry, or
@@ -186,5 +190,6 @@ ends up in the JavaScript sent to the browser.
 - The app is installable but does not work offline.
 - Manual checks are pending: install on Android (maskable icon and splash), screen readers (NVDA,
   TalkBack, VoiceOver), and safe area and zoom on a real phone (see [status](../status.md)).
-- The H4 and H6 items above are marked `TODO(H4)` and `TODO(H6)` in the code, except CSRF on the
-  refresh request, which is recorded only here and in [status](../status.md).
+- The H6 items above are marked `TODO(H6)` in the code, except CSRF on the refresh request, which is
+  recorded only here and in [status](../status.md). (The H4 items were done in H4 and their markers
+  removed, see [ADR 0008](0008-contracts-package.md).)

@@ -1,6 +1,10 @@
-import type { ErrorCode } from './error-codes';
+import type { ErrorCode } from './error-codes.js';
 
-// TODO(H4): move to packages/contracts/src/core, so the web types the error body from the same source.
+/** Most invalid fields reported in one error, so a huge body cannot produce a huge reply. */
+export const MAX_FIELD_ERRORS = 50;
+
+/** Reported instead of a field path that is not safe to reflect back to the client. */
+export const INVALID_FIELD_PLACEHOLDER = '<invalid-field>';
 
 /** Data the UI needs to react to an error. It must be JSON-serializable and never echo secrets. */
 export type ErrorDetails = Readonly<Record<string, unknown>>;

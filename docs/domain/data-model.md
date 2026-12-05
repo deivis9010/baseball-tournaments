@@ -82,7 +82,7 @@ extraInningsThenCoin, maxExtraInnings} · `changeHistory[]`.
 | `umpires`       | name, active                                                                                                                                                                                              |
 | `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[{umpireId, position}], scorerId, status, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
 | `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                             |
-| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
+| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                         |
 | `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                              |
 | `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                  |
 | `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                            |
@@ -96,6 +96,8 @@ extraInningsThenCoin, maxExtraInnings} · `changeHistory[]`.
   `plateAppearances`, `atBats`…, see [naming](../standards/naming.md)).
 - `pitching`: **outs**, H, R, ER, BB, HBP, SO, HR, decision. Outs are stored instead of decimal innings.
 - `batting` and `pitching` are empty in a quick capture.
+- `number` is the team number of the roster entry at the time of the game; `sheetNumber` is the
+  optional text written on the sheet (for example `23/7`), only for review ([scoring](scoring.md#player-numbers-d)).
 - The audit log never contains a CURP, not even encrypted.
 
 ## Indexes that protect rules
@@ -145,7 +147,8 @@ If any of these gets slow, add a cache that can be regenerated.
 | Not enough innings in rain                 | Result `voided`; new game with `replaysGameId`                                                 |
 | Nobody shows up                            | `doubleForfeit` (both lose) or a new game with `replaysGameId`; no appearances                 |
 | Claim about a player in another tournament | The board searches by CURP in the league and sees active roster entries; the search is audited |
-| Number changed                             | The number used stays on the game line                                                         |
+| Number changed                             | The team number at the time stays on the game line                                             |
+| Jersey number differs from the team number | The line is linked by roster entry; the sheet number is kept only as `sheetNumber`             |
 | Future AI                                  | `gameReports.source = ai`; nothing else changes                                                |
 
 ## Size

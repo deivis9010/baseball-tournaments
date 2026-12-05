@@ -1,3 +1,4 @@
+import type { ExampleResponse, PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -9,12 +10,11 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import type { PaginatedResponse } from '../../common/dto/paginated-response';
 import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import { CreateExampleDto, toCreateExampleInput } from './dto/create-example.dto';
-import { type ExampleResponse, ExampleResponseDto } from './dto/example-response.dto';
+import { ExampleResponseDto } from './dto/example-response.dto';
 import { toUpdateExampleInput, UpdateExampleDto } from './dto/update-example.dto';
 import { EXAMPLE_ROUTE } from './example.constants';
 import { ExampleService } from './example.service';
