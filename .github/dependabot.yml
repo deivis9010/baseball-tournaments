@@ -1,0 +1,63 @@
+# Dependabot version updates.
+# Docs: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Commit messages: commitlint only runs in the local husky `commit-msg` hook (CI sets HUSKY=0), so
+# Dependabot commits, whose bodies carry release notes longer than `body-max-line-length`, are not
+# checked by it. The headers still follow Conventional Commits.
+#
+# Not covered by Dependabot, review by hand:
+# - The root package.json `overrides` (glob, minimatch): Dependabot does not edit them. Drop them
+#   once the parent packages depend on the patched versions (tracked in docs/status.md).
+# - The gitleaks binary in .github/workflows/security.yml: GITLEAKS_VERSION and GITLEAKS_SHA256 are
+#   plain env values, not an action reference.
+#
+# `cooldown` delays version updates until a release is some days old, a defence against freshly
+# published malicious versions. It does not apply to security updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The root package-lock.json covers every workspace; Dependabot updates their package.json too.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Merida
+    # .npmrc has save-exact=true: `increase` bumps the exact pin to the new version. The default
+    # (`auto`) may pick `widen` for packages that look like libraries and write ranges instead.
+    versioning-strategy: increase
+    open-pull-requests-limit: 5
+    # `include: scope` yields `chore(deps): ...` and `chore(deps-dev): ...`.
+    commit-message:
+      prefix: chore
+      include: scope
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    # Minor and patch updates are grouped by dependency type; majors stay as one pull request each.
+    groups:
+      npm-production:
+        dependency-type: production
+        update-types: [minor, patch]
+      npm-development:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    # `/` covers .github/workflows. Dependabot updates the SHA pins and their `# vX.Y.Z` comments.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Merida
+    open-pull-requests-limit: 5
+    # `include: scope` yields `ci(deps): ...`.
+    commit-message:
+      prefix: ci
+      include: scope
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
