@@ -1,0 +1,76 @@
+# Issue form. Docs: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms
+name: Bug report
+description: Something does not work as expected.
+title: '[Bug]: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This repository is public.** Do not include real personal data: names, phones, CURP,
+        photos of score sheets or screenshots with real people in them. Use fake data instead.
+
+        **Do not report security vulnerabilities here.** Follow the
+        [security policy](https://github.com/deivis9010/baseball-tournaments/blob/main/SECURITY.md)
+        to report them privately.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem.
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include error codes or messages if any.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where the problem is, if you know.
+      options:
+        - api
+        - web
+        - contracts
+        - ci/tooling
+        - docs
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, device and operating system, if relevant.
+      placeholder: Firefox 140 on Android 15
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Personal data
+      options:
+        - label: This report contains no real personal data and no security vulnerability details.
+          required: true

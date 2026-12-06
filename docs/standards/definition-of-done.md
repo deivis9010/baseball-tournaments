@@ -1,7 +1,8 @@
 # Definition of done
 
 A task is done only when every item that applies is true. The `commit` skill and the `/iterate`
-orchestrator check this list; the pull request template repeats it (from H5).
+orchestrator check this list; the pull request template repeats it.
+Keep in sync with `.github/pull_request_template.md`.
 
 ## Always
 
