@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-06. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
+Updated: 2026-12-07. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -36,21 +36,21 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `parseErrorResponse` and narrows validation `details` with `isValidationErrorDetails`. Root scripts
   build the contracts first. Vitest and type tests in the package. Decisions in
   [ADR 0008](decisions/0008-contracts-package.md).
+- **H5 — CI and security** (2026-12-07): `npm audit` cleaned (0 findings); GitHub Actions workflows
+  `ci.yml` (`ci-quality`, `ci-test`, `ci-build`), `codeql.yml` (`codeql-analyze`) and `security.yml`
+  (`security-audit`, `security-gitleaks`, `security-dependency-review` on runtime and development
+  dependencies) with actions pinned by SHA and `npm ci --ignore-scripts`; Dependabot for npm and
+  actions; pull request template, issue forms and `SECURITY.md`; the web `typecheck` runs all three
+  projects before failing; the `main` ruleset as code, applied with no bypass; repository settings
+  (private vulnerability reporting, Dependabot alerts and security updates, GitHub-owned actions only
+  with SHA pinning, read-only workflow token). A drill pull request (#6, closed without merge) made
+  `ci-test`, `security-audit`, `security-dependency-review` and `security-gitleaks` fail and the merge
+  was refused. The [CI guide](guides/ci-and-branch-protection.md) and
+  [ADR 0009](decisions/0009-ci-and-supply-chain.md) record it.
 
 ## In progress
 
-- **H5 — CI and security** (branch `feat/h5-ci-security`): `npm audit` cleaned (0 findings); GitHub
-  Actions workflows `ci.yml` (`ci-quality`, `ci-test`, `ci-build`), `codeql.yml` (`codeql-analyze`)
-  and `security.yml` (`security-audit`, `security-gitleaks`, `security-dependency-review`) with
-  actions pinned by SHA and `npm ci --ignore-scripts`; Dependabot for npm and actions; pull request
-  template, issue forms and `SECURITY.md`; the web `typecheck` runs all three projects before failing;
-  the `main` ruleset as code in `.github/rulesets/main.json`; the
-  [CI guide](guides/ci-and-branch-protection.md). Decisions in
-  [ADR 0009](decisions/0009-ci-and-supply-chain.md). Left before H5 is done:
-  - Repository settings: apply the ruleset, enable private vulnerability reporting (`SECURITY.md`
-    points to it), Dependabot alerts and Dependabot security updates, and allow only GitHub-owned
-    actions and require full-length SHA pinning (Settings > Actions > General).
-  - A drill pull request that proves every required check runs, passes and blocks the merge when it fails.
+Nothing. Next is H6.
 
 ## Pending (deferred on purpose)
 
@@ -77,6 +77,11 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - Dependabot runs npm with its own Node version and `.npmrc` has `engine-strict=true`, so its npm
   updates may fail if that version is outside `engines` (Node `>=24 <25`). Watch the first Dependabot
   pull requests.
+- The first Dependabot runs (2026-12-07) hit a GitHub Actions outage: one ended in `startup_failure`
+  with no log and the rest stayed queued. Its alerts are all fixed. Check that the Monday run
+  completes; if `startup_failure` repeats, look at the allowed actions and SHA pinning settings first.
+- A disabled ruleset named "main rule" exists next to the active `main` ruleset (created in the UI).
+  Delete it or keep it disabled; the active one is `.github/rulesets/main.json`.
 - The app icons are provisional own artwork. The league's real logo replaces them only after the league
   gives permission to publish it.
 - Manual checks of the web not done yet: install on Android (maskable icon and splash), screen readers
