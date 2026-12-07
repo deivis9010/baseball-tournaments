@@ -59,6 +59,7 @@ reference module that `/new-module` copies.
 | `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
 | `core/example`      | Reference layered module, imported only in `development` and `test`                         |
 | `core/users`        | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`      |
+| `core/audit-log`    | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)          |
 | `common/errors`     | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)     |
 | `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
 | `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |

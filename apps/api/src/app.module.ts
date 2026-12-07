@@ -6,6 +6,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { AppLoggerModule } from './common/logging/logger.module';
 import { AppThrottlerModule } from './common/security/throttler.config';
 import { ClockModule } from './common/time/clock.module';
+import { AuditLogModule } from './core/audit-log/audit-log.module';
 import { AppConfigModule } from './core/config/config.module';
 import { importInNodeEnvs } from './core/config/import-in-node-envs';
 import { DatabaseModule } from './core/database/database.module';
@@ -22,6 +23,7 @@ import { UsersModule } from './core/users/users.module';
     ClockModule,
     DatabaseModule,
     HealthModule,
+    AuditLogModule,
     UsersModule,
     // Reference module of the layered pattern: never served in production (allow-list of environments).
     importInNodeEnvs(ExampleModule, EXAMPLE_MODULE_NODE_ENVS),
