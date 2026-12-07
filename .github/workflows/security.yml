@@ -103,4 +103,6 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          # Dev tooling runs in CI and on developer machines, so it is part of the supply chain too.
+          fail-on-scopes: runtime, development
           comment-summary-in-pr: never
