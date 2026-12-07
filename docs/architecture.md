@@ -64,6 +64,7 @@ reference module that `/new-module` copies.
 | `core/users`         | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`                                |
 | `core/audit-log`     | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                    |
 | `core/organizations` | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app |
+| `core/auth`          | Access JWT (`jose`, HS256, `sub`/`tv` only) and rotated refresh tokens stored hashed, by family, with reuse detection |
 | `common/errors`      | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                               |
 | `common/filters`     | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                   |
 | `common/logging`     | pino logger module, request id, redaction, request and error serializers                                              |
