@@ -12,6 +12,7 @@ import { DatabaseModule } from './core/database/database.module';
 import { EXAMPLE_MODULE_NODE_ENVS } from './core/example/example.constants';
 import { ExampleModule } from './core/example/example.module';
 import { HealthModule } from './core/health/health.module';
+import { UsersModule } from './core/users/users.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { HealthModule } from './core/health/health.module';
     ClockModule,
     DatabaseModule,
     HealthModule,
+    UsersModule,
     // Reference module of the layered pattern: never served in production (allow-list of environments).
     importInNodeEnvs(ExampleModule, EXAMPLE_MODULE_NODE_ENVS),
   ],

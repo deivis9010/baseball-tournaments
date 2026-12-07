@@ -58,6 +58,7 @@ reference module that `/new-module` copies.
 | `core/database`     | Mongoose connection with `sanitizeFilter` and `strictQuery: 'throw'`, fail-fast startup     |
 | `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
 | `core/example`      | Reference layered module, imported only in `development` and `test`                         |
+| `core/users`        | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`      |
 | `common/errors`     | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)     |
 | `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
 | `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
