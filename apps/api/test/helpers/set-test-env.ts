@@ -23,3 +23,14 @@ process.env.RATE_LIMIT_TTL_MS = '60000';
 process.env.RATE_LIMIT_LIMIT = '100';
 process.env.LOG_LEVEL = 'silent';
 process.env.TRUST_PROXY = 'false';
+// Test-only, low-entropy fake secret (it only has to pass the 32-character minimum). Never a real key.
+process.env.JWT_ACCESS_SECRET = 'test-only-fake-jwt-access-secret-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+process.env.JWT_ACCESS_TTL_SECONDS = '900';
+process.env.REFRESH_TOKEN_IDLE_DAYS = '7';
+process.env.REFRESH_TOKEN_MAX_DAYS = '30';
+process.env.AUTH_COOKIE_SECURE = 'true';
+process.env.LOGIN_MAX_ATTEMPTS = '5';
+process.env.LOGIN_LOCKOUT_MINUTES = '15';
+process.env.AUTH_RATE_LIMIT_LIMIT = '10';
+process.env.AUTH_RATE_LIMIT_TTL_MS = '900000';
+process.env.PASSWORD_SETUP_TTL_HOURS = '24';

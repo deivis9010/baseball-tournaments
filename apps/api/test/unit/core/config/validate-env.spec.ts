@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { validateEnv } from '../../../../src/core/config/validate-env';
+import { PLACEHOLDER_SECRET_PREFIX, validateEnv } from '../../../../src/core/config/validate-env';
 import { buildRawEnv } from '../../../builders/raw-env.builder';
 
 describe('validateEnv', () => {
@@ -144,6 +144,15 @@ describe('validateEnv', () => {
       RATE_LIMIT_LIMIT: 100,
       LOG_LEVEL: 'info',
       TRUST_PROXY: false,
+      JWT_ACCESS_TTL_SECONDS: 900,
+      REFRESH_TOKEN_IDLE_DAYS: 7,
+      REFRESH_TOKEN_MAX_DAYS: 30,
+      AUTH_COOKIE_SECURE: true,
+      LOGIN_MAX_ATTEMPTS: 5,
+      LOGIN_LOCKOUT_MINUTES: 15,
+      AUTH_RATE_LIMIT_LIMIT: 10,
+      AUTH_RATE_LIMIT_TTL_MS: 900000,
+      PASSWORD_SETUP_TTL_HOURS: 24,
     });
   });
 
@@ -225,5 +234,133 @@ describe('validateEnv', () => {
     const env = validateEnv(raw);
 
     expect(env).not.toHaveProperty('UNRELATED_VARIABLE');
+  });
+
+  describe('auth variables', () => {
+    it('rejects a missing JWT_ACCESS_SECRET naming the variable', () => {
+      const raw = buildRawEnv({ JWT_ACCESS_SECRET: undefined });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/JWT_ACCESS_SECRET \([^)]*isNotEmpty/);
+    });
+
+    it('rejects a JWT_ACCESS_SECRET shorter than 32 characters without showing it', () => {
+      const raw = buildRawEnv({ JWT_ACCESS_SECRET: 'fake-short-value' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/JWT_ACCESS_SECRET \(minLength\)/);
+      expect(act).not.toThrow(/fake-short-value/);
+    });
+
+    it('accepts a JWT_ACCESS_SECRET of exactly 32 characters', () => {
+      const secret = 'x'.repeat(32);
+      const raw = buildRawEnv({ JWT_ACCESS_SECRET: secret });
+
+      const env = validateEnv(raw);
+
+      expect(env.JWT_ACCESS_SECRET).toBe(secret);
+    });
+
+    it('rejects the placeholder secret of .env.example in production', () => {
+      const raw = buildRawEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://app.example.com',
+        JWT_ACCESS_SECRET: `${PLACEHOLDER_SECRET_PREFIX}-${'x'.repeat(32)}`,
+      });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/JWT_ACCESS_SECRET \(notPlaceholderInProduction\)/);
+    });
+
+    it('accepts the placeholder secret outside production', () => {
+      const raw = buildRawEnv({ JWT_ACCESS_SECRET: `${PLACEHOLDER_SECRET_PREFIX}-${'x'.repeat(32)}` });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).not.toThrow();
+    });
+
+    it('rejects AUTH_COOKIE_SECURE=false in production', () => {
+      const raw = buildRawEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://app.example.com',
+        AUTH_COOKIE_SECURE: 'false',
+      });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/AUTH_COOKIE_SECURE \(secureInProduction\)/);
+    });
+
+    it('accepts AUTH_COOKIE_SECURE=false outside production', () => {
+      const raw = buildRawEnv({ AUTH_COOKIE_SECURE: 'false' });
+
+      const env = validateEnv(raw);
+
+      expect(env.AUTH_COOKIE_SECURE).toBe(false);
+    });
+
+    it('rejects an AUTH_COOKIE_SECURE that is not true or false', () => {
+      const raw = buildRawEnv({ AUTH_COOKIE_SECURE: 'yes' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/AUTH_COOKIE_SECURE \(isBoolean\)/);
+    });
+
+    it('rejects a refresh idle timeout longer than the absolute one', () => {
+      const raw = buildRawEnv({ REFRESH_TOKEN_IDLE_DAYS: '20', REFRESH_TOKEN_MAX_DAYS: '10' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/REFRESH_TOKEN_IDLE_DAYS \(notAboveRefreshTokenMaxDays\)/);
+    });
+
+    it('accepts a refresh idle timeout equal to the absolute one', () => {
+      const raw = buildRawEnv({ REFRESH_TOKEN_IDLE_DAYS: '10', REFRESH_TOKEN_MAX_DAYS: '10' });
+
+      const env = validateEnv(raw);
+
+      expect([env.REFRESH_TOKEN_IDLE_DAYS, env.REFRESH_TOKEN_MAX_DAYS]).toEqual([10, 10]);
+    });
+
+    it('reports only the field errors when a value is also invalid on its own', () => {
+      const raw = buildRawEnv({ REFRESH_TOKEN_IDLE_DAYS: 'fake', REFRESH_TOKEN_MAX_DAYS: '10' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/REFRESH_TOKEN_IDLE_DAYS \([^)]*isInt/);
+      expect(act).not.toThrow(/notAboveRefreshTokenMaxDays/);
+    });
+
+    it.each([
+      ['JWT_ACCESS_TTL_SECONDS', '59', 'min'],
+      ['JWT_ACCESS_TTL_SECONDS', '3601', 'max'],
+      ['REFRESH_TOKEN_IDLE_DAYS', '0', 'min'],
+      ['REFRESH_TOKEN_MAX_DAYS', '366', 'max'],
+      ['LOGIN_MAX_ATTEMPTS', '0', 'min'],
+      ['LOGIN_LOCKOUT_MINUTES', '1441', 'max'],
+      ['AUTH_RATE_LIMIT_LIMIT', '0', 'min'],
+      ['AUTH_RATE_LIMIT_TTL_MS', '999', 'min'],
+      ['PASSWORD_SETUP_TTL_HOURS', '169', 'max'],
+      ['PASSWORD_SETUP_TTL_HOURS', '1.5', 'isInt'],
+    ])('rejects %s=%s (%s)', (name, value, constraint) => {
+      const raw = buildRawEnv({ [name]: value });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(new RegExp(`${name} \\([^)]*\\b${constraint}\\b`));
+    });
+
+    it('converts the auth numbers to integers', () => {
+      const raw = buildRawEnv({ LOGIN_MAX_ATTEMPTS: '3', AUTH_RATE_LIMIT_TTL_MS: '60000' });
+
+      const env = validateEnv(raw);
+
+      expect([env.LOGIN_MAX_ATTEMPTS, env.AUTH_RATE_LIMIT_TTL_MS]).toEqual([3, 60000]);
+    });
   });
 });

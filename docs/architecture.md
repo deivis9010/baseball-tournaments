@@ -62,6 +62,7 @@ reference module that `/new-module` copies.
 | `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
 | `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
 | `common/security`   | Rate limit (`ThrottlerModule`) from the config                                              |
+| `common/time`       | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                    |
 | `common/database`   | `DuplicateKeyError`, Mongoose validation error details, page types for repositories         |
 | `common/dto`        | `PaginationQueryDto` (implements the `PaginationQuery` contract)                            |
 | `common/decorators` | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                    |

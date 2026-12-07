@@ -5,6 +5,7 @@ import { validationExceptionFactory } from './common/errors/validation-exception
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { AppLoggerModule } from './common/logging/logger.module';
 import { AppThrottlerModule } from './common/security/throttler.config';
+import { ClockModule } from './common/time/clock.module';
 import { AppConfigModule } from './core/config/config.module';
 import { importInNodeEnvs } from './core/config/import-in-node-envs';
 import { DatabaseModule } from './core/database/database.module';
@@ -17,6 +18,7 @@ import { HealthModule } from './core/health/health.module';
     AppConfigModule,
     AppLoggerModule,
     AppThrottlerModule,
+    ClockModule,
     DatabaseModule,
     HealthModule,
     // Reference module of the layered pattern: never served in production (allow-list of environments).

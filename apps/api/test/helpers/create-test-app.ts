@@ -1,4 +1,4 @@
-import type { NestApplicationOptions, Type } from '@nestjs/common';
+import type { Abstract, NestApplicationOptions, Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -15,9 +15,9 @@ export interface ConfigOverrides {
   readonly rateLimit?: RateLimitConfig;
 }
 
-/** A provider replaced by a fake value (for example a recording logger). */
+/** A provider replaced by a fake value (for example a recording logger or a `FakeClock`). */
 export interface ProviderOverride {
-  readonly provide: Type<unknown> | string | symbol;
+  readonly provide: Type<unknown> | Abstract<unknown> | string | symbol;
   readonly useValue: unknown;
 }
 
