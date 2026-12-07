@@ -18,6 +18,8 @@ several of them close security gaps (OWASP A02, A05, A09, A10) that are easy to 
   and Node 24 loads the Nest packages with `require(esm)`. Jest can only load them through Node's VM
   modules, so `apps/api/scripts/jest.mjs` starts Jest with `--experimental-vm-modules` and
   `--disable-warning=ExperimentalWarning` (only that warning type is hidden). Revisit in H5.
+  _Note (H5, 2026-12-06): CI runs it on Linux (`ubuntu-24.04`) as well as on Windows locally
+  ([ADR 0009](0009-ci-and-supply-chain.md)); move to Vitest through an ADR if VM modules cause problems._
 - **Nest CLI build with the `tsc` builder** (`nest build`, `nest start --watch`, `deleteOutDir`): the
   output is plain `tsc` output, and the CLI adds the watch mode for `npm run dev` and cleans `dist`.
 
@@ -146,3 +148,4 @@ several of them close security gaps (OWASP A02, A05, A09, A10) that are easy to 
 - Swagger cannot be opened over a plain-http LAN IP; use `localhost`.
 - New secrets in requests must be added to `LOG_REDACT_PATHS` (H6: auth).
 - Revisit the Jest VM modules flag in H5. Field encryption is pending (see [status](../status.md)).
+  _Note (H5, 2026-12-06): see the note in Toolchain; CI runs the flag on Linux (`ubuntu-24.04`)._

@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-05. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
+Updated: 2026-12-06. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -37,6 +37,21 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   build the contracts first. Vitest and type tests in the package. Decisions in
   [ADR 0008](decisions/0008-contracts-package.md).
 
+## In progress
+
+- **H5 — CI and security** (branch `feat/h5-ci-security`): `npm audit` cleaned (0 findings); GitHub
+  Actions workflows `ci.yml` (`ci-quality`, `ci-test`, `ci-build`), `codeql.yml` (`codeql-analyze`)
+  and `security.yml` (`security-audit`, `security-gitleaks`, `security-dependency-review`) with
+  actions pinned by SHA and `npm ci --ignore-scripts`; Dependabot for npm and actions; pull request
+  template, issue forms and `SECURITY.md`; the web `typecheck` runs all three projects before failing;
+  the `main` ruleset as code in `.github/rulesets/main.json`; the
+  [CI guide](guides/ci-and-branch-protection.md). Decisions in
+  [ADR 0009](decisions/0009-ci-and-supply-chain.md). Left before H5 is done:
+  - Repository settings: apply the ruleset, enable private vulnerability reporting (`SECURITY.md`
+    points to it), Dependabot alerts and Dependabot security updates, and allow only GitHub-owned
+    actions and require full-length SHA pinning (Settings > Actions > General).
+  - A drill pull request that proves every required check runs, passes and blocks the merge when it fails.
+
 ## Pending (deferred on purpose)
 
 - **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
@@ -57,9 +72,11 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
   `cross-spawn` to 7.1.2 (critical). Root `overrides` pin `glob` 14.0.7 and `minimatch` 11.0.10 (moderate),
   because Jest 30.5.2, `test-exclude` 7 and `@nestjs/cli` 12.0.15, the latest releases, still ask for older
-  majors. Remove the overrides once those packages depend on the patched versions.
-- The web `typecheck` script chains the app, node and test projects with `&&`, so an error in the
-  first hides the others (minor).
+  majors. Remove the overrides once those packages depend on the patched versions (Dependabot does not
+  edit them; see the [CI guide](guides/ci-and-branch-protection.md)).
+- Dependabot runs npm with its own Node version and `.npmrc` has `engine-strict=true`, so its npm
+  updates may fail if that version is outside `engines` (Node `>=24 <25`). Watch the first Dependabot
+  pull requests.
 - The app icons are provisional own artwork. The league's real logo replaces them only after the league
   gives permission to publish it.
 - Manual checks of the web not done yet: install on Android (maskable icon and splash), screen readers
@@ -67,11 +84,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                                           |
-| --------- | --------------------------------------------------------------------------------- |
-| H5        | CI and security: CodeQL, dependency audit, gitleaks, Dependabot, protected `main` |
-| H6        | Auth, users, organizations and audit log                                          |
-| H7        | Demo deployed on Render, Cloudflare Pages and Atlas (build the contracts first)   |
+| Milestone | Content                                                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| H6        | Auth, users, organizations and audit log                                        |
+| H7        | Demo deployed on Render, Cloudflare Pages and Atlas (build the contracts first) |
 
 ## Open questions with the league
 

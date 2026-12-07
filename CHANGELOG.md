@@ -38,6 +38,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `isValidationErrorDetails` in the web to narrow the `details` of a `VALIDATION_FAILED` error.
 - Spanish and English texts for the `example` module error codes.
 - ADR 0008: contracts package.
+- GitHub Actions workflows: CI (`ci-quality`, `ci-test` with the coverage reports as an artifact,
+  `ci-build`), CodeQL (`codeql-analyze`, `security-extended`) and Security (`security-audit` with
+  `npm audit` and `npm audit signatures`, `security-gitleaks`, `security-dependency-review`). Actions
+  are pinned by commit SHA, tokens are read-only by default and dependencies install with
+  `npm ci --ignore-scripts`.
+- Dependabot version updates for npm and GitHub Actions, weekly, grouped, with a cooldown.
+- Pull request template with the definition of done, issue forms for bugs and features, and
+  `SECURITY.md` with private vulnerability reporting.
+- Ruleset for `main` as code in `.github/rulesets/main.json`: pull requests only, the seven checks
+  required, branch up to date, no force push or deletion, no bypass.
+- CI and branch protection guide (`docs/guides/ci-and-branch-protection.md`) and ADR 0009: CI and
+  supply chain.
 
 ### Changed
 
@@ -48,3 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The root `typecheck`, `test` and `build` scripts, `prepare` and the pre-commit hook build the
   contracts first; `check` runs typecheck, then lint, then format check.
 - The web's error body parser keeps `details` only when it is a plain object.
+- The web `typecheck` script runs the app, node and test projects and fails at the end, so an error in
+  one no longer hides the others.
+
+### Security
+
+- `npm audit` findings in dev tooling fixed (20 to 0, one critical): `cross-spawn` updated, and root
+  `overrides` force patched `glob` and `minimatch` until Jest, `test-exclude` and `@nestjs/cli` use them.

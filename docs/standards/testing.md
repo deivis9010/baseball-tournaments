@@ -8,7 +8,9 @@
 | `apps/web`   | Vitest + Testing Library | 70 / 70 / 69 / 60                                      |
 | `packages/*` | Vitest                   | 70 / 70 / 69 / 60                                      |
 
-CI fails below the thresholds (from H5). Thresholds may rise; they never drop without an ADR.
+`npm test` fails below the thresholds, so the `ci-test` check fails and the pull request cannot be
+merged ([CI guide](../guides/ci-and-branch-protection.md)). Thresholds may rise; they never drop
+without an ADR.
 
 ## API test types
 

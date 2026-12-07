@@ -7,7 +7,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
  *
  * The binary is downloaded on the first run and cached in `~/.cache/mongodb-binaries` (outside
  * `node_modules`, so `npm ci` keeps it); later runs work offline. `MONGOMS_DOWNLOAD_DIR` moves the
- * cache, which CI (H5) should set and cache between runs.
+ * cache; CI sets it and caches the folder between runs (.github/workflows/ci.yml).
  */
 export const MONGO_BINARY_VERSION = '8.2.6';
 

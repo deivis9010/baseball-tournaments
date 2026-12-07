@@ -1,6 +1,7 @@
 # Code review standard
 
-Every change reaches `main` through a pull request (from H5). The reviewer — a person or the `tester`
+Every change reaches `main` through a pull request; the `main` ruleset blocks direct pushes and
+requires the CI checks ([CI guide](../guides/ci-and-branch-protection.md)). The reviewer — a person or the `tester`
 agent — checks, in this order:
 
 1. **Correctness.** Does it do what the task asked? Are edge cases handled (empty lists, missing data, deadlines)?

@@ -3,8 +3,8 @@
 //
 // Nest 12 ships ESM-only packages, and Jest can only load them through Node's vm modules, which
 // print an ExperimentalWarning on every run. `--disable-warning=ExperimentalWarning` hides only
-// that warning type; every other warning stays visible. Revisit in H5 (or move to Vitest through
-// an ADR) if vm modules cause problems.
+// that warning type; every other warning stays visible. CI runs it on Linux (ubuntu-24.04) as well
+// as on Windows locally. Move to Vitest through an ADR if vm modules cause problems.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 

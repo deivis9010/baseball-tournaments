@@ -10,7 +10,8 @@ baseball-tournaments/
 ├── packages/
 │   ├── contracts/    types shared by api and web: roles, error codes, request/response shapes
 │   └── rules/        pure baseball rules and stats, no Nest or React (with the domain)
-├── docs/             project memory: architecture, status, glossary, decisions, standards
+├── docs/             project memory: architecture, status, glossary, decisions, standards, guides
+├── .github/          CI, CodeQL and Security workflows, Dependabot, ruleset of main, templates
 └── .claude/          agents, skills, rules, hooks and output style for Claude Code
 ```
 
@@ -165,6 +166,15 @@ Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Sec
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
 so the cookie works across browsers. The web keeps the access token only in memory
 ([ADR 0007](decisions/0007-web-foundation.md)).
+
+## CI and supply chain
+
+Every change reaches `main` through a pull request. The `main` ruleset
+(`.github/rulesets/main.json`) requires seven GitHub Actions checks: quality (`npm run check`),
+tests with coverage thresholds, build, CodeQL, `npm audit` with signatures, gitleaks and dependency
+review. Actions are pinned by commit SHA and CI installs with `npm ci --ignore-scripts`. How it works
+and how to adapt it: [CI guide](guides/ci-and-branch-protection.md); why:
+[ADR 0009](decisions/0009-ci-and-supply-chain.md).
 
 ## Deployment (demo)
 
