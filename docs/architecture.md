@@ -32,6 +32,9 @@ The repository is built so that its generic part can later be extracted into a r
 Generic code never imports domain code; ESLint fails otherwise. Domain code may import generic code.
 The generic "organization" is the league: memberships are `{ organizationId, role, scope? }`, where
 `scope` is generic (`{ type: 'team', id }`) and the domain gives it meaning.
+For the core a role is an opaque string: the composition root (`app.module.ts`, outside `core/`) registers
+the valid roles and the admin roles with `OrganizationsModule.forRoot({ roles, adminRoles })` (the league
+roles, `board` as admin), and the core checks memberships against that `OrganizationRoles` registry.
 
 ## API layers
 
@@ -49,28 +52,29 @@ reference module that `/new-module` copies.
 
 ## API folders (`apps/api/src`)
 
-| Folder              | Contains                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `main.ts`           | Creates the app (logs buffered, body parser off), applies `configureApp`, listens           |
-| `app.module.ts`     | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers |
-| `core/config`       | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`             |
-| `core/bootstrap`    | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e     |
-| `core/database`     | Mongoose connection with `sanitizeFilter` and `strictQuery: 'throw'`, fail-fast startup     |
-| `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
-| `core/example`      | Reference layered module, imported only in `development` and `test`                         |
-| `core/users`        | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`      |
-| `core/audit-log`    | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)          |
-| `common/errors`     | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)     |
-| `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
-| `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
-| `common/security`   | Rate limit (`ThrottlerModule`) from the config                                              |
-| `common/time`       | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                    |
-| `common/database`   | `DuplicateKeyError`, Mongoose validation error details, page types for repositories         |
-| `common/dto`        | `PaginationQueryDto` (implements the `PaginationQuery` contract)                            |
-| `common/decorators` | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                    |
-| `common/pipes`      | `ParseObjectIdPipe`                                                                         |
-| `common/validation` | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                               |
-| `modules/` (domain) | Baseball modules, from the domain phase                                                     |
+| Folder               | Contains                                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `main.ts`            | Creates the app (logs buffered, body parser off), applies `configureApp`, listens                                     |
+| `app.module.ts`      | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers                           |
+| `core/config`        | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`                                       |
+| `core/bootstrap`     | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e                               |
+| `core/database`      | Mongoose connection (`sanitizeFilter`, `strictQuery: 'throw'`, fail-fast), `TransactionRunner`                        |
+| `core/health`        | `GET /api/health`: connection state and MongoDB ping, `503` when down                                                 |
+| `core/example`       | Reference layered module, imported only in `development` and `test`                                                   |
+| `core/users`         | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`                                |
+| `core/audit-log`     | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                    |
+| `core/organizations` | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app |
+| `common/errors`      | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                               |
+| `common/filters`     | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                   |
+| `common/logging`     | pino logger module, request id, redaction, request and error serializers                                              |
+| `common/security`    | Rate limit (`ThrottlerModule`) from the config                                                                        |
+| `common/time`        | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                                              |
+| `common/database`    | `DuplicateKeyError`, Mongoose validation error details, page types for repositories                                   |
+| `common/dto`         | `PaginationQueryDto` (implements the `PaginationQuery` contract)                                                      |
+| `common/decorators`  | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                                              |
+| `common/pipes`       | `ParseObjectIdPipe`                                                                                                   |
+| `common/validation`  | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                         |
+| `modules/` (domain)  | Baseball modules, from the domain phase                                                                               |
 
 Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
 
