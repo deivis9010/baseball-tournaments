@@ -48,6 +48,9 @@ The repository is public and has one maintainer, so:
   `--redact`. GitHub secret scanning and push protection stay enabled as a second layer.
 - **Dependency review on pull requests** (`actions/dependency-review-action`, fail on high, no
   comment). It blocks a pull request that adds a vulnerable dependency before it reaches `main`.
+  Note (2026-12-07): it also sets `fail-on-scopes: runtime, development`. The action only checks
+  runtime dependencies by default, and the H5 drill showed a vulnerable dev dependency passing it.
+  Dev tooling runs in CI and on developer machines, so it is part of the supply chain too.
 - **CodeQL advanced setup** with `javascript-typescript`, `build-mode: none` and the
   `security-extended` suite, on pull requests, pushes and weekly. The default setup stays disabled.
 - **MongoDB in tests through `mongodb-memory-server`, not a service container.** CI runs the same

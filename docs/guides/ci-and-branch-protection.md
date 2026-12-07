@@ -17,7 +17,7 @@ CodeQL and Security also run weekly. Every job runs on `ubuntu-24.04`; jobs that
 | [CodeQL](../../.github/workflows/codeql.yml)     | `codeql-analyze`             | CodeQL `javascript-typescript`, `build-mode: none`, `security-extended` queries; results in the Security tab              |
 | [Security](../../.github/workflows/security.yml) | `security-audit`             | `npm audit --audit-level=high` and `npm audit signatures`                                                                 |
 |                                                  | `security-gitleaks`          | gitleaks over the whole git history, findings redacted                                                                    |
-|                                                  | `security-dependency-review` | Pull requests only: fails if the change adds a dependency with a high or critical advisory                                |
+|                                                  | `security-dependency-review` | Pull requests only: fails if the change adds a runtime or development dependency with a high or critical advisory         |
 
 Rules shared by every workflow:
 
@@ -62,6 +62,10 @@ gh api --method PUT repos/{owner}/{repo}/rulesets/<id> --input .github/rulesets/
 
 Or in the UI: **Settings > Rules > Rulesets > New ruleset > Import a ruleset**, and pick the file.
 Check the result with `gh api repos/{owner}/{repo}/rules/branches/main`.
+
+The rules judge the commit, not the way it arrives. A direct `git push` to `main` of a commit that is
+already the head of an open pull request with every check green is accepted, and GitHub marks that
+pull request as merged. To test that a direct push is refused, push a commit that is in no pull request.
 
 ## Repository security settings
 
@@ -150,6 +154,23 @@ On Windows, `Get-FileHash <file> -Algorithm SHA256` gives the hash to compare wi
   package and its registry entry first.
 - **gitleaks finding:** rotate the secret first, then remove it from the history. A false positive
   goes in a `.gitleaksignore` with the finding fingerprint, reviewed in the pull request.
+
+## Prove the gates with a drill
+
+After setting up a new repository, open a throwaway draft pull request from a `drill/...` branch with
+three commits, all fake:
+
+1. An untested file with branches in one workspace: `ci-test` must fail on the coverage thresholds.
+2. A development dependency with a known high advisory (for example an old `lodash`):
+   `security-audit` and `security-dependency-review` must fail.
+3. A random high-entropy value assigned to a key-like name, never a real provider token:
+   `security-gitleaks` must fail. Push protection does not stop it, because it only knows provider
+   formats.
+
+Check each failure in the job log (the reason matters, not only the red mark), mark the pull request
+ready and try `gh pr merge`: it must answer that the base branch policy prohibits the merge. Then close
+it without merging and delete the branch. Its commits stay reachable in a public repository, so use
+fake data only.
 
 ## Known risk
 

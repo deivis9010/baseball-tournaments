@@ -40,7 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADR 0008: contracts package.
 - GitHub Actions workflows: CI (`ci-quality`, `ci-test` with the coverage reports as an artifact,
   `ci-build`), CodeQL (`codeql-analyze`, `security-extended`) and Security (`security-audit` with
-  `npm audit` and `npm audit signatures`, `security-gitleaks`, `security-dependency-review`). Actions
+  `npm audit` and `npm audit signatures`, `security-gitleaks`, `security-dependency-review` for runtime and development dependencies). Actions
   are pinned by commit SHA, tokens are read-only by default and dependencies install with
   `npm ci --ignore-scripts`.
 - Dependabot version updates for npm and GitHub Actions, weekly, grouped, with a cooldown.
