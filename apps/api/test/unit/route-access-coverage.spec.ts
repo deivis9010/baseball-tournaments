@@ -12,8 +12,11 @@ import {
 } from '../../src/core/auth/decorators/access-policy.decorators';
 import { AuthController } from '../../src/core/auth/auth.controller';
 import { MeController } from '../../src/core/auth/me.controller';
+import { PasswordSetupController } from '../../src/core/auth/password-setup.controller';
 import { ExampleController } from '../../src/core/example/example.controller';
 import { HealthController } from '../../src/core/health/health.controller';
+import { OrganizationsController } from '../../src/core/organizations/organizations.controller';
+import { UsersController } from '../../src/core/users/users.controller';
 
 type ModuleImport = Type<unknown> | DynamicModule | Promise<DynamicModule> | undefined;
 
@@ -148,7 +151,7 @@ class FakeCoverageController {
 }
 
 describe('Route access coverage', () => {
-  it('finds the routes of the app, including the auth, account, health and example controllers', async () => {
+  it('finds the routes of the app, including the auth, account, administration, health and example controllers', async () => {
     const routes = await routeAccessOfApp();
 
     const names = routes.map(({ route }) => route);
@@ -157,6 +160,15 @@ describe('Route access coverage', () => {
         `${AuthController.name}.login`,
         `${MeController.name}.getMe`,
         `${MeController.name}.changePassword`,
+        `${PasswordSetupController.name}.resetPassword`,
+        `${UsersController.name}.create`,
+        `${UsersController.name}.setStatus`,
+        `${UsersController.name}.createResetLink`,
+        `${OrganizationsController.name}.create`,
+        `${OrganizationsController.name}.findPage`,
+        `${OrganizationsController.name}.addMembership`,
+        `${OrganizationsController.name}.removeMembership`,
+        `${OrganizationsController.name}.findMemberships`,
         `${HealthController.name}.check`,
         `${ExampleController.name}.create`,
       ]),

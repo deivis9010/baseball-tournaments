@@ -60,6 +60,7 @@ export const coreEs = {
       'El enlace para crear la contraseña no es válido, ya se usó o expiró. Pide uno nuevo a quien administra la plataforma.',
     USER_NOT_FOUND: 'No encontramos al usuario. Es posible que se haya eliminado.',
     USER_EMAIL_TAKEN: 'Ya existe un usuario con ese correo. Usa otro.',
+    LAST_SUPER_ADMIN: 'No puedes desactivar al último superadministrador activo. Activa o nombra otro primero.',
     ORGANIZATION_NOT_FOUND: 'No encontramos la organización. Es posible que se haya eliminado.',
     ORGANIZATION_SLUG_TAKEN: 'Ya existe una organización con ese identificador. Elige otro.',
     MEMBERSHIP_NOT_FOUND: 'No encontramos ese rol en la organización. Es posible que se haya quitado.',

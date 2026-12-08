@@ -79,6 +79,12 @@ export class OrganizationsService {
     }
   }
 
+  /** One page of every organization, oldest first (platform administration). */
+  async listOrganizations(request: PageRequest): Promise<PaginatedResponse<OrganizationRecord>> {
+    const { items, total } = await this.organizations.findPage(request);
+    return { items, total, page: request.page, limit: request.limit };
+  }
+
   async findById(id: string): Promise<OrganizationRecord> {
     const found = await this.organizations.findById(id);
     if (found === null) throw organizationNotFound();

@@ -1,4 +1,4 @@
-import type { PlatformRole } from '../auth/index.js';
+import type { PasswordSetupLinkResponse, PlatformRole } from '../auth/index.js';
 
 /**
  * Status of an account. Stable lowercase values: they are stored, so a value is never renamed once
@@ -34,4 +34,21 @@ export interface UserResponse {
   readonly mustChangePassword: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/**
+ * Body of `201` of the create user endpoint: the new account and its one-use invitation link. The
+ * account has no password until it uses the link (`POST /api/auth/password-reset`).
+ */
+export interface CreateUserResponse {
+  readonly user: UserResponse;
+  readonly setupLink: PasswordSetupLinkResponse;
+}
+
+/**
+ * Body of the change user status endpoint (super admin only). Deactivating an account ends its
+ * sessions at once; activating it again does not restore them.
+ */
+export interface UpdateUserStatusRequest {
+  readonly status: UserStatus;
 }

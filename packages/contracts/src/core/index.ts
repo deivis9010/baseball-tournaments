@@ -48,7 +48,13 @@ export type {
   OrganizationResponse,
   OrganizationStatus,
 } from './organizations/index.js';
-export { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT } from './pagination/index.js';
+export { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE, MAX_PAGE_LIMIT } from './pagination/index.js';
 export type { PaginatedResponse, PaginationQuery } from './pagination/index.js';
 export { USER_STATUSES } from './users/index.js';
-export type { CreateUserRequest, UserResponse, UserStatus } from './users/index.js';
+export type {
+  CreateUserRequest,
+  CreateUserResponse,
+  UpdateUserStatusRequest,
+  UserResponse,
+  UserStatus,
+} from './users/index.js';

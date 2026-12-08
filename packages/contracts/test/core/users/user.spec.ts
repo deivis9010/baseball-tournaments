@@ -1,5 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { USER_STATUSES, type CreateUserRequest, type UserResponse, type UserStatus } from '../../../src/core/index.js';
+import {
+  USER_STATUSES,
+  type CreateUserRequest,
+  type CreateUserResponse,
+  type PasswordSetupLinkResponse,
+  type UpdateUserStatusRequest,
+  type UserResponse,
+  type UserStatus,
+} from '../../../src/core/index.js';
 
 describe('user contract', () => {
   it('has the active and inactive statuses', () => {
@@ -15,5 +23,16 @@ describe('user contract', () => {
     expectTypeOf<keyof UserResponse>().toEqualTypeOf<
       'id' | 'email' | 'displayName' | 'status' | 'platformRoles' | 'mustChangePassword' | 'createdAt' | 'updatedAt'
     >();
+  });
+
+  it('answers a created user with its one-use setup link', () => {
+    expectTypeOf<CreateUserResponse>().toEqualTypeOf<{
+      readonly user: UserResponse;
+      readonly setupLink: PasswordSetupLinkResponse;
+    }>();
+  });
+
+  it('changes the status with the status only', () => {
+    expectTypeOf<UpdateUserStatusRequest>().toEqualTypeOf<{ readonly status: UserStatus }>();
   });
 });

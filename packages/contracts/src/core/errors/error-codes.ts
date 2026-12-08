@@ -36,10 +36,14 @@ export const AUTH_ERROR_CODES = {
   PASSWORD_SETUP_TOKEN_INVALID: 'PASSWORD_SETUP_TOKEN_INVALID',
 } as const;
 
-/** Codes of the user administration endpoints. */
+/**
+ * Codes of the user administration endpoints. `LAST_SUPER_ADMIN`: the change would leave the platform
+ * without any active super admin, so it is refused.
+ */
 export const USER_ERROR_CODES = {
   USER_NOT_FOUND: 'USER_NOT_FOUND',
   USER_EMAIL_TAKEN: 'USER_EMAIL_TAKEN',
+  LAST_SUPER_ADMIN: 'LAST_SUPER_ADMIN',
 } as const;
 
 /** Codes of the organization and membership endpoints. */

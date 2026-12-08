@@ -527,6 +527,16 @@ describe('Examples (e2e)', () => {
         fields: [{ field: 'limit', constraints: ['max'] }],
       });
     });
+
+    it('answers 400 VALIDATION_FAILED for a page over the maximum', async () => {
+      const response = await asAdmin().get(`${route}?page=1001`);
+
+      const body: unknown = response.body;
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(body, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field: 'page', constraints: ['max'] }],
+      });
+    });
   });
 
   describe('GET /api/organizations/:organizationId/examples/:id', () => {

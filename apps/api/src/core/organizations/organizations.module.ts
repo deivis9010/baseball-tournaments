@@ -5,6 +5,7 @@ import { TransactionRunner } from '../database/transaction-runner';
 import { UsersModule } from '../users/users.module';
 import { MembershipsRepository } from './memberships.repository';
 import { OrganizationRoles } from './organization-roles';
+import { OrganizationsController } from './organizations.controller';
 import { OrganizationsRepository } from './organizations.repository';
 import { OrganizationsService } from './organizations.service';
 import type { OrganizationRolesOptions } from './organizations.types';
@@ -12,8 +13,8 @@ import { Membership, MembershipSchema } from './schemas/membership.schema';
 import { Organization, OrganizationSchema } from './schemas/organization.schema';
 
 /**
- * Organizations and memberships of the platform. No controller yet; the endpoints come with a later
- * task. Needs `Clock` and `AppConfigService` (global) and the default Mongoose connection.
+ * Organizations and memberships of the platform, with their endpoints (`OrganizationsController`:
+ * platform administration by a super admin, and the member list for organization admins). Needs `Clock` and `AppConfigService` (global) and the default Mongoose connection.
  *
  * The core does not know which roles exist: the composition root (`app.module.ts`) registers them
  * with `forRoot({ roles, adminRoles })`. An invalid configuration (no roles, a malformed or repeated
@@ -36,6 +37,7 @@ export class OrganizationsModule {
         AuditLogModule,
         UsersModule,
       ],
+      controllers: [OrganizationsController],
       providers: [
         OrganizationsRepository,
         MembershipsRepository,

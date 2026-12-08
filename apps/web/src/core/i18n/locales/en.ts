@@ -55,6 +55,7 @@ export const coreEn: CoreMessages = {
       'The password setup link is not valid, was already used or has expired. Ask the platform administrator for a new one.',
     USER_NOT_FOUND: 'We could not find the user. It may have been deleted.',
     USER_EMAIL_TAKEN: 'A user with that email already exists. Use another one.',
+    LAST_SUPER_ADMIN: 'You cannot deactivate the last active super admin. Activate or appoint another one first.',
     ORGANIZATION_NOT_FOUND: 'We could not find the organization. It may have been deleted.',
     ORGANIZATION_SLUG_TAKEN: 'An organization with that identifier already exists. Choose another one.',
     MEMBERSHIP_NOT_FOUND: 'We could not find that role in the organization. It may have been removed.',

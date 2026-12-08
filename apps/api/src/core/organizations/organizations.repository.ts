@@ -2,8 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
+import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import type { CreateOrganizationInput, OrganizationRecord } from './organizations.types';
 import { Organization, type OrganizationStored } from './schemas/organization.schema';
+
+/** Oldest first; `_id` breaks ties of the same millisecond, so pages never overlap or skip. */
+const DEFAULT_SORT = { createdAt: 1, _id: 1 } as const;
 
 /**
  * Queries of the `organizations` collection. Ids arrive as valid ObjectId strings. It returns plain
@@ -38,6 +42,21 @@ export class OrganizationsRepository {
       .lean<OrganizationStored>()
       .exec();
     return found === null ? null : toOrganizationRecord(found);
+  }
+
+  /** One page of every organization, whatever its status (platform administration). */
+  async findPage(request: PageRequest): Promise<Page<OrganizationRecord>> {
+    const [found, total] = await Promise.all([
+      this.organizationModel
+        .find()
+        .sort(DEFAULT_SORT)
+        .skip(skipFor(request))
+        .limit(request.limit)
+        .lean<OrganizationStored[]>()
+        .exec(),
+      this.organizationModel.countDocuments().exec(),
+    ]);
+    return { items: found.map(toOrganizationRecord), total };
   }
 }
 

@@ -27,10 +27,11 @@ const config = {
       // Starts one in-memory replica set for the whole run (unless MONGODB_TEST_URI is set).
       globalSetup: '<rootDir>/test/global-setup.ts',
       globalTeardown: '<rootDir>/test/global-teardown.ts',
-      // Building the app connects to MongoDB, slower than a unit test.
-      testTimeout: 20_000,
     },
   ],
+  // Building the app connects to MongoDB, slower than a unit test. A global option: Jest ignores
+  // `testTimeout` inside a project, so set there it silently fell back to 5 s.
+  testTimeout: 20_000,
   collectCoverageFrom: ['src/**/*.ts', '!src/main.ts'],
   coverageDirectory: 'coverage',
   coverageThreshold: {

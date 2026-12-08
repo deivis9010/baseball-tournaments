@@ -1,7 +1,7 @@
-import { USER_STATUSES, type UserStatus } from '@baseball-tournaments/contracts/core';
+import { type PlatformRole, USER_STATUSES, type UserStatus } from '@baseball-tournaments/contracts/core';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, PipelineStage, UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, type PipelineStage, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { normalizeEmail } from './normalize-email';
 import { User, type UserStored } from './schemas/user.schema';
@@ -141,6 +141,24 @@ export class UsersRepository {
       .updateOne({ _id: id }, { $set: { failedLoginCount: 0 }, $unset: { lockedUntil: 1 } }, { session })
       .exec();
     return matchedCount === 1;
+  }
+
+  /**
+   * How many active accounts other than `exceptId` hold the platform `role`. `session` makes it read
+   * the transaction's snapshot. `$ne` is built here (not from input), so it is wrapped with
+   * `mongoose.trusted()` for `sanitizeFilter`.
+   */
+  async countActiveWithPlatformRoleExcept(
+    role: PlatformRole,
+    exceptId: string,
+    session?: ClientSession,
+  ): Promise<number> {
+    return this.userModel
+      .countDocuments(
+        { platformRoles: role, status: USER_STATUSES.ACTIVE, _id: mongoose.trusted({ $ne: exceptId }) },
+        { session },
+      )
+      .exec();
   }
 
   /** Sets the status. Deactivating also raises `tokenVersion`, so the account's sessions die at once. */

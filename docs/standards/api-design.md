@@ -47,7 +47,8 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
 - Output is a response DTO, never a raw Mongoose document. Internal fields (`passwordHash`, encrypted CURP,
   `__v`) are never returned.
 - JSON in `camelCase`. Dates as ISO 8601 strings in UTC. Money is out of scope.
-- Lists are paginated with `?page` and `?limit` (default 20, maximum 100) and return `{ items, total, page, limit }`.
+- Lists are paginated with `?page` (maximum 1000, `MAX_PAGE`, so one request skips under 100 000 documents) and
+  `?limit` (default 20, maximum 100) and return `{ items, total, page, limit }`.
 
 ## Contracts
 
