@@ -10,6 +10,9 @@ export class ExampleResponseDto implements ExampleResponse {
   @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a7b' })
   readonly id!: string;
 
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a70' })
+  readonly organizationId!: string;
+
   @ApiProperty()
   readonly name!: string;
 
@@ -30,6 +33,7 @@ export class ExampleResponseDto implements ExampleResponse {
 export function toExampleResponse(record: ExampleRecord): ExampleResponse {
   return {
     id: record.id,
+    organizationId: record.organizationId,
     name: record.name,
     ...(record.description === undefined ? {} : { description: record.description }),
     createdAt: record.createdAt.toISOString(),

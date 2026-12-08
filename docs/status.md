@@ -57,8 +57,6 @@ Nothing. Next is H6.
 - **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
   module that stores sensitive personal data (players' CURP). It must exist before any such field is
   persisted.
-- e2e tests for `401`, `403` and another organization on `example`: marked `TODO(H6)` until auth exists.
-  The session guard must also honor `@Public()` (`TODO(H6)`).
 - Web session work for H6 (`TODO(H6)` in `apps/web`, see [ADR 0007](decisions/0007-web-foundation.md)):
   guard the admin routes with the session; make sign in call `accessTokenStore.set`; call the real
   refresh endpoint and match it in `isRefreshRequest`; clear state and redirect on expiry; do not

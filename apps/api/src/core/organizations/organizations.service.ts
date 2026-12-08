@@ -144,9 +144,18 @@ export class OrganizationsService {
     });
   }
 
-  /** Every membership of an account, in one indexed query. The session guard calls it on each request. */
+  /** Every membership of an account, in one indexed query, whatever the state of its organizations. */
   findMembershipsOfUser(userId: string): Promise<MembershipRecord[]> {
     return this.memberships.findByUser(userId);
+  }
+
+  /**
+   * The memberships of an account that grant access: only those of active organizations (an inactive
+   * organization's members lose access at once). One indexed query; the session guard calls it on
+   * every request.
+   */
+  findActiveMembershipsOfUser(userId: string): Promise<MembershipRecord[]> {
+    return this.memberships.findByUserInActiveOrganizations(userId);
   }
 
   /** One page of the memberships of an organization, oldest first. */

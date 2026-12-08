@@ -330,9 +330,10 @@ describe('Organizations and memberships (integration)', () => {
       expect(await auditActions()).toEqual(['organization.created']);
     });
 
-    it.todo(
-      'memberships of an inactive organization or inactive user are ignored by the session guard (Task 8) and rejected by addMembership once status changes exist',
-    );
+    // TODO(status changes): organizations and accounts cannot change status yet; once they can, addMembership must
+    // reject an inactive organization or account. The session guard already ignores such memberships
+    // (inactive account → 401; inactive organization → `findActiveMembershipsOfUser`, below).
+    it.todo('rejects a membership in an inactive organization or for an inactive account');
 
     it('answers 409 MEMBERSHIP_EXISTS for a duplicate membership with the same scope', async () => {
       const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
@@ -441,6 +442,45 @@ describe('Organizations and memberships (integration)', () => {
         { organizationId: secondId, role: 'roleB' },
       ]);
       expect(found.every((record) => Object.getPrototypeOf(record) === Object.prototype)).toBe(true);
+    });
+
+    it('finds only the memberships of active organizations, with their scope, as plain records', async () => {
+      const [activeId, inactiveId, userId] = await Promise.all([
+        createOrganizationId(),
+        createOrganizationId(),
+        createUserId(),
+      ]);
+      await service.addMembership(activeId, buildMembershipInput(userId, { scope: TEAM_SCOPE }), SYSTEM_CONTEXT);
+      await service.addMembership(inactiveId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+      await organizationModel.updateOne({ _id: inactiveId }, { $set: { status: 'inactive' } }).exec();
+
+      const found = await service.findActiveMembershipsOfUser(userId);
+
+      expect(found).toEqual([
+        {
+          id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
+          userId,
+          organizationId: activeId,
+          role: 'roleA',
+          scope: TEAM_SCOPE,
+          createdAt: expect.any(Date) as unknown,
+        },
+      ]);
+      expect(Object.getPrototypeOf(found[0])).toBe(Object.prototype);
+    });
+
+    it('finds no active membership for an account without memberships or with a deleted organization', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      await service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+      await organizationModel.deleteOne({ _id: organizationId }).exec();
+
+      const [ofDeleted, ofNobody] = await Promise.all([
+        service.findActiveMembershipsOfUser(userId),
+        service.findActiveMembershipsOfUser(MISSING_ID),
+      ]);
+
+      expect(ofDeleted).toEqual([]);
+      expect(ofNobody).toEqual([]);
     });
 
     it('lists the memberships of one organization a page at a time', async () => {

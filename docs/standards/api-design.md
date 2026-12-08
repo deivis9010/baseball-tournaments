@@ -22,6 +22,18 @@ Applies from H2.
 Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no session, `403` no permission,
 `404` not found (also when the resource exists in another organization), `409` conflict with a rule, `429` rate limit.
 
+## Access
+
+- Every route is protected by default. It declares either `@Public()` (reviewed) or exactly one access
+  policy: `@Authenticated()`, `@PlatformRoles(...)`, `@OrganizationMember()`, `@OrganizationAdmin()` or
+  `@OrganizationRoles(...)`. A route without one answers `500` (fail closed) and fails the
+  route-coverage unit test.
+- Resources of an organization live under `/api/organizations/:organizationId/...`. The controller
+  takes the id with `@CurrentOrganizationId()` and the service filters every query by it.
+- Two different answers for "another organization": the route names an organization the account does
+  not belong to → `403 FORBIDDEN`; the resource exists but belongs to another organization →
+  `404 <RESOURCE>_NOT_FOUND`, the same as a missing one, so nothing about it leaks.
+
 ## Payloads
 
 - Input is a DTO validated with `class-validator`; the global `ValidationPipe` uses `whitelist`,

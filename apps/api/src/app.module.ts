@@ -9,6 +9,8 @@ import { AppThrottlerModule } from './common/security/throttler.config';
 import { ClockModule } from './common/time/clock.module';
 import { AuditLogModule } from './core/audit-log/audit-log.module';
 import { AuthModule } from './core/auth/auth.module';
+import { AccessPolicyGuard } from './core/auth/guards/access-policy.guard';
+import { SessionGuard } from './core/auth/guards/session.guard';
 import { AppConfigModule } from './core/config/config.module';
 import { importInNodeEnvs } from './core/config/import-in-node-envs';
 import { DatabaseModule } from './core/database/database.module';
@@ -37,9 +39,13 @@ import { UsersModule } from './core/users/users.module';
   ],
   providers: [
     // Registered as providers (not with useGlobal* in main.ts) so every app built from AppModule,
-    // including the e2e tests, gets the same error handling, validation and rate limit.
+    // including the e2e tests, gets the same error handling, validation, rate limit and access control.
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    // Global guards run in this order: rate limit, then session (who), then access policy (may they).
+    // Deny by default: a non-public route without an access policy never runs.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_GUARD, useClass: AccessPolicyGuard },
     {
       provide: APP_PIPE,
       useFactory: (): ValidationPipe =>

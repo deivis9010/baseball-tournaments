@@ -52,30 +52,30 @@ reference module that `/new-module` copies.
 
 ## API folders (`apps/api/src`)
 
-| Folder               | Contains                                                                                                              |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `main.ts`            | Creates the app (logs buffered, body parser off), applies `configureApp`, listens                                     |
-| `app.module.ts`      | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers                           |
-| `core/config`        | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`                                       |
-| `core/bootstrap`     | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e                               |
-| `core/database`      | Mongoose connection (`sanitizeFilter`, `strictQuery: 'throw'`, fail-fast), `TransactionRunner`                        |
-| `core/health`        | `GET /api/health`: connection state and MongoDB ping, `503` when down                                                 |
-| `core/example`       | Reference layered module, imported only in `development` and `test`                                                   |
-| `core/users`         | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`                                |
-| `core/audit-log`     | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                    |
-| `core/organizations` | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app |
-| `core/auth`          | Access JWT (`jose`, HS256), rotated refresh tokens stored hashed with reuse detection, session endpoints, `CsrfGuard` |
-| `common/errors`      | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                               |
-| `common/filters`     | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                   |
-| `common/logging`     | pino logger module, request id, redaction, request and error serializers                                              |
-| `common/security`    | Rate limit (`ThrottlerModule`) from the config: global, plus a stricter one marked with `@AuthThrottle()`             |
-| `common/time`        | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                                              |
-| `common/database`    | `DuplicateKeyError`, Mongoose validation error details, page types for repositories                                   |
-| `common/dto`         | `PaginationQueryDto` (implements the `PaginationQuery` contract)                                                      |
-| `common/decorators`  | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                                              |
-| `common/pipes`       | `ParseObjectIdPipe`                                                                                                   |
-| `common/validation`  | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                         |
-| `modules/` (domain)  | Baseball modules, from the domain phase                                                                               |
+| Folder               | Contains                                                                                                                                                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.ts`            | Creates the app (logs buffered, body parser off), applies `configureApp`, listens                                                                                                                                                            |
+| `app.module.ts`      | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers                                                                                                                                                  |
+| `core/config`        | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`                                                                                                                                                              |
+| `core/bootstrap`     | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e                                                                                                                                                      |
+| `core/database`      | Mongoose connection (`sanitizeFilter`, `strictQuery: 'throw'`, fail-fast), `TransactionRunner`                                                                                                                                               |
+| `core/health`        | `GET /api/health`: connection state and MongoDB ping, `503` when down                                                                                                                                                                        |
+| `core/example`       | Reference layered module, imported only in `development` and `test`                                                                                                                                                                          |
+| `core/users`         | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`                                                                                                                                                       |
+| `core/audit-log`     | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                                                                                                                                           |
+| `core/organizations` | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app                                                                                                                        |
+| `core/auth`          | Access JWT (`jose`, HS256), rotated refresh tokens stored hashed with reuse detection, session endpoints, `CsrfGuard`; global `SessionGuard` and `AccessPolicyGuard`, access policy decorators, `@CurrentUser()`, `@CurrentOrganizationId()` |
+| `common/errors`      | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                                                                                                                                                      |
+| `common/filters`     | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                                                                                                                                          |
+| `common/logging`     | pino logger module, request id, redaction, request and error serializers                                                                                                                                                                     |
+| `common/security`    | Rate limit (`ThrottlerModule`) from the config: global, plus a stricter one marked with `@AuthThrottle()`                                                                                                                                    |
+| `common/time`        | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                                                                                                                                                                     |
+| `common/database`    | `DuplicateKeyError`, Mongoose validation error details, page types for repositories                                                                                                                                                          |
+| `common/dto`         | `PaginationQueryDto` (implements the `PaginationQuery` contract)                                                                                                                                                                             |
+| `common/decorators`  | `@Public()` (read by the session and access policy guards) and `@ApiPaginatedResponse()`                                                                                                                                                     |
+| `common/pipes`       | `ParseObjectIdPipe`                                                                                                                                                                                                                          |
+| `common/validation`  | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                                                                                                                                                |
+| `modules/` (domain)  | Baseball modules, from the domain phase                                                                                                                                                                                                      |
 
 Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
 
@@ -84,11 +84,34 @@ Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
 ```
 client ──HTTP──▶ helmet ─▶ CORS allow-list ─▶ rejectOutsidePrefix (outside /api → 404)
           ──▶ JSON body parser (100 kb) ─▶ pino-http (request id, request log)
-          ──▶ rate limit guard ─▶ guards (session, role, organization membership; from H6)
+          ──▶ ThrottlerGuard ─▶ SessionGuard ─▶ AccessPolicyGuard
           ──▶ ValidationPipe (whitelist, forbidNonWhitelisted, transform)
           ──▶ controller ──▶ service ──▶ repository ──▶ MongoDB
           ◀── response DTO, or error ──▶ AllExceptionsFilter ──▶ { code, message?, details? }
 ```
+
+The three global guards are `APP_GUARD` providers of `AppModule`, in that order (deny by default):
+
+- **`SessionGuard`** lets `@Public()` routes through. Any other route needs
+  `Authorization: Bearer <access token>`; the token is verified and the account and its memberships are
+  loaded on every request (two indexed queries), so deactivating an account, changing its password
+  (`tokenVersion`) or deactivating an organization takes effect at once. A missing, invalid or stale
+  token, or an inactive account → `401 UNAUTHENTICATED`. Memberships of inactive organizations are left
+  out (one aggregation with a `$lookup` on the organization). The result (`AuthenticatedUser`) is kept
+  per request in a `WeakMap`, read by `@CurrentUser()`. An account with `mustChangePassword` only
+  reaches routes marked `@AllowWhilePasswordChangeRequired()` (else `403 PASSWORD_CHANGE_REQUIRED`).
+- **`AccessPolicyGuard`**: every non-public route declares exactly one policy (on the handler, or on
+  the controller as a default): `@Authenticated()`, `@PlatformRoles(...)`, `@OrganizationMember()`,
+  `@OrganizationAdmin()` (roles registered as `adminRoles`) or `@OrganizationRoles(...)`. A route
+  without one, or with several, never runs: `500 INTERNAL_ERROR`, logged (fail closed), and a unit
+  test (`test/unit/route-access-coverage.spec.ts`) walks every route of `AppModule` to catch it first.
+  Organization policies read the `:organizationId` route param (`400 VALIDATION_FAILED` when it is not
+  an ObjectId) and need a matching membership there, else `403 FORBIDDEN`; a `superAdmin` passes them in
+  any organization.
+- **Another organization:** a route that names an organization the account does not belong to →
+  `403 FORBIDDEN` (the guard). A resource that exists but belongs to another organization →
+  `404 <RESOURCE>_NOT_FOUND` (the service), because every query filters by the route's
+  `organizationId` (`@CurrentOrganizationId()`).
 
 Every response carries `x-request-id`. Body parser errors (invalid JSON, too large) reach the filter
 before the request logger, so the filter logs them itself. The web shows translated text for each
