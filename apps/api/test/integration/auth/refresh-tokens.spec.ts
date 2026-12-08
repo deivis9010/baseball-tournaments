@@ -159,6 +159,42 @@ describe('Refresh tokens (integration)', () => {
       expect(next?.expiresAt).toEqual(new Date(clock.now().getTime() + IDLE_DAYS * MS_PER_DAY));
     });
 
+    it('asks the account check with the claimed account and a session, then rotates when it agrees', async () => {
+      const userId = newUserId();
+      const issued = await service.issue(userId);
+      const asked: { userId: string; hasSession: boolean }[] = [];
+
+      const rotated = await service.rotate(issued.token, {}, (checkedUserId, session) => {
+        asked.push({ userId: checkedUserId, hasSession: session.inTransaction() });
+        return Promise.resolve(true);
+      });
+
+      expect(asked.at(-1)).toEqual({ userId, hasSession: true });
+      expect(rotated.familyId).toBe(issued.familyId);
+      expect(await refreshTokenModel.countDocuments({ familyId: issued.familyId }).exec()).toBe(2);
+    });
+
+    it('revokes the family and stores no new token when the account check refuses', async () => {
+      const issued = await service.issue(newUserId());
+
+      await expectUnauthenticated(service.rotate(issued.token, {}, () => Promise.resolve(false)));
+
+      const tokens = await refreshTokenModel.find({ familyId: issued.familyId }).lean().exec();
+      expect(tokens).toHaveLength(1);
+      expect(tokens[0]?.revokedAt).toEqual(clock.now());
+      expect(tokens[0]?.rotatedAt).toEqual(clock.now());
+    });
+
+    it('rolls the claim back when the account check throws, leaving the token usable', async () => {
+      const issued = await service.issue(newUserId());
+
+      const error = await errorOf(service.rotate(issued.token, {}, () => Promise.reject(new Error('fake failure'))));
+      const retried = await service.rotate(issued.token);
+
+      expect(error).toMatchObject({ message: 'fake failure' });
+      expect(retried.familyId).toBe(issued.familyId);
+    });
+
     it('lets exactly one of two parallel rotations of the same token succeed', async () => {
       const issued = await service.issue(newUserId());
 
@@ -333,6 +369,15 @@ describe('Refresh tokens (integration)', () => {
       await expectUnauthenticated(service.rotate(first.token));
       await expectUnauthenticated(service.rotate(second.token));
       expect((await service.rotate(someoneElse.token)).familyId).toBe(someoneElse.familyId);
+    });
+
+    it.each(['', 'not-an-object-id', '{"$ne":null}'])('revokes nothing for the non-ObjectId id %p', async (id) => {
+      const issued = await service.issue(newUserId());
+
+      const revoked = [await service.revokeFamily(id), await service.revokeAllOfUser(id)];
+
+      expect(revoked).toEqual([0, 0]);
+      expect((await service.rotate(issued.token)).familyId).toBe(issued.familyId);
     });
   });
 });

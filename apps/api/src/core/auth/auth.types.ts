@@ -1,6 +1,7 @@
 /*
  * Plain types shared by the token services and the refresh token repository of `core/auth`.
  */
+import type { ClientSession } from 'mongoose';
 
 /** What the access token says about its holder: the account id and its `tokenVersion`. */
 export interface AccessTokenClaims {
@@ -40,6 +41,15 @@ export interface RefreshTokenContext {
   readonly requestId?: string;
 }
 
+/**
+ * Asked during a rotation, inside its transaction, after the presented token was claimed and before
+ * the new one is inserted: may the account `userId` still hold a session? Read with `session`, so the
+ * answer and the rotation commit together. `false` revokes the family in the same transaction and the
+ * rotation fails with 401. The caller supplies it, so this module does not depend on how accounts are
+ * stored.
+ */
+export type RotationAccountCheck = (userId: string, session: ClientSession) => Promise<boolean>;
+
 /** The family and account a refresh token belongs to (what logout needs). */
 export interface RefreshTokenFamilyRef {
   readonly familyId: string;
@@ -63,4 +73,25 @@ export interface RefreshTokenRecord extends CreateRefreshTokenData {
   readonly rotatedAt?: Date;
   /** Set when the token's family was revoked (logout, reuse, password change). */
   readonly revokedAt?: Date;
+}
+
+/** What a login receives once the body is validated. The email is normalized by the service. */
+export interface LoginInput {
+  readonly email: string;
+  readonly password: string;
+}
+
+/** What the session endpoints receive from HTTP besides the body, for the audit log. */
+export interface AuthRequestContext {
+  /** `req.id` of the HTTP request, to join an audit entry with the logs. */
+  readonly requestId?: string;
+}
+
+/**
+ * The result of a login or refresh: the access token for the body and the refresh token for the
+ * cookie. Neither is ever logged.
+ */
+export interface SessionTokens {
+  readonly accessToken: SignedAccessToken;
+  readonly refreshToken: IssuedRefreshToken;
 }

@@ -8,7 +8,7 @@ import { AppLoggerModule } from './common/logging/logger.module';
 import { AppThrottlerModule } from './common/security/throttler.config';
 import { ClockModule } from './common/time/clock.module';
 import { AuditLogModule } from './core/audit-log/audit-log.module';
-import { AuthTokensModule } from './core/auth/auth-tokens.module';
+import { AuthModule } from './core/auth/auth.module';
 import { AppConfigModule } from './core/config/config.module';
 import { importInNodeEnvs } from './core/config/import-in-node-envs';
 import { DatabaseModule } from './core/database/database.module';
@@ -28,7 +28,7 @@ import { UsersModule } from './core/users/users.module';
     HealthModule,
     AuditLogModule,
     UsersModule,
-    AuthTokensModule,
+    AuthModule,
     // Composition: the core treats organization roles as opaque strings; the app registers the
     // league roles here (app.module.ts is outside core/, so it may import the baseball contracts).
     OrganizationsModule.forRoot({ roles: Object.values(LEAGUE_ROLES), adminRoles: [LEAGUE_ROLES.BOARD] }),

@@ -15,6 +15,7 @@ import type {
   RefreshTokenFamilyRef,
   RefreshTokenRecord,
   RotatedRefreshToken,
+  RotationAccountCheck,
 } from './auth.types';
 import { RefreshTokensRepository } from './refresh-tokens.repository';
 
@@ -31,6 +32,8 @@ export const REFRESH_REUSE_REASON = 'refreshReuse';
 
 /** 32 bytes in base64url without padding: always 43 characters of that alphabet. */
 const REFRESH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/** An ObjectId string as the repositories return it; anything else would make Mongoose throw a CastError. */
+const OBJECT_ID_PATTERN = /^[0-9a-f]{24}$/i;
 const MS_PER_SECOND = 1_000;
 const MS_PER_DAY = 86_400_000;
 
@@ -75,29 +78,41 @@ export class RefreshTokenService {
    * Exchanges a usable token for a new one of the same family, in one transaction: the old token is
    * claimed atomically (so of two concurrent calls only one wins) and the new one inserted.
    *
+   * `accountCheck`, when given, runs in that transaction between the claim and the insert; if it
+   * answers `false`, the family is revoked instead (same transaction) and no new token exists.
+   *
    * @throws AppError 401 UNAUTHENTICATED when the token is malformed, unknown, expired, revoked or
-   * already rotated. A reuse after the grace period first revokes the family and records it; that
-   * transaction commits before the error is thrown.
+   * already rotated, or the account check fails. A reuse after the grace period first revokes the
+   * family and records it. In both revoking cases the transaction commits before the error is thrown.
    */
-  async rotate(token: string, context: RefreshTokenContext = {}): Promise<RotatedRefreshToken> {
+  async rotate(
+    token: string,
+    context: RefreshTokenContext = {},
+    accountCheck?: RotationAccountCheck,
+  ): Promise<RotatedRefreshToken> {
     if (!REFRESH_TOKEN_PATTERN.test(token)) throw unauthenticated();
     const tokenHash = hashRefreshToken(token);
     // Read once, outside the transaction, so a retried transaction decides with the same time.
     const now = this.clock.now();
     const outcome = await this.transactions.run(async (session): Promise<RotationOutcome> =>
-      this.rotateInTransaction(tokenHash, now, context, session),
+      this.rotateInTransaction(tokenHash, now, context, session, accountCheck),
     );
     if (outcome.kind !== 'rotated') throw unauthenticated();
     return outcome.result;
   }
 
-  /** Revokes every token of the family (logout). Returns how many tokens were revoked. */
+  /**
+   * Revokes every token of the family (logout). Returns how many tokens were revoked. A string that
+   * is not an ObjectId matches no family, so it revokes nothing (0) instead of failing with a 500.
+   */
   async revokeFamily(familyId: string, session?: ClientSession): Promise<number> {
+    if (!OBJECT_ID_PATTERN.test(familyId)) return 0;
     return this.repository.revokeFamily(familyId, this.clock.now(), session);
   }
 
-  /** Revokes every family of the account (password change or reset). Returns how many tokens were revoked. */
+  /** Revokes every family of the account (password change or reset). Returns how many; 0 for a non-ObjectId. */
   async revokeAllOfUser(userId: string, session?: ClientSession): Promise<number> {
+    if (!OBJECT_ID_PATTERN.test(userId)) return 0;
     return this.repository.revokeAllOfUser(userId, this.clock.now(), session);
   }
 
@@ -116,9 +131,14 @@ export class RefreshTokenService {
     now: Date,
     context: RefreshTokenContext,
     session: ClientSession,
+    accountCheck: RotationAccountCheck | undefined,
   ): Promise<RotationOutcome> {
     const claimed = await this.repository.claimForRotation(tokenHash, now, session);
     if (claimed !== null) {
+      if (accountCheck !== undefined && !(await accountCheck(claimed.userId, session))) {
+        await this.repository.revokeFamily(claimed.familyId, now, session);
+        return { kind: 'rejected' };
+      }
       const issued = await this.store(claimed.userId, claimed.familyId, claimed.familyExpiresAt, now, session);
       return { kind: 'rotated', result: { ...issued, userId: claimed.userId } };
     }

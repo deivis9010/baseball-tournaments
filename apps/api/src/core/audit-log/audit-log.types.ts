@@ -18,12 +18,15 @@ export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[keyof typeof AUDIT_ACTOR
  * values, because accounts carry secrets; a domain module that needs them adds a whitelist later.
  *
  * Never put an IP, a typed email or anything a user typed into an entry: on a failed login with an
- * unknown email the entry identifies nobody (`actorType: 'anonymous'`, no `actorId`).
+ * unknown email the entry identifies nobody (`actorType: 'anonymous'`, no `actorId`, no `entityId`).
  */
 export interface AuditLogEntry {
   readonly action: AuditAction;
   readonly actorType: AuditActorType;
-  /** ObjectId string. Required for `actorType: 'user'`. On a failed login: the account, if it exists. */
+  /**
+   * ObjectId string. Required for `actorType: 'user'`. A failed login has none (the caller has not
+   * proved who it is): the account, if it exists, goes in `entityId`.
+   */
   readonly actorId?: string;
   /** ObjectId string of the organization the action belongs to, if any. */
   readonly organizationId?: string;

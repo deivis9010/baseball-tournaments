@@ -64,11 +64,11 @@ reference module that `/new-module` copies.
 | `core/users`         | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`                                |
 | `core/audit-log`     | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                    |
 | `core/organizations` | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app |
-| `core/auth`          | Access JWT (`jose`, HS256, `sub`/`tv` only) and rotated refresh tokens stored hashed, by family, with reuse detection |
+| `core/auth`          | Access JWT (`jose`, HS256), rotated refresh tokens stored hashed with reuse detection, session endpoints, `CsrfGuard` |
 | `common/errors`      | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                               |
 | `common/filters`     | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                   |
 | `common/logging`     | pino logger module, request id, redaction, request and error serializers                                              |
-| `common/security`    | Rate limit (`ThrottlerModule`) from the config                                                                        |
+| `common/security`    | Rate limit (`ThrottlerModule`) from the config: global, plus a stricter one marked with `@AuthThrottle()`             |
 | `common/time`        | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                                              |
 | `common/database`    | `DuplicateKeyError`, Mongoose validation error details, page types for repositories                                   |
 | `common/dto`         | `PaginationQueryDto` (implements the `PaginationQuery` contract)                                                      |
@@ -174,6 +174,28 @@ Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Sec
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
 so the cookie works across browsers. The web keeps the access token only in memory
 ([ADR 0007](decisions/0007-web-foundation.md)).
+
+| Endpoint                 | Guards                                | Success                                         | Failure                                       |
+| ------------------------ | ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
+| `POST /api/auth/login`   | `@Public`, `@AuthThrottle` (+ global) | `200` `{ accessToken, expiresIn }` + cookie     | `401 INVALID_CREDENTIALS` (always the same)   |
+| `POST /api/auth/refresh` | `@Public`, `CsrfGuard`                | `200` `{ accessToken, expiresIn }` + new cookie | `401 UNAUTHENTICATED` + cookie cleared, `403` |
+| `POST /api/auth/logout`  | `@Public`, `CsrfGuard`                | `204` + cookie cleared (idempotent)             | `403 CSRF_CHECK_FAILED`                       |
+
+- **Cookie:** `__Secure-refresh_token` (`refresh_token` when `AUTH_COOKIE_SECURE=false`, never in
+  production), `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api/auth`, no `Domain`, `Max-Age` until
+  the token expires; cleared with the same attributes and `Max-Age=0`. Token responses send
+  `Cache-Control: no-store`.
+- **CSRF** (refresh, logout): `X-Requested-With: fetch` is required; a sent `Origin` must be in
+  `CORS_ORIGINS`; without `Origin`, `Sec-Fetch-Site` must be `same-origin` or `none`; with neither
+  (non-browser clients) the request passes. Failure → `403 CSRF_CHECK_FAILED`.
+- **Login:** lockout per account (`LOGIN_MAX_ATTEMPTS` failures → `LOGIN_LOCKOUT_MINUTES`), the
+  password is not checked while locked; unknown, locked or password-less accounts spend one argon2
+  verification against a decoy (inactive ones against their own hash), so neither the answer nor its
+  timing reveals them. IP rate
+  limit `AUTH_RATE_LIMIT_*` in memory; the tracker is `resolveThrottleTracker` (`common/security`).
+- **Audit:** `auth.login.succeeded` (actor: the user), `auth.login.failed` / `auth.login.locked`
+  (anonymous actor, the account in `entityId` when it exists, a `reason` code), `auth.logout`.
+  Never the typed email or password.
 
 ## CI and supply chain
 
