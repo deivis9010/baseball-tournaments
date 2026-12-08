@@ -11,6 +11,7 @@ import {
   PlatformRoles,
 } from '../../src/core/auth/decorators/access-policy.decorators';
 import { AuthController } from '../../src/core/auth/auth.controller';
+import { MeController } from '../../src/core/auth/me.controller';
 import { ExampleController } from '../../src/core/example/example.controller';
 import { HealthController } from '../../src/core/health/health.controller';
 
@@ -147,13 +148,15 @@ class FakeCoverageController {
 }
 
 describe('Route access coverage', () => {
-  it('finds the routes of the app, including the auth, health and example controllers', async () => {
+  it('finds the routes of the app, including the auth, account, health and example controllers', async () => {
     const routes = await routeAccessOfApp();
 
     const names = routes.map(({ route }) => route);
     expect(names).toEqual(
       expect.arrayContaining([
         `${AuthController.name}.login`,
+        `${MeController.name}.getMe`,
+        `${MeController.name}.changePassword`,
         `${HealthController.name}.check`,
         `${ExampleController.name}.create`,
       ]),

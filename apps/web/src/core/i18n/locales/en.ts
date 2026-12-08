@@ -49,6 +49,8 @@ export const coreEn: CoreMessages = {
     CSRF_CHECK_FAILED: 'We could not verify the request. Reload the page and try again.',
     CURRENT_PASSWORD_INCORRECT: 'The current password is incorrect.',
     PASSWORD_CHANGE_REQUIRED: 'You must change your password before you continue.',
+    PASSWORD_CHANGE_CONFLICT:
+      'Your password was changed at the same time from somewhere else. Sign in again and check it before you try once more.',
     PASSWORD_SETUP_TOKEN_INVALID:
       'The password setup link is not valid, was already used or has expired. Ask the platform administrator for a new one.',
     USER_NOT_FOUND: 'We could not find the user. It may have been deleted.',

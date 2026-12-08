@@ -9,7 +9,10 @@ export const PASSWORD_MIN_LENGTH = 12;
 /** Most characters a password may have; it bounds the hashing cost of one request. */
 export const PASSWORD_MAX_LENGTH = 128;
 
-/** Body of the change password endpoint, for a signed-in account. */
+/**
+ * Body of `PUT /api/me/password`, for a signed-in account. `newPassword` must follow the policy and
+ * differ from the email and from `currentPassword`.
+ */
 export interface ChangePasswordRequest {
   readonly currentPassword: string;
   readonly newPassword: string;

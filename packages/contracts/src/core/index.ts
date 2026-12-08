@@ -6,6 +6,7 @@
  * This entry must never import from `../baseball`.
  */
 export {
+  ACCOUNT_PATHS,
   AUTH_PATHS,
   CSRF_HEADER_NAME,
   CSRF_HEADER_VALUE,
@@ -15,6 +16,7 @@ export {
 } from './auth/index.js';
 export type {
   AccessTokenResponse,
+  AccountPath,
   AuthPath,
   ChangePasswordRequest,
   LoginRequest,

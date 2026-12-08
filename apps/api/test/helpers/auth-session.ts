@@ -6,7 +6,7 @@ import request, { type Response } from 'supertest';
 import { SECURE_REFRESH_COOKIE_NAME } from '../../src/core/auth/refresh-cookie';
 import { PasswordHasher } from '../../src/core/users/password-hasher';
 import { UsersRepository } from '../../src/core/users/users.repository';
-import type { UserRecord } from '../../src/core/users/users.types';
+import type { CreateUserData, UserRecord } from '../../src/core/users/users.types';
 import { buildUserInput } from '../builders/user.builder';
 
 /** Test-only fake password (never a real one); long enough for the policy. */
@@ -15,13 +15,17 @@ export const FAKE_PASSWORD = 'fake-password-for-tests-1';
 /** Headers that pass the CSRF checks from a non-browser client (no Origin, no Sec-Fetch-Site). */
 export const CSRF_HEADERS: Readonly<Record<string, string>> = { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE };
 
-/** An account with a password, created through the repository (no endpoint creates accounts yet). */
+/**
+ * An account with a password, created through the repository (no endpoint creates accounts yet).
+ * `overrides` changes other fields, for example `{ mustChangePassword: true }`.
+ */
 export async function createUserWithPassword(
   app: NestExpressApplication,
   password: string = FAKE_PASSWORD,
+  overrides: Omit<Partial<CreateUserData>, 'passwordHash'> = {},
 ): Promise<UserRecord> {
   const passwordHash = await app.get(PasswordHasher).hash(password);
-  return app.get(UsersRepository).create({ ...buildUserInput(), passwordHash });
+  return app.get(UsersRepository).create({ ...buildUserInput(), ...overrides, passwordHash });
 }
 
 /**

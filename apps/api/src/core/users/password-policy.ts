@@ -7,6 +7,8 @@ export const PASSWORD_CONSTRAINTS = {
   MIN_LENGTH: 'minLength',
   MAX_LENGTH: 'maxLength',
   DIFFERS_FROM_EMAIL: 'differsFromEmail',
+  /** A password change that keeps the same password (checked by the change, which knows the current one). */
+  DIFFERS_FROM_CURRENT: 'differsFromCurrent',
 } as const;
 
 export type PasswordConstraint = (typeof PASSWORD_CONSTRAINTS)[keyof typeof PASSWORD_CONSTRAINTS];

@@ -203,6 +203,11 @@ so the cookie works across browsers. The web keeps the access token only in memo
 | `POST /api/auth/login`   | `@Public`, `@AuthThrottle` (+ global) | `200` `{ accessToken, expiresIn }` + cookie     | `401 INVALID_CREDENTIALS` (always the same)   |
 | `POST /api/auth/refresh` | `@Public`, `CsrfGuard`                | `200` `{ accessToken, expiresIn }` + new cookie | `401 UNAUTHENTICATED` + cookie cleared, `403` |
 | `POST /api/auth/logout`  | `@Public`, `CsrfGuard`                | `204` + cookie cleared (idempotent)             | `403 CSRF_CHECK_FAILED`                       |
+| `GET /api/me`            | `@Authenticated`¹                     | `200` `MeResponse` (public fields, memberships) | `401 UNAUTHENTICATED`                         |
+| `PUT /api/me/password`   | `@Authenticated`¹, `@AuthThrottle`    | `200` `{ accessToken, expiresIn }` + new cookie | `400`, `401`, `409` (see below)               |
+
+¹ Also `@AllowWhilePasswordChangeRequired`: an account with `mustChangePassword` reaches these two
+routes and nothing else.
 
 - **Cookie:** `__Secure-refresh_token` (`refresh_token` when `AUTH_COOKIE_SECURE=false`, never in
   production), `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api/auth`, no `Domain`, `Max-Age` until
@@ -216,9 +221,24 @@ so the cookie works across browsers. The web keeps the access token only in memo
   verification against a decoy (inactive ones against their own hash), so neither the answer nor its
   timing reveals them. IP rate
   limit `AUTH_RATE_LIMIT_*` in memory; the tracker is `resolveThrottleTracker` (`common/security`).
+- **Password change** (`PUT /api/me/password`, `core/auth/account.service.ts`): the new password
+  follows the policy (12–128 code points in the DTO; `differsFromEmail` and `differsFromCurrent` in the
+  service, all reported on `newPassword`). A wrong current password → `400 CURRENT_PASSWORD_INCORRECT`
+  and counts towards the same lockout as the login; while locked the answer is the same and the
+  password is not checked. On success, one transaction stores the hash (`tokenVersion` up,
+  `mustChangePassword` and the lockout cleared), revokes every refresh family of the account, records
+  `user.passwordChanged` and starts a new family; the old access and refresh tokens answer `401`.
+  The store is conditioned on the `tokenVersion` read at the start of the request (optimistic
+  concurrency): if another change or a deactivation raised it in between, nothing is written, revoked
+  or issued and the answer is `409 PASSWORD_CHANGE_CONFLICT` (audited with reason
+  `concurrentChange`). The route is authenticated by the Bearer header (never sent by the browser on
+  its own) and does not read the cookie, so it has no `CsrfGuard`; it may still set the cookie for
+  `Path=/api/auth`.
 - **Audit:** `auth.login.succeeded` (actor: the user), `auth.login.failed` / `auth.login.locked`
-  (anonymous actor, the account in `entityId` when it exists, a `reason` code), `auth.logout`.
-  Never the typed email or password.
+  (anonymous actor, the account in `entityId` when it exists, a `reason` code), `auth.logout`,
+  `user.passwordChanged`, `auth.passwordChange.failed` (actor: the account, a `reason` code such as
+  `concurrentChange` for a lost race; a lock it starts is `auth.login.locked`). Never the typed email
+  or password.
 
 ## CI and supply chain
 

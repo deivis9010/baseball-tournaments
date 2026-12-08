@@ -119,7 +119,7 @@ describe('UsersService', () => {
 
     expect(hasher.hash).toHaveBeenCalledWith(GOOD_PASSWORD);
     expect(repository.findById).toHaveBeenCalledWith(FAKE_ID, undefined);
-    expect(repository.setPassword).toHaveBeenCalledWith(FAKE_ID, FAKE_HASH, undefined);
+    expect(repository.setPassword).toHaveBeenCalledWith(FAKE_ID, FAKE_HASH, 0, undefined);
   });
 
   it('answers 400 VALIDATION_FAILED on newPassword for a short password, without hashing it', async () => {
@@ -149,12 +149,20 @@ describe('UsersService', () => {
     expect(error).toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
   });
 
-  it('answers 404 USER_NOT_FOUND when the account disappears before the password is stored', async () => {
+  it('stores the password only for the token version it read', async () => {
+    repository.findById.mockResolvedValue(buildRecord({ tokenVersion: 3 }));
+
+    await service.changePassword(FAKE_ID, GOOD_PASSWORD);
+
+    expect(repository.setPassword).toHaveBeenCalledWith(FAKE_ID, FAKE_HASH, 3, undefined);
+  });
+
+  it('answers 409 PASSWORD_CHANGE_CONFLICT when the account changed before the password is stored', async () => {
     repository.setPassword.mockResolvedValue(null);
 
     const error = await errorOf(service.changePassword(FAKE_ID, GOOD_PASSWORD));
 
-    expect(error).toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+    expect(error).toMatchObject({ code: 'PASSWORD_CHANGE_CONFLICT', status: 409 });
   });
 
   it('deactivates an account', async () => {

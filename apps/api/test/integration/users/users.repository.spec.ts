@@ -146,6 +146,25 @@ describe('UsersRepository (integration)', () => {
       expect(await repository.findByEmailWithSecret(created.email)).not.toHaveProperty('passwordHash');
     });
 
+    it('returns the hash and the lockout state from findByIdWithSecret', async () => {
+      const created = await repository.create({ ...buildUserInput(), passwordHash: FAKE_HASH });
+      await repository.registerFailedLogin(created.id, clock.now(), POLICY);
+
+      const found = await repository.findByIdWithSecret(created.id);
+
+      expect(found).toMatchObject({ id: created.id, passwordHash: FAKE_HASH, failedLoginCount: 1 });
+    });
+
+    it('omits passwordHash from findByIdWithSecret for an invited account and answers null for a missing id', async () => {
+      const created = await repository.create(buildUserInput());
+
+      const invited = await repository.findByIdWithSecret(created.id);
+      const missing = await repository.findByIdWithSecret(MISSING_ID);
+
+      expect(invited).not.toHaveProperty('passwordHash');
+      expect(missing).toBeNull();
+    });
+
     it('stores the platform roles', async () => {
       const created = await repository.create(buildUserInput({ platformRoles: ['superAdmin'] }));
 
@@ -182,13 +201,40 @@ describe('UsersRepository (integration)', () => {
       const created = await repository.create({ ...buildUserInput(), mustChangePassword: true });
       await repository.registerFailedLogin(created.id, clock.now(), { maxAttempts: 1, lockoutMs: 60_000 });
 
-      const updated = await repository.setPassword(created.id, FAKE_HASH);
+      const updated = await repository.setPassword(created.id, FAKE_HASH, created.tokenVersion);
       const secret = await repository.findByEmailWithSecret(created.email);
 
       expect(updated).toMatchObject({ tokenVersion: 1, mustChangePassword: false });
       expect(updated).not.toHaveProperty('passwordHash');
       expect(secret).toMatchObject({ passwordHash: FAKE_HASH, failedLoginCount: 0 });
       expect(secret).not.toHaveProperty('lockedUntil');
+    });
+
+    it('stores nothing and returns null when the token version is stale (a concurrent change won)', async () => {
+      const created = await repository.create({
+        ...buildUserInput(),
+        passwordHash: FAKE_HASH,
+        mustChangePassword: true,
+      });
+      await repository.setStatus(created.id, 'inactive');
+
+      const updated = await repository.setPassword(created.id, 'fake-other-hash', created.tokenVersion);
+      const secret = await repository.findByEmailWithSecret(created.email);
+
+      expect(updated).toBeNull();
+      expect(secret).toMatchObject({ passwordHash: FAKE_HASH, tokenVersion: 1, mustChangePassword: true });
+    });
+
+    it('lets only one of two changes with the same expected version win', async () => {
+      const created = await repository.create(buildUserInput());
+
+      const results = await Promise.all([
+        repository.setPassword(created.id, 'fake-hash-a', created.tokenVersion),
+        repository.setPassword(created.id, 'fake-hash-b', created.tokenVersion),
+      ]);
+
+      expect(results.filter((result) => result !== null)).toHaveLength(1);
+      expect(await repository.findById(created.id)).toMatchObject({ tokenVersion: 1 });
     });
 
     it('stores an argon2id hash through the service', async () => {
@@ -222,7 +268,7 @@ describe('UsersRepository (integration)', () => {
     });
 
     it('returns null when updating a missing id', async () => {
-      expect(await repository.setPassword(MISSING_ID, FAKE_HASH)).toBeNull();
+      expect(await repository.setPassword(MISSING_ID, FAKE_HASH, 0)).toBeNull();
       expect(await repository.setStatus(MISSING_ID, 'inactive')).toBeNull();
       expect(await repository.registerFailedLogin(MISSING_ID, clock.now(), POLICY)).toBeNull();
       expect(await repository.resetFailedLogins(MISSING_ID)).toBe(false);

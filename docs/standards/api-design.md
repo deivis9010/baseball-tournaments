@@ -17,6 +17,7 @@ Applies from H2.
 | `GET`    | Read; never changes state | `200`                                                 |
 | `POST`   | Create or run an action   | `201` with the created resource, or `200` for actions |
 | `PATCH`  | Partial update            | `200` with the updated resource                       |
+| `PUT`    | Replace a whole value     | `200` (`/api/me/password`)                            |
 | `DELETE` | Remove or deactivate      | `204`                                                 |
 
 Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no session, `403` no permission,

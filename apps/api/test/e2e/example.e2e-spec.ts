@@ -223,7 +223,7 @@ describe('Examples (e2e)', () => {
 
     it('answers 401 UNAUTHENTICATED for a token signed before a password change', async () => {
       const { user, token } = await memberWith(adminRole, organizationA);
-      const changed = await users.setPassword(user.id, 'fake-new-password-hash');
+      const changed = await users.setPassword(user.id, 'fake-new-password-hash', user.tokenVersion);
       if (changed === null) throw new Error('expected the account');
 
       const before = await client(token).get(route);

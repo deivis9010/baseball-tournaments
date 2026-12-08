@@ -81,6 +81,12 @@ export interface LoginInput {
   readonly password: string;
 }
 
+/** What a password change receives once the body is validated. Neither value is ever logged. */
+export interface ChangePasswordInput {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+}
+
 /** What the session endpoints receive from HTTP besides the body, for the audit log. */
 export interface AuthRequestContext {
   /** `req.id` of the HTTP request, to join an audit entry with the logs. */

@@ -54,6 +54,8 @@ export const coreEs = {
     CSRF_CHECK_FAILED: 'No pudimos verificar la solicitud. Recarga la página e inténtalo de nuevo.',
     CURRENT_PASSWORD_INCORRECT: 'La contraseña actual no es correcta.',
     PASSWORD_CHANGE_REQUIRED: 'Debes cambiar tu contraseña antes de continuar.',
+    PASSWORD_CHANGE_CONFLICT:
+      'Tu contraseña se cambió al mismo tiempo desde otro lugar. Vuelve a iniciar sesión y revísala antes de intentarlo otra vez.',
     PASSWORD_SETUP_TOKEN_INVALID:
       'El enlace para crear la contraseña no es válido, ya se usó o expiró. Pide uno nuevo a quien administra la plataforma.',
     USER_NOT_FOUND: 'No encontramos al usuario. Es posible que se haya eliminado.',

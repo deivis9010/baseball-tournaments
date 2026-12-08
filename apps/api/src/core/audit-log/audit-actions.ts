@@ -8,6 +8,7 @@ export const CORE_AUDIT_ACTIONS = {
   AUTH_LOGIN_LOCKED: 'auth.login.locked',
   AUTH_LOGOUT: 'auth.logout',
   AUTH_REFRESH_REUSE_DETECTED: 'auth.refresh.reuseDetected',
+  AUTH_PASSWORD_CHANGE_FAILED: 'auth.passwordChange.failed',
   USER_CREATED: 'user.created',
   USER_DEACTIVATED: 'user.deactivated',
   USER_PASSWORD_CHANGED: 'user.passwordChanged',

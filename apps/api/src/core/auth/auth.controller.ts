@@ -10,21 +10,15 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
-import { isSafeRequestId } from '../../common/logging/request-id';
 import { AuthThrottle } from '../../common/security/throttler.config';
 import { AppConfigService, type AuthCookieConfig } from '../config/app-config.service';
 import { AuthService } from './auth.service';
-import type { AuthRequestContext, SessionTokens } from './auth.types';
+import type { SessionTokens } from './auth.types';
 import { CsrfGuard } from './csrf.guard';
 import { AccessTokenResponseDto, toAccessTokenResponse } from './dto/access-token-response.dto';
 import { LoginDto, toLoginInput } from './dto/login.dto';
 import { clearRefreshCookie, type CookieWriter, readRefreshCookie, setRefreshCookie } from './refresh-cookie';
-
-/** The part of the Express request the controller reads: the pino-http id and the `Cookie` header. */
-interface AuthRequest {
-  readonly id?: unknown;
-  readonly headers: { readonly cookie?: string };
-}
+import { type AuthRequest, contextOf } from './request-context';
 
 const INVALID_CREDENTIALS = 'INVALID_CREDENTIALS: wrong email or password, or the account cannot sign in.';
 const UNAUTHENTICATED = 'UNAUTHENTICATED: missing, expired, revoked or reused refresh cookie (the cookie is cleared).';
@@ -107,9 +101,4 @@ export class AuthController {
     setRefreshCookie(res, this.cookieConfig, tokens.refreshToken.token, tokens.refreshToken.maxAgeSeconds);
     return toAccessTokenResponse(tokens.accessToken);
   }
-}
-
-/** The request id set by pino-http, only when it has the shape the audit log accepts. */
-function contextOf(req: AuthRequest): AuthRequestContext {
-  return typeof req.id === 'string' && isSafeRequestId(req.id) ? { requestId: req.id } : {};
 }

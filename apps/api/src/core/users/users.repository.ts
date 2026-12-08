@@ -70,20 +70,40 @@ export class UsersRepository {
     return found === null ? null : toUserWithSecretRecord(found);
   }
 
+  /** The account with its password hash and lockout state, by id. Only the password change calls it. */
+  async findByIdWithSecret(id: string): Promise<UserWithSecretRecord | null> {
+    const found = await this.userModel.findById(id).select(WITH_SECRET).lean<UserStored>().exec();
+    return found === null ? null : toUserWithSecretRecord(found);
+  }
+
   /**
    * Stores a new password hash. In the same update: `tokenVersion` goes up (every session issued
    * before dies), `mustChangePassword` is cleared and the lockout is reset.
+   *
+   * Optimistic concurrency: the update only applies while the account still has
+   * `expectedTokenVersion`, the version the caller read before deciding. Another password change or
+   * a deactivation in between raised it, so this one matches nothing and returns `null` (as for a
+   * missing id): the caller lost the race and must not act as if it had won.
    */
-  async setPassword(id: string, passwordHash: string, session?: ClientSession): Promise<UserRecord | null> {
-    return this.updateRecord(
-      id,
-      {
-        $set: { passwordHash, mustChangePassword: false, failedLoginCount: 0 },
-        $unset: { lockedUntil: 1 },
-        $inc: { tokenVersion: 1 },
-      },
-      session,
-    );
+  async setPassword(
+    id: string,
+    passwordHash: string,
+    expectedTokenVersion: number,
+    session?: ClientSession,
+  ): Promise<UserRecord | null> {
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        { _id: id, tokenVersion: expectedTokenVersion },
+        {
+          $set: { passwordHash, mustChangePassword: false, failedLoginCount: 0 },
+          $unset: { lockedUntil: 1 },
+          $inc: { tokenVersion: 1 },
+        },
+        { returnDocument: 'after', runValidators: true, session },
+      )
+      .lean<UserStored>()
+      .exec();
+    return updated === null ? null : toUserRecord(updated);
   }
 
   /**
