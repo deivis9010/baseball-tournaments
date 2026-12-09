@@ -1,18 +1,39 @@
 import { env } from '../config/env';
-import { accessTokenStore } from '../session/access-token-store';
+import { type AccessTokenStore, accessTokenStore } from '../session/access-token-store';
 import { createRefreshCoordinator } from '../session/refresh-coordinator';
-import { sessionConfig } from '../session/session-config';
-import { createHttpClient } from './http-client';
+import type { SessionConfig } from '../session/session-config';
+import { createHttpClient, type HttpClient } from './http-client';
 
-const refreshCoordinator = createRefreshCoordinator(sessionConfig.refreshSession);
+export interface ApiClientOptions {
+  /** Built by the app with `createSessionConfig`, which receives the app's expiry hook. */
+  readonly sessionConfig: SessionConfig;
+  /** Defaults to the app's in-memory store. */
+  readonly tokenStore?: AccessTokenStore;
+  /** Defaults to the validated `env.apiBaseUrl`. */
+  readonly baseUrl?: string;
+  readonly fetchFn?: typeof fetch;
+}
 
-/** The client the app uses for every API call, with the in-memory session and single-flight refresh. */
-export const apiClient = createHttpClient({
-  baseUrl: env.apiBaseUrl,
-  session: {
-    tokenStore: accessTokenStore,
-    refreshSession: (generation) => refreshCoordinator.refresh(generation),
-    onSessionExpired: sessionConfig.onSessionExpired,
-    isRefreshRequest: sessionConfig.isRefreshRequest,
-  },
-});
+/**
+ * Creates the client the app uses for every API call, with the in-memory session and a single-flight
+ * refresh. The app composes it once (see `app/session.ts`), because only the app knows what to do
+ * when the session expires.
+ */
+export function createApiClient({
+  sessionConfig,
+  tokenStore = accessTokenStore,
+  baseUrl = env.apiBaseUrl,
+  fetchFn,
+}: ApiClientOptions): HttpClient {
+  const refreshCoordinator = createRefreshCoordinator(sessionConfig.refreshSession);
+  return createHttpClient({
+    baseUrl,
+    fetchFn,
+    session: {
+      tokenStore,
+      refreshSession: (generation) => refreshCoordinator.refresh(generation),
+      onSessionExpired: sessionConfig.onSessionExpired,
+      isAuthRequest: sessionConfig.isAuthRequest,
+    },
+  });
+}

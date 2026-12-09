@@ -81,6 +81,27 @@ describe('createAccessTokenStore', () => {
     expect(store.generation()).toBe(before);
   });
 
+  it('changes the generation when a new session starts, even without a logout first', () => {
+    const store = createAccessTokenStore();
+    store.set('fake-access-token');
+    const before = store.generation();
+
+    store.start('fake-login-token');
+
+    expect(store.generation()).not.toBe(before);
+    expect(store.get()).toBe('fake-login-token');
+  });
+
+  it('leaves the expired state when a new session starts', () => {
+    const store = createAccessTokenStore();
+    store.set('fake-access-token');
+    store.expire();
+
+    store.start('fake-login-token');
+
+    expect(store.isExpired()).toBe(false);
+  });
+
   it('changes the generation when cleared', () => {
     const store = createAccessTokenStore();
     store.set('fake-access-token');

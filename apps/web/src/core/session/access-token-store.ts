@@ -1,8 +1,17 @@
 /** Holds the short-lived access token and whether the session has expired. */
 export interface AccessTokenStore {
   get(): string | null;
-  /** Stores a new token (login or successful refresh) and leaves the expired state. */
+  /**
+   * Stores the renewed token of the current session (a successful refresh) and leaves the expired
+   * state. Keeps the generation: requests of this session may be retried with it.
+   */
   set(token: string): void;
+  /**
+   * Starts a new session (sign in, or anything that may change the identity) with its first token:
+   * leaves the expired state and changes the generation, so a request sent before is never retried
+   * with this token, even when no logout came first.
+   */
+  start(token: string): void;
   /** Forgets the token without marking the session as expired (for example on logout). */
   clear(): void;
   /**
@@ -13,9 +22,9 @@ export interface AccessTokenStore {
   /** Tells whether the session expired and no new token was set since. */
   isExpired(): boolean;
   /**
-   * Number that changes every time the session ends (`clear` or `expire`), never on `set`. A caller
-   * that awaited something (a refresh) compares it with the value it read before, to drop a late
-   * result that belongs to a session that has ended meanwhile.
+   * Number that changes every time a session ends or starts (`clear`, `expire`, `start`), never on
+   * `set`. A caller that awaited something (a refresh) compares it with the value it read before, to
+   * drop a late result that belongs to another session.
    */
   generation(): number;
 }
@@ -34,6 +43,11 @@ export function createAccessTokenStore(): AccessTokenStore {
     set: (value) => {
       token = value;
       expired = false;
+    },
+    start: (value) => {
+      token = value;
+      expired = false;
+      generation++;
     },
     clear: () => {
       token = null;

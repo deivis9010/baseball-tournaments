@@ -1,6 +1,6 @@
+import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@baseball-tournaments/contracts/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { apiClient } from '../../../src/core/http/api-client';
 import { ApiError } from '../../../src/core/http/api-error';
 import { createHttpClient, type HttpClient } from '../../../src/core/http/http-client';
 
@@ -226,6 +226,14 @@ describe('createHttpClient', () => {
     expect(headersOf(fake).Accept).toBe('application/json');
   });
 
+  it.each(['get', 'post', 'put', 'patch', 'delete'] as const)('sends the CSRF header with %s', async (method) => {
+    const fake = fakeFetch(() => new Response(null, { status: 204 }));
+
+    await clientWith(fake)[method]('/teams');
+
+    expect(headersOf(fake)[CSRF_HEADER_NAME]).toBe(CSRF_HEADER_VALUE);
+  });
+
   it('sends a JSON body with its Content-Type', async () => {
     const fake = fakeFetch(() => jsonResponse({ id: '1' }, 201));
 
@@ -449,7 +457,7 @@ describe('createHttpClient security and edge cases', () => {
     await clientWith(fake).get('/teams', options);
 
     expect(fake.calls[0]?.init.credentials).toBe('include');
-    expect(headersOf(fake)).toEqual({ Accept: 'application/json' });
+    expect(headersOf(fake)).toEqual({ Accept: 'application/json', 'x-requested-with': 'fetch' });
   });
 
   it('sends zero, false and empty query values', async () => {
@@ -552,13 +560,5 @@ describe('createHttpClient security and edge cases', () => {
     const error = await caught(client.get('/teams', { signal: controller.signal }));
 
     expect(error).toBe(timeout);
-  });
-});
-
-describe('apiClient', () => {
-  it('exposes every HTTP method', () => {
-    const methods = Object.keys(apiClient).sort();
-
-    expect(methods).toEqual(['delete', 'get', 'patch', 'post', 'put']);
   });
 });

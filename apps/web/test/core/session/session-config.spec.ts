@@ -1,26 +1,104 @@
-import { describe, expect, it } from 'vitest';
+import { AUTH_PATHS } from '@baseball-tournaments/contracts/core';
+import { describe, expect, it, vi } from 'vitest';
 
-import { sessionConfig } from '../../../src/core/session/session-config';
+import type { AuthApi } from '../../../src/core/auth/auth-api';
+import { ApiError } from '../../../src/core/http/api-error';
+import type { CrossTabLock } from '../../../src/core/session/cross-tab-lock';
+import { createSessionConfig } from '../../../src/core/session/session-config';
 
-// TODO(H6): replace with the real refresh and expiry behavior once the API has auth endpoints.
-describe('sessionConfig', () => {
-  it('reports no session until the refresh endpoint exists', async () => {
-    const token = await sessionConfig.refreshSession();
+const NEW_TOKEN = 'fake-new-token';
+
+/** Fake lock that counts how many tasks ran under it. */
+function countingLock(): { lock: CrossTabLock; runs: () => number } {
+  let runs = 0;
+  return {
+    runs: () => runs,
+    lock: {
+      run: (task) => {
+        runs++;
+        return task();
+      },
+    },
+  };
+}
+
+function authApiWith(refresh: AuthApi['refresh']): Pick<AuthApi, 'refresh'> {
+  return { refresh };
+}
+
+describe('createSessionConfig', () => {
+  it('returns the refreshed access token, under the lock', async () => {
+    const fake = countingLock();
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 })),
+      lock: fake.lock,
+    });
+
+    const token = await config.refreshSession();
+
+    expect(token).toBe(NEW_TOKEN);
+    expect(fake.runs()).toBe(1);
+  });
+
+  it('returns null when the refresh finds no session', async () => {
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve(null)),
+      lock: countingLock().lock,
+    });
+
+    const token = await config.refreshSession();
 
     expect(token).toBeNull();
   });
 
-  it('treats no path as the refresh request until the endpoint exists', () => {
-    const isRefresh = sessionConfig.isRefreshRequest('/auth/refresh');
+  it('rejects with the refresh error when the session state is unknown', async () => {
+    const failure = new ApiError({ status: 0, code: 'NETWORK_ERROR' });
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.reject(failure)),
+      lock: countingLock().lock,
+    });
 
-    expect(isRefresh).toBe(false);
+    const error = await config.refreshSession().catch((reason: unknown) => reason);
+
+    expect(error).toBe(failure);
   });
 
-  it('ends the session without throwing', () => {
-    const expire = (): void => {
-      sessionConfig.onSessionExpired();
-    };
+  it('works with the default lock when the browser has no Web Locks', async () => {
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 })),
+    });
 
-    expect(expire).not.toThrow();
+    const token = await config.refreshSession();
+
+    expect(token).toBe(NEW_TOKEN);
+  });
+
+  it('calls the injected hook when the session expires', () => {
+    const onExpired = vi.fn<() => void>();
+    const config = createSessionConfig({ onExpired, authApi: authApiWith(() => Promise.resolve(null)) });
+
+    config.onSessionExpired();
+
+    expect(onExpired).toHaveBeenCalledOnce();
+  });
+
+  it.each(Object.values(AUTH_PATHS))('treats %s as a session endpoint', (path) => {
+    const config = createSessionConfig({ onExpired: vi.fn(), authApi: authApiWith(() => Promise.resolve(null)) });
+
+    const isAuth = config.isAuthRequest(path);
+
+    expect(isAuth).toBe(true);
+  });
+
+  it.each(['/teams', '/me', '/auth/refresh/extra'])('does not treat %s as a session endpoint', (path) => {
+    const config = createSessionConfig({ onExpired: vi.fn(), authApi: authApiWith(() => Promise.resolve(null)) });
+
+    const isAuth = config.isAuthRequest(path);
+
+    expect(isAuth).toBe(false);
   });
 });

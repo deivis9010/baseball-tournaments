@@ -122,20 +122,21 @@ before the request logger, so the filter logs them itself. The web shows transla
 
 ## Web folders (`apps/web/src`)
 
-| Folder               | Contains                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages        |
-| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)  |
-| `core/http`          | `createHttpClient`, `apiClient`, `ApiError`, client-only codes, guards and `translateError`     |
-| `core/session`       | In-memory access token store with session generation, single-flight refresh coordinator, config |
-| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`          |
-| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`           |
-| `core/ui`            | Shared components, for example `ErrorAlert`                                                     |
-| `core/pages`         | Generic pages, for example `NotFoundPage`                                                       |
-| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                 |
-| `app/`               | Composition: route tree, nav items, error boundary, app pages (home, admin placeholder)         |
-| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys             |
-| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet  |
+| Folder               | Contains                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                          |
+| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                    |
+| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                 |
+| `core/auth`          | `createAuthApi`: login, refresh, logout, password reset on a client without a session                             |
+| `core/session`       | In-memory token store with generation, single-flight refresh, cross-tab lock, `createSessionConfig`               |
+| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                            |
+| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                             |
+| `core/ui`            | Shared components, for example `ErrorAlert`                                                                       |
+| `core/pages`         | Generic pages, for example `NotFoundPage`                                                                         |
+| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                   |
+| `app/`               | Composition: route tree, nav items, error boundary, app pages, `session.ts` (`apiClient`, `authApi`, expiry hook) |
+| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                               |
+| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                    |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
 `app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md).
@@ -143,12 +144,15 @@ Core receives what it shows from the app (nav items, brand and title keys), so i
 ## Web request flow
 
 ```
-component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClient
-          ──▶ fetch /api/... with credentials and Authorization: Bearer <in-memory token>
+component ──▶ apiClient (app/session.ts, createApiClient) ──▶ createHttpClient
+          ──▶ fetch /api/... with credentials, X-Requested-With: fetch and Authorization: Bearer <in-memory token>
           ──▶ dev: Vite proxy /api ──▶ API on http://localhost:3000
           ◀── 2xx JSON ──▶ unknown body, narrowed by the caller
-          ◀── 401 ──▶ refresh coordinator (one refresh per session generation) ──▶ retry once
-                      no token or 401 again ──▶ session expired (notified once)
+          ◀── 401 ──▶ refresh coordinator (one refresh per session generation)
+                      ──▶ cross-tab Web Lock ──▶ POST /api/auth/refresh (cookie) ──▶ retry once
+                      no token or 401 again ──▶ session expired (onExpired notified once)
+                      no response, 429 or 5xx on refresh ──▶ error thrown, session kept
+                      session generation changed meanwhile ──▶ original 401, no retry
           ◀── error ──▶ parseErrorResponse ──▶ ApiError { status, code, details?, requestId? }
                         (no response → NETWORK_ERROR, body not { code } → UNEXPECTED_RESPONSE)
           ──▶ translateError / ErrorAlert ──▶ errors.<CODE> text in the current language
@@ -157,8 +161,24 @@ component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClie
 The server `message` is never kept or shown, and `details` is kept only when it is a plain object.
 The codes the web knows (`WEB_ERROR_CODES`) are the contract codes (`ERROR_CODES`) plus the client-only
 `NETWORK_ERROR` and `UNEXPECTED_RESPONSE`. Bodies and `details` stay `unknown` until a guard typed from
-the contracts narrows them, for example `isValidationErrorDetails`. Until H6 the refresh is a stub that
-returns no token.
+the contracts narrows them, for example `isValidationErrorDetails`.
+
+Session rules of the web client:
+
+- The access token lives only in memory; the refresh token only in the `httpOnly` cookie.
+- Every request sends `X-Requested-With: fetch` (CSRF header required by refresh and logout).
+- Refreshes are single-flight in the tab and serialized across tabs with the Web Lock
+  `session-refresh` (rotated refresh tokens, shared cookie). Without Web Locks an in-tab queue is
+  used and cross-tab serialization is best-effort.
+- The token store has a session generation. `clear` (logout), `expire` and `start` (sign in or any
+  new identity, even without a logout first) change it; `set` (a refresh of the same session) does
+  not.
+- A request is retried once, any method: a `401` means the API did nothing. It is never retried if the
+  generation changed while it was in flight, so it is never replayed with another identity.
+- The refresh times out after `REFRESH_TIMEOUT_MS` (10 s) so a hung request does not hold the
+  cross-tab lock; the timeout, a dropped connection, `429` and `5xx` throw `NETWORK_ERROR` or the
+  error itself and keep the session. A `401` or a malformed body ends it.
+- A `401` from a session endpoint (`AUTH_PATHS`) never triggers a refresh.
 
 ## Shared contracts (`packages/contracts`)
 
