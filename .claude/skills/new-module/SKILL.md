@@ -34,9 +34,24 @@ teams/
     └── team-response.dto.ts
 ```
 
+Access (deny by default, required):
+
+- Every route declares `@Public()` (only with a reviewed reason) or exactly one access policy from
+  `core/auth/decorators/access-policy.decorators.ts`: reads usually `@OrganizationMember()`, writes
+  `@OrganizationAdmin()` or `@OrganizationRoles(...)` with the domain's roles, platform routes
+  `@PlatformRoles(...)`, "my account" routes `@Authenticated()`. A route without one answers 500 and fails
+  `test/unit/route-access-coverage.spec.ts`. Add `@ApiBearerAuth()` to the controller.
+- Organization resources are scoped by organization: route `organizations/:organizationId/<name>`, an
+  `organizationId` field in the schema (required, part of the unique indexes, first key of the list
+  index), `@CurrentOrganizationId()` in the controller, and every repository query filters by
+  `{ _id, organizationId }` / `{ organizationId }`. A resource of another organization is the same 404
+  as a missing one. Writes take the actor from `@CurrentUser()` for the audit log.
+
 Tests in `apps/api/test/`: `unit/teams/teams.service.spec.ts`,
 `integration/teams/teams.repository.spec.ts`, `e2e/teams.e2e-spec.ts`, and a builder in `builders/`.
-The e2e tests cover success, validation, `401`, `403` and another organization's resource.
+The e2e tests cover success, validation, `401`, `403` (wrong role and an organization the user does
+not belong to) and another organization's resource through the user's own organization route (`404`),
+like `test/e2e/example.e2e-spec.ts`.
 
 Register the module in `app.module.ts`.
 

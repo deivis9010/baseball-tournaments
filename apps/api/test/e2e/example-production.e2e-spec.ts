@@ -22,7 +22,7 @@ describe('Example module in production (e2e)', () => {
   });
 
   it('does not register the example routes', async () => {
-    const response = await request(app.getHttpServer()).get('/api/examples');
+    const response = await request(app.getHttpServer()).get('/api/organizations/665f1c2e8a1b2c3d4e5f6a70/examples');
 
     const body: unknown = response.body;
     expect(response.status).toBe(404);

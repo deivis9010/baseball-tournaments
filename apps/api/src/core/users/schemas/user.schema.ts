@@ -1,0 +1,75 @@
+import {
+  PLATFORM_ROLES,
+  type PlatformRole,
+  USER_STATUSES,
+  type UserStatus,
+} from '@baseball-tournaments/contracts/core';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
+
+export const USER_COLLECTION = 'users';
+/** Longest address RFC 5321 allows in practice. */
+export const USER_EMAIL_MAX_LENGTH = 254;
+export const USER_DISPLAY_NAME_MAX_LENGTH = 80;
+
+/**
+ * An account of the platform. `email` is stored trimmed and lowercase and is unique: the index is the
+ * rule, the repository reports a violation as `DuplicateKeyError`.
+ *
+ * Secrets: `passwordHash` has `select: false`, so a query returns it only when it asks for it
+ * (`+passwordHash`). It is optional because an invited account has none until it sets one.
+ * `tokenVersion` travels in the access token; increasing it revokes every token issued before.
+ * `failedLoginCount` and `lockedUntil` implement the temporary login lockout.
+ *
+ * The `!` on the properties only tells TypeScript that Mongoose fills them; the class is never
+ * instantiated by our code (it only describes the schema).
+ */
+@Schema({ collection: USER_COLLECTION, timestamps: true, versionKey: false })
+export class User {
+  @Prop({
+    type: String,
+    required: true,
+    unique: true,
+    trim: true,
+    lowercase: true,
+    minlength: 1,
+    maxlength: USER_EMAIL_MAX_LENGTH,
+  })
+  email!: string;
+
+  @Prop({ type: String, select: false })
+  passwordHash?: string;
+
+  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
+  @Prop({ type: String, trim: true, minlength: 1, maxlength: USER_DISPLAY_NAME_MAX_LENGTH })
+  displayName?: string;
+
+  @Prop({ type: String, required: true, enum: Object.values(USER_STATUSES), default: USER_STATUSES.ACTIVE })
+  status!: UserStatus;
+
+  @Prop({ type: [{ type: String, enum: Object.values(PLATFORM_ROLES) }], default: [] })
+  platformRoles!: PlatformRole[];
+
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  tokenVersion!: number;
+
+  @Prop({ type: Boolean, required: true, default: false })
+  mustChangePassword!: boolean;
+
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  failedLoginCount!: number;
+
+  @Prop({ type: Date })
+  lockedUntil?: Date;
+}
+
+export type UserDocument = HydratedDocument<User>;
+
+/** A `users` document as stored (what `lean()` and `toObject()` return). */
+export interface UserStored extends User {
+  readonly _id: Types.ObjectId;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export const UserSchema = SchemaFactory.createForClass(User);

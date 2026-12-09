@@ -1,4 +1,4 @@
-import type { NestApplicationOptions, Type } from '@nestjs/common';
+import type { Abstract, NestApplicationOptions, Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -13,11 +13,12 @@ import type { EnvSchema } from '../../src/core/config/env.schema';
  */
 export interface ConfigOverrides {
   readonly rateLimit?: RateLimitConfig;
+  readonly authRateLimit?: RateLimitConfig;
 }
 
-/** A provider replaced by a fake value (for example a recording logger). */
+/** A provider replaced by a fake value (for example a recording logger or a `FakeClock`). */
 export interface ProviderOverride {
-  readonly provide: Type<unknown> | string | symbol;
+  readonly provide: Type<unknown> | Abstract<unknown> | string | symbol;
   readonly useValue: unknown;
 }
 
@@ -38,6 +39,10 @@ class OverriddenAppConfigService extends AppConfigService {
 
   override get rateLimit(): RateLimitConfig {
     return this.overrides.rateLimit ?? super.rateLimit;
+  }
+
+  override get authRateLimit(): RateLimitConfig {
+    return this.overrides.authRateLimit ?? super.authRateLimit;
   }
 }
 

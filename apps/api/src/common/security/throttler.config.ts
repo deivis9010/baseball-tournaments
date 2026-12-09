@@ -1,19 +1,73 @@
-import type { DynamicModule } from '@nestjs/common';
-import { ThrottlerModule, type ThrottlerModuleOptions } from '@nestjs/throttler';
+import { type CustomDecorator, type DynamicModule, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { normalizeIp, ThrottlerModule, type ThrottlerModuleOptions } from '@nestjs/throttler';
 import { AppConfigService } from '../../core/config/app-config.service';
 import { AppConfigModule } from '../../core/config/config.module';
 
+/** Name of the stricter throttler of the credential routes (login, later password reset). */
+export const AUTH_THROTTLER_NAME = 'auth';
+
+/** Metadata key set by `@AuthThrottle()`. */
+export const AUTH_THROTTLE_KEY = 'authThrottle';
+
 /**
- * One global limit per client: `limit` requests every `ttlMs` (both from the validated config).
- * The tracker is the default of ThrottlerGuard, `req.ip`. Express computes it from the socket, or
- * from `X-Forwarded-For` only when `trust proxy` is set (see `configureApp`, which trusts a single
- * hop so a client cannot pick its own IP by sending that header). The counters live in memory, per
- * process. The health check has a looser limit of its own (`HealthController`); stricter login
- * limits come with H6.
+ * Puts a route under the `auth` throttler (`authRateLimit` of the config) on top of the global one.
+ * Every other route skips that throttler, so only routes that check credentials share its budget.
  */
-export function buildThrottlerOptions(config: Pick<AppConfigService, 'rateLimit'>): ThrottlerModuleOptions {
+export const AuthThrottle = (): CustomDecorator => SetMetadata(AUTH_THROTTLE_KEY, true);
+
+/** Reflector needs no dependencies; one instance is enough to read the route metadata. */
+const reflector = new Reflector();
+
+/** True when the route (or its controller) is marked with `@AuthThrottle()`. */
+export function isAuthThrottled(context: ExecutionContext): boolean {
+  return (
+    reflector.getAllAndOverride<boolean | undefined>(AUTH_THROTTLE_KEY, [context.getHandler(), context.getClass()]) ===
+    true
+  );
+}
+
+/** The part of the request the tracker reads (Express sets `ip`). */
+export interface TrackedRequest {
+  readonly ip?: unknown;
+}
+
+/**
+ * Who a counter belongs to: the client IP, as `req.ip` (IPv6 grouped by /64 subnet, the throttler's
+ * default, so one host cannot rotate addresses inside its own subnet).
+ *
+ * The only place that decides the tracker. `req.ip` honours `trust proxy` (one hop, see
+ * `configureApp`); if the deployment (H7) puts the API behind a proxy that reports the client in
+ * another header (for example `CF-Connecting-IP`), change it here and nowhere else.
+ */
+export function resolveThrottleTracker(req: TrackedRequest): string {
+  return normalizeIp(typeof req.ip === 'string' ? req.ip : '');
+}
+
+/**
+ * Two throttlers, both from the validated config, both in memory (per process):
+ * - `default`: `rateLimit` on every route. The health check has a looser limit of its own
+ *   (`HealthController`).
+ * - `auth`: `authRateLimit`, only on routes marked with `@AuthThrottle()` (it is skipped elsewhere).
+ * The tracker of both is `resolveThrottleTracker`.
+ */
+export function buildThrottlerOptions(
+  config: Pick<AppConfigService, 'rateLimit' | 'authRateLimit'>,
+): ThrottlerModuleOptions {
   const { ttlMs, limit } = config.rateLimit;
-  return { throttlers: [{ ttl: ttlMs, limit }] };
+  const auth = config.authRateLimit;
+  return {
+    getTracker: resolveThrottleTracker,
+    throttlers: [
+      { ttl: ttlMs, limit },
+      {
+        name: AUTH_THROTTLER_NAME,
+        ttl: auth.ttlMs,
+        limit: auth.limit,
+        skipIf: (context: ExecutionContext): boolean => !isAuthThrottled(context),
+      },
+    ],
+  };
 }
 
 /** The ThrottlerModule configured from the app config. Used together with `ThrottlerGuard` as APP_GUARD. */

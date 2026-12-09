@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 import type { IncomingHttpHeaders } from 'node:http';
-import { genReqId, type HeaderSetter, resolveRequestId } from '../../../../src/common/logging/request-id';
+import {
+  genReqId,
+  type HeaderSetter,
+  isSafeRequestId,
+  resolveRequestId,
+} from '../../../../src/common/logging/request-id';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -67,6 +72,27 @@ describe('resolveRequestId', () => {
     const second = resolveRequestId({});
 
     expect(first).not.toBe(second);
+  });
+});
+
+describe('isSafeRequestId', () => {
+  it('accepts every id the app generates, so audit entries can carry it', () => {
+    const generated = resolveRequestId({});
+
+    const safe = isSafeRequestId(generated);
+
+    expect(safe).toBe(true);
+  });
+
+  it.each([
+    ['a new line', 'abc\ninjected'],
+    ['65 characters', 'a'.repeat(65)],
+    ['an email', 'fake@example.test'],
+    ['an empty value', ''],
+  ])('rejects an id with %s', (_case, value) => {
+    const safe = isSafeRequestId(value);
+
+    expect(safe).toBe(false);
   });
 });
 

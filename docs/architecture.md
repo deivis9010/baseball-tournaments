@@ -32,6 +32,9 @@ The repository is built so that its generic part can later be extracted into a r
 Generic code never imports domain code; ESLint fails otherwise. Domain code may import generic code.
 The generic "organization" is the league: memberships are `{ organizationId, role, scope? }`, where
 `scope` is generic (`{ type: 'team', id }`) and the domain gives it meaning.
+For the core a role is an opaque string: the composition root (`app.module.ts`, outside `core/`) registers
+the valid roles and the admin roles with `OrganizationsModule.forRoot({ roles, adminRoles })` (the league
+roles, `board` as admin), and the core checks memberships against that `OrganizationRoles` registry.
 
 ## API layers
 
@@ -49,25 +52,33 @@ reference module that `/new-module` copies.
 
 ## API folders (`apps/api/src`)
 
-| Folder              | Contains                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `main.ts`           | Creates the app (logs buffered, body parser off), applies `configureApp`, listens           |
-| `app.module.ts`     | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers |
-| `core/config`       | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`             |
-| `core/bootstrap`    | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e     |
-| `core/database`     | Mongoose connection with `sanitizeFilter` and `strictQuery: 'throw'`, fail-fast startup     |
-| `core/health`       | `GET /api/health`: connection state and MongoDB ping, `503` when down                       |
-| `core/example`      | Reference layered module, imported only in `development` and `test`                         |
-| `common/errors`     | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)     |
-| `common/filters`    | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                         |
-| `common/logging`    | pino logger module, request id, redaction, request and error serializers                    |
-| `common/security`   | Rate limit (`ThrottlerModule`) from the config                                              |
-| `common/database`   | `DuplicateKeyError`, Mongoose validation error details, page types for repositories         |
-| `common/dto`        | `PaginationQueryDto` (implements the `PaginationQuery` contract)                            |
-| `common/decorators` | `@Public()` (read by the H6 session guard) and `@ApiPaginatedResponse()`                    |
-| `common/pipes`      | `ParseObjectIdPipe`                                                                         |
-| `common/validation` | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                               |
-| `modules/` (domain) | Baseball modules, from the domain phase                                                     |
+| Folder                        | Contains                                                                                                                                                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.ts`                     | Creates the app (logs buffered, body parser off), applies `configureApp`, listens                                                                                                                                                                                          |
+| `app.module.ts`               | Imports the core modules; global filter, `ValidationPipe` and rate limit guard as providers                                                                                                                                                                                |
+| `seed.ts`, `password-link.ts` | Entry points of the admin commands (`npm run seed`, `npm run password-link`, on `dist`); see [admin commands](guides/admin-commands.md)                                                                                                                                    |
+| `organization-roles.ts`       | The league roles registered in `OrganizationsModule.forRoot`, shared by `AppModule` and the commands                                                                                                                                                                       |
+| `core/config`                 | Environment schema validated at startup, `AppConfigService`, `importInNodeEnvs`, `readCommandEnv` (commands)                                                                                                                                                               |
+| `core/bootstrap`              | `configureApp`: HTTP middleware, `/api` prefix and Swagger, shared by `main.ts` and e2e                                                                                                                                                                                    |
+| `core/database`               | Mongoose connection (`sanitizeFilter`, `strictQuery: 'throw'`, fail-fast), `TransactionRunner`                                                                                                                                                                             |
+| `core/health`                 | `GET /api/health`: connection state and MongoDB ping, `503` when down                                                                                                                                                                                                      |
+| `core/example`                | Reference layered module, imported only in `development` and `test`                                                                                                                                                                                                        |
+| `core/users`                  | Accounts (unique normalized email, lockout, `tokenVersion`), argon2id `PasswordHasher`; `UserAdministrationModule`: `/api/users` (super admin)                                                                                                                             |
+| `core/audit-log`              | Append-only audit log, typed actions, `auth.*` entries expire after 365 days (TTL)                                                                                                                                                                                         |
+| `core/organizations`          | Organizations (unique slug) and memberships (`{ userId, organizationId, role, scope? }`), roles registered by the app; `/api/organizations` endpoints                                                                                                                      |
+| `core/auth`                   | Access JWT (`jose`, HS256), rotated refresh tokens stored hashed with reuse detection, session endpoints, one-use password setup links, `CsrfGuard`; global `SessionGuard` and `AccessPolicyGuard`, access policy decorators, `@CurrentUser()`, `@CurrentOrganizationId()` |
+| `core/cli`                    | `CliModule` (application context, no HTTP), `runSeed` and `runPasswordLink`: preflight checks and production guard before connecting, `SeedService`, `PasswordLinkService`                                                                                                 |
+| `common/errors`               | `AppError`, `toSafeField` and the `ValidationPipe` exception factory (codes: contracts)                                                                                                                                                                                    |
+| `common/filters`              | `AllExceptionsFilter`: every error → `{ code, message?, details? }`                                                                                                                                                                                                        |
+| `common/logging`              | pino logger module, request id, redaction, request and error serializers                                                                                                                                                                                                   |
+| `common/security`             | Rate limit (`ThrottlerModule`) from the config: global, plus a stricter one marked with `@AuthThrottle()`                                                                                                                                                                  |
+| `common/time`                 | `Clock` (injectable `now()`, system clock global); tests use `FakeClock`                                                                                                                                                                                                   |
+| `common/database`             | `DuplicateKeyError`, Mongoose validation error details, page types for repositories                                                                                                                                                                                        |
+| `common/dto`                  | `PaginationQueryDto` (implements the `PaginationQuery` contract)                                                                                                                                                                                                           |
+| `common/decorators`           | `@Public()` (read by the session and access policy guards) and `@ApiPaginatedResponse()`                                                                                                                                                                                   |
+| `common/pipes`                | `ParseObjectIdPipe`                                                                                                                                                                                                                                                        |
+| `common/validation`           | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                                                                                                                                                                              |
+| `modules/` (domain)           | Baseball modules, from the domain phase                                                                                                                                                                                                                                    |
 
 Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
 
@@ -76,11 +87,34 @@ Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
 ```
 client ──HTTP──▶ helmet ─▶ CORS allow-list ─▶ rejectOutsidePrefix (outside /api → 404)
           ──▶ JSON body parser (100 kb) ─▶ pino-http (request id, request log)
-          ──▶ rate limit guard ─▶ guards (session, role, organization membership; from H6)
+          ──▶ ThrottlerGuard ─▶ SessionGuard ─▶ AccessPolicyGuard
           ──▶ ValidationPipe (whitelist, forbidNonWhitelisted, transform)
           ──▶ controller ──▶ service ──▶ repository ──▶ MongoDB
           ◀── response DTO, or error ──▶ AllExceptionsFilter ──▶ { code, message?, details? }
 ```
+
+The three global guards are `APP_GUARD` providers of `AppModule`, in that order (deny by default):
+
+- **`SessionGuard`** lets `@Public()` routes through. Any other route needs
+  `Authorization: Bearer <access token>`; the token is verified and the account and its memberships are
+  loaded on every request (two indexed queries), so deactivating an account, changing its password
+  (`tokenVersion`) or deactivating an organization takes effect at once. A missing, invalid or stale
+  token, or an inactive account → `401 UNAUTHENTICATED`. Memberships of inactive organizations are left
+  out (one aggregation with a `$lookup` on the organization). The result (`AuthenticatedUser`) is kept
+  per request in a `WeakMap`, read by `@CurrentUser()`. An account with `mustChangePassword` only
+  reaches routes marked `@AllowWhilePasswordChangeRequired()` (else `403 PASSWORD_CHANGE_REQUIRED`).
+- **`AccessPolicyGuard`**: every non-public route declares exactly one policy (on the handler, or on
+  the controller as a default): `@Authenticated()`, `@PlatformRoles(...)`, `@OrganizationMember()`,
+  `@OrganizationAdmin()` (roles registered as `adminRoles`) or `@OrganizationRoles(...)`. A route
+  without one, or with several, never runs: `500 INTERNAL_ERROR`, logged (fail closed), and a unit
+  test (`test/unit/route-access-coverage.spec.ts`) walks every route of `AppModule` to catch it first.
+  Organization policies read the `:organizationId` route param (`400 VALIDATION_FAILED` when it is not
+  an ObjectId) and need a matching membership there, else `403 FORBIDDEN`; a `superAdmin` passes them in
+  any organization.
+- **Another organization:** a route that names an organization the account does not belong to →
+  `403 FORBIDDEN` (the guard). A resource that exists but belongs to another organization →
+  `404 <RESOURCE>_NOT_FOUND` (the service), because every query filters by the route's
+  `organizationId` (`@CurrentOrganizationId()`).
 
 Every response carries `x-request-id`. Body parser errors (invalid JSON, too large) reach the filter
 before the request logger, so the filter logs them itself. The web shows translated text for each
@@ -166,6 +200,97 @@ Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Sec
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
 so the cookie works across browsers. The web keeps the access token only in memory
 ([ADR 0007](decisions/0007-web-foundation.md)).
+
+| Endpoint                        | Guards                                                | Success                                         | Failure                                                                              |
+| ------------------------------- | ----------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `POST /api/auth/login`          | `@Public`, `@AuthThrottle` (+ global)                 | `200` `{ accessToken, expiresIn }` + cookie     | `401 INVALID_CREDENTIALS` (always the same)                                          |
+| `POST /api/auth/refresh`        | `@Public`, `CsrfGuard`                                | `200` `{ accessToken, expiresIn }` + new cookie | `401 UNAUTHENTICATED` + cookie cleared, `403`                                        |
+| `POST /api/auth/logout`         | `@Public`, `CsrfGuard`                                | `204` + cookie cleared (idempotent)             | `403 CSRF_CHECK_FAILED`                                                              |
+| `GET /api/me`                   | `@Authenticated`¹                                     | `200` `MeResponse` (public fields, memberships) | `401 UNAUTHENTICATED`                                                                |
+| `PUT /api/me/password`          | `@Authenticated`¹, `@AuthThrottle`                    | `200` `{ accessToken, expiresIn }` + new cookie | `400`, `401`, `409` (see below)                                                      |
+| `POST /api/auth/password-reset` | `@Public`, `@AuthThrottle` (+ global), no `CsrfGuard` | `204`, no session                               | `400 PASSWORD_SETUP_TOKEN_INVALID` (always the same), `400 VALIDATION_FAILED`, `409` |
+
+¹ Also `@AllowWhilePasswordChangeRequired`: an account with `mustChangePassword` reaches these two
+routes and nothing else.
+
+- **Cookie:** `__Secure-refresh_token` (`refresh_token` when `AUTH_COOKIE_SECURE=false`, never in
+  production), `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api/auth`, no `Domain`, `Max-Age` until
+  the token expires; cleared with the same attributes and `Max-Age=0`. Token responses send
+  `Cache-Control: no-store`.
+- **CSRF** (refresh, logout): `X-Requested-With: fetch` is required; a sent `Origin` must be in
+  `CORS_ORIGINS`; without `Origin`, `Sec-Fetch-Site` must be `same-origin` or `none`; with neither
+  (non-browser clients) the request passes. Failure → `403 CSRF_CHECK_FAILED`.
+- **Login:** lockout per account (`LOGIN_MAX_ATTEMPTS` failures → `LOGIN_LOCKOUT_MINUTES`), the
+  password is not checked while locked; unknown, locked or password-less accounts spend one argon2
+  verification against a decoy (inactive ones against their own hash), so neither the answer nor its
+  timing reveals them. IP rate
+  limit `AUTH_RATE_LIMIT_*` in memory; the tracker is `resolveThrottleTracker` (`common/security`).
+- **Password change** (`PUT /api/me/password`, `core/auth/account.service.ts`): the new password
+  follows the policy (12–128 code points in the DTO; `differsFromEmail` and `differsFromCurrent` in the
+  service, all reported on `newPassword`). A wrong current password → `400 CURRENT_PASSWORD_INCORRECT`
+  and counts towards the same lockout as the login; while locked the answer is the same and the
+  password is not checked. On success, one transaction stores the hash (`tokenVersion` up,
+  `mustChangePassword` and the lockout cleared), revokes every refresh family of the account, records
+  `user.passwordChanged` and starts a new family; the old access and refresh tokens answer `401`.
+  The store is conditioned on the `tokenVersion` read at the start of the request (optimistic
+  concurrency): if another change or a deactivation raised it in between, nothing is written, revoked
+  or issued and the answer is `409 PASSWORD_CHANGE_CONFLICT` (audited with reason
+  `concurrentChange`). The route is authenticated by the Bearer header (never sent by the browser on
+  its own) and does not read the cookie, so it has no `CsrfGuard`; it may still set the cookie for
+  `Path=/api/auth`.
+- **Password setup links** (`core/auth/password-setup.service.ts`, collection `passwordSetupTokens`):
+  256 random bits, returned once as the bare token (`PasswordSetupLinkResponse`) and stored only as
+  SHA-256 (unique index), valid 24 hours (`PASSWORD_SETUP_LINK_TTL_MS`, a constant; TTL index). The
+  web builds `/reset-password#token=<token>`: the fragment never reaches a server, logs or `Referer`.
+  Purposes: `invite` (made with a new account) and `reset` (made by a super admin); a new link deletes
+  the account's unused ones, and so does a deactivation. `POST /api/auth/password-reset` checks the
+  link (exists, unused, unexpired, account active; one answer for every failure), then the policy
+  (`differsFromEmail`), and in one transaction consumes the link with a conditional update
+  (`usedAt: null`, not expired: single winner), stores the hash conditioned on the `tokenVersion` it
+  read (`tokenVersion` up, `mustChangePassword` and lockout cleared), deletes the other unused links,
+  revokes every refresh family and records `user.passwordReset`. An account changed in between →
+  transaction aborted, link still usable, `409 PASSWORD_CHANGE_CONFLICT`. No `CsrfGuard`: the route
+  neither reads nor sets the cookie, so a cross-site request has no ambient credential to abuse.
+- **Audit:** `auth.login.succeeded` (actor: the user), `auth.login.failed` / `auth.login.locked`
+  (anonymous actor, the account in `entityId` when it exists, a `reason` code), `auth.logout`,
+  `user.passwordChanged`, `auth.passwordChange.failed` (actor: the account, a `reason` code such as
+  `concurrentChange` for a lost race; a lock it starts is `auth.login.locked`), `user.passwordReset`
+  (reason: the link purpose), `auth.passwordReset.failed` (anonymous actor, the account in `entityId`
+  when the link points to one, reason `unknownToken`, `usedToken`, `expiredToken`, `inactiveAccount`,
+  `concurrentUse` or `concurrentChange`). Never the typed email, a password or a token.
+
+## Platform administration
+
+Generic endpoints to run the platform. A super admin does everything except the member list, which
+is also open to the organization's admins. Every write runs in one transaction with its audit entry
+(actor: the caller, with the request id).
+
+| Endpoint                                                              | Policy                       | Success                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/organizations`                                             | `@PlatformRoles(superAdmin)` | `201` `OrganizationResponse` (`409 ORGANIZATION_SLUG_TAKEN`)                                                                                                                                                                              |
+| `GET /api/organizations`                                              | `@PlatformRoles(superAdmin)` | `200` page of `OrganizationResponse`, oldest first                                                                                                                                                                                        |
+| `POST /api/organizations/:organizationId/memberships`                 | `@PlatformRoles(superAdmin)` | `201` `MembershipResponse` (unregistered role → `400` `isOrganizationRole` on `role`)                                                                                                                                                     |
+| `DELETE /api/organizations/:organizationId/memberships/:membershipId` | `@PlatformRoles(superAdmin)` | `204` (another organization's membership → `404 MEMBERSHIP_NOT_FOUND`)                                                                                                                                                                    |
+| `GET /api/organizations/:organizationId/memberships`                  | `@OrganizationAdmin`         | `200` page of `MembershipResponse` of that organization                                                                                                                                                                                   |
+| `POST /api/users`                                                     | `@PlatformRoles(superAdmin)` | `201` `{ user, setupLink }` (`invite`), no password, `no-store`                                                                                                                                                                           |
+| `PATCH /api/users/:id/status`                                         | `@PlatformRoles(superAdmin)` | `200` `UserResponse`; `inactive` raises `tokenVersion`, revokes every refresh family and deletes unused links; the same status again is a no-op (`200`, nothing written or audited); the last active super admin → `409 LAST_SUPER_ADMIN` |
+| `POST /api/users/:id/password-setup-links`                            | `@PlatformRoles(superAdmin)` | `201` `PasswordSetupLinkResponse` (`reset`), `no-store`; earlier unused links stop working                                                                                                                                                |
+
+**Last active super admin.** Deactivating the only active super admin (itself included) answers
+`409 LAST_SUPER_ADMIN` and writes nothing; the refusal is recorded after the transaction as
+`user.statusChange.failed` (actor: the admin, entity: the target, reason `lastSuperAdmin`, no expiry
+like the other `user.*` entries). MongoDB transactions use snapshot isolation, which does not
+prevent write skew: two super admins deactivating each other would each see the other active and
+write a different account. So every deactivation of an active super admin first writes (`$inc`) one
+shared document, `platformLocks/activeSuperAdmins`, in its transaction, then counts the other active
+super admins. Two such transactions write the same document: one gets a write conflict and is retried
+on a fresh snapshot, where it sees the other's change and is refused. Any future path that removes the
+role or deactivates a super admin must take the same lock.
+
+Only a super admin issues setup links: an organization admin resetting a super admin's password would
+be a privilege escalation. `POST /api/users` accepts only `email` and `displayName`: platform roles are
+never granted through the API. Audit: `organization.created`, `membership.created` / `.deleted`,
+`user.created`, `user.activated` / `.deactivated`, `user.statusChange.failed`, `user.passwordSetupLinkCreated` (reason: purpose).
 
 ## CI and supply chain
 
