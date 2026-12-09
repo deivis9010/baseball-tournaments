@@ -50,6 +50,8 @@ describe('UserAdministrationService.setStatus', () => {
   let users: jest.Mocked<UsersPort>;
   let locks: jest.Mocked<LocksPort>;
   let auditLog: { record: jest.Mock<AuditLogService['record']> };
+  let passwordSetup: { deleteUnusedOfUser: jest.Mock<PasswordSetupService['deleteUnusedOfUser']> };
+  let refreshTokens: { revokeAllOfUser: jest.Mock<RefreshTokenService['revokeAllOfUser']> };
   let service: UserAdministrationService;
 
   function givenTarget(record: UserRecord | null, otherActiveSuperAdmins = 0): void {
@@ -68,6 +70,10 @@ describe('UserAdministrationService.setStatus', () => {
       acquire: jest.fn<LocksPort['acquire']>(() => Promise.resolve(true)),
     };
     auditLog = { record: jest.fn<AuditLogService['record']>() };
+    passwordSetup = {
+      deleteUnusedOfUser: jest.fn<PasswordSetupService['deleteUnusedOfUser']>(() => Promise.resolve(0)),
+    };
+    refreshTokens = { revokeAllOfUser: jest.fn<RefreshTokenService['revokeAllOfUser']>(() => Promise.resolve(0)) };
     const transactions: Pick<TransactionRunner, 'run'> = { run: (work) => work(FAKE_SESSION) };
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -77,8 +83,8 @@ describe('UserAdministrationService.setStatus', () => {
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
         { provide: UsersService, useValue: {} },
-        { provide: PasswordSetupService, useValue: { deleteUnusedOfUser: jest.fn(() => Promise.resolve(0)) } },
-        { provide: RefreshTokenService, useValue: { revokeAllOfUser: jest.fn(() => Promise.resolve(0)) } },
+        { provide: PasswordSetupService, useValue: passwordSetup },
+        { provide: RefreshTokenService, useValue: refreshTokens },
       ],
     }).compile();
     service = moduleRef.get(UserAdministrationService);
@@ -132,6 +138,15 @@ describe('UserAdministrationService.setStatus', () => {
     expect(result.status).toBe('inactive');
   });
 
+  it('revokes the sessions and the unused setup links of a deactivated account in the transaction', async () => {
+    givenTarget(buildRecord(), 0);
+
+    await service.setStatus(TARGET_ID, 'inactive', CONTEXT);
+
+    expect(refreshTokens.revokeAllOfUser).toHaveBeenCalledWith(TARGET_ID, FAKE_SESSION);
+    expect(passwordSetup.deleteUnusedOfUser).toHaveBeenCalledWith(TARGET_ID, FAKE_SESSION);
+  });
+
   it('deactivates an account without platform roles without taking the lock', async () => {
     givenTarget(buildRecord(), 0);
 
@@ -150,6 +165,8 @@ describe('UserAdministrationService.setStatus', () => {
     expect(result).toBe(current);
     expect(users.setStatus).not.toHaveBeenCalled();
     expect(locks.acquire).not.toHaveBeenCalled();
+    expect(refreshTokens.revokeAllOfUser).not.toHaveBeenCalled();
+    expect(passwordSetup.deleteUnusedOfUser).not.toHaveBeenCalled();
     expect(auditLog.record).not.toHaveBeenCalled();
   });
 

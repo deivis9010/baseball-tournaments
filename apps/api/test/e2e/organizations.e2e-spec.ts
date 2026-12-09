@@ -389,13 +389,14 @@ describe('Organizations and memberships (e2e)', () => {
       expectErrorBody(response.body, 'ORGANIZATION_NOT_FOUND');
     });
 
-    it('rejects a page above the maximum with 400 VALIDATION_FAILED', async () => {
+    it('rejects a page above the maximum with 400 max on page', async () => {
       const organization = await createOrganization();
 
       const response = await asUser(superAdminToken).get(`${membershipsOf(organization.id)}?page=1001`);
 
       expect(response.status).toBe(400);
-      expectErrorBody(response.body, 'VALIDATION_FAILED');
+      const body = expectErrorBody(response.body, 'VALIDATION_FAILED');
+      expect(body.details).toEqual({ fields: [{ field: 'page', constraints: ['max'] }] });
     });
 
     it('rejects a page that is not a positive integer with 400 VALIDATION_FAILED', async () => {

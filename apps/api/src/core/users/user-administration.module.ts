@@ -9,11 +9,13 @@ import { UsersModule } from './users.module';
 /**
  * Platform administration of accounts (`/api/users`, super admin only). A module of its own, apart
  * from `UsersModule`, because it needs the setup links and the session revocation of `AuthModule`,
- * which itself imports `UsersModule`. Needs `Clock` and `AppConfigService` (global).
+ * which itself imports `UsersModule`. Exports the service for the command-line reset link
+ * (`core/cli`). Needs `Clock` and `AppConfigService` (global).
  */
 @Module({
   imports: [UsersModule, AuthModule, AuditLogModule],
   controllers: [UsersController],
   providers: [UserAdministrationService, TransactionRunner],
+  exports: [UserAdministrationService],
 })
 export class UserAdministrationModule {}

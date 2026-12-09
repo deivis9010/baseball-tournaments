@@ -38,7 +38,7 @@ function toInteger({ value }: { value: unknown }): unknown {
   return typeof value === 'string' && /^-?\d+$/.test(value.trim()) ? Number(value) : value;
 }
 
-function toBoolean({ value }: { value: unknown }): unknown {
+export function toBoolean({ value }: { value: unknown }): unknown {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return value;
@@ -186,12 +186,4 @@ export class EnvSchema {
   @Min(1000)
   @Max(86_400_000)
   AUTH_RATE_LIMIT_TTL_MS = 900_000;
-
-  /** Validity of a one-use password setup link. */
-  @Expose()
-  @Transform(toInteger)
-  @IsInt()
-  @Min(1)
-  @Max(168)
-  PASSWORD_SETUP_TTL_HOURS = 24;
 }

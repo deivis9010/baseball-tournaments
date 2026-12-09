@@ -1,4 +1,3 @@
-import { LEAGUE_ROLES } from '@baseball-tournaments/contracts/baseball';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -20,6 +19,7 @@ import { HealthModule } from './core/health/health.module';
 import { OrganizationsModule } from './core/organizations/organizations.module';
 import { UserAdministrationModule } from './core/users/user-administration.module';
 import { UsersModule } from './core/users/users.module';
+import { ORGANIZATION_ROLES_OPTIONS } from './organization-roles';
 
 @Module({
   imports: [
@@ -34,8 +34,8 @@ import { UsersModule } from './core/users/users.module';
     AuthModule,
     UserAdministrationModule,
     // Composition: the core treats organization roles as opaque strings; the app registers the
-    // league roles here (app.module.ts is outside core/, so it may import the baseball contracts).
-    OrganizationsModule.forRoot({ roles: Object.values(LEAGUE_ROLES), adminRoles: [LEAGUE_ROLES.BOARD] }),
+    // league roles here (outside core/, so it may import the baseball contracts; see organization-roles.ts).
+    OrganizationsModule.forRoot(ORGANIZATION_ROLES_OPTIONS),
     // Reference module of the layered pattern: never served in production (allow-list of environments).
     importInNodeEnvs(ExampleModule, EXAMPLE_MODULE_NODE_ENVS),
   ],

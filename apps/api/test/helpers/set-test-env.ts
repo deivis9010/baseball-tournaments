@@ -33,4 +33,3 @@ process.env.LOGIN_MAX_ATTEMPTS = '5';
 process.env.LOGIN_LOCKOUT_MINUTES = '15';
 process.env.AUTH_RATE_LIMIT_LIMIT = '10';
 process.env.AUTH_RATE_LIMIT_TTL_MS = '900000';
-process.env.PASSWORD_SETUP_TTL_HOURS = '24';

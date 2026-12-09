@@ -46,7 +46,6 @@ describe('AppConfigService', () => {
       LOGIN_LOCKOUT_MINUTES: '30',
       AUTH_RATE_LIMIT_LIMIT: '8',
       AUTH_RATE_LIMIT_TTL_MS: '60000',
-      PASSWORD_SETUP_TTL_HOURS: '12',
     });
 
     const values = {
@@ -55,7 +54,6 @@ describe('AppConfigService', () => {
       authCookie: config.authCookie,
       loginLockout: config.loginLockout,
       authRateLimit: config.authRateLimit,
-      passwordSetup: config.passwordSetup,
     };
 
     expect(values).toEqual({
@@ -64,7 +62,6 @@ describe('AppConfigService', () => {
       authCookie: { secure: false },
       loginLockout: { maxAttempts: 4, lockoutMinutes: 30 },
       authRateLimit: { ttlMs: 60000, limit: 8 },
-      passwordSetup: { ttlHours: 12 },
     });
   });
 

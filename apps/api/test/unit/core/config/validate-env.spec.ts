@@ -152,8 +152,16 @@ describe('validateEnv', () => {
       LOGIN_LOCKOUT_MINUTES: 15,
       AUTH_RATE_LIMIT_LIMIT: 10,
       AUTH_RATE_LIMIT_TTL_MS: 900000,
-      PASSWORD_SETUP_TTL_HOURS: 24,
     });
+  });
+
+  it('drops a variable outside the schema instead of rejecting it, even an invalid value', () => {
+    // A removed variable still present in an old local env file must not stop the API.
+    const raw = buildRawEnv({ PASSWORD_SETUP_TTL_HOURS: 'not-a-number' });
+
+    const env = validateEnv(raw);
+
+    expect(env).not.toHaveProperty('PASSWORD_SETUP_TTL_HOURS');
   });
 
   it('treats an empty variable as not set', () => {
@@ -345,8 +353,6 @@ describe('validateEnv', () => {
       ['LOGIN_LOCKOUT_MINUTES', '1441', 'max'],
       ['AUTH_RATE_LIMIT_LIMIT', '0', 'min'],
       ['AUTH_RATE_LIMIT_TTL_MS', '999', 'min'],
-      ['PASSWORD_SETUP_TTL_HOURS', '169', 'max'],
-      ['PASSWORD_SETUP_TTL_HOURS', '1.5', 'isInt'],
     ])('rejects %s=%s (%s)', (name, value, constraint) => {
       const raw = buildRawEnv({ [name]: value });
 

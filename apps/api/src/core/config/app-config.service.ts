@@ -29,10 +29,6 @@ export interface LoginLockoutConfig {
   lockoutMinutes: number;
 }
 
-export interface PasswordSetupConfig {
-  ttlHours: number;
-}
-
 /** Typed, validated access to the configuration. The only way the app reads it. */
 @Injectable()
 export class AppConfigService {
@@ -104,9 +100,5 @@ export class AppConfigService {
       ttlMs: this.config.get('AUTH_RATE_LIMIT_TTL_MS', { infer: true }),
       limit: this.config.get('AUTH_RATE_LIMIT_LIMIT', { infer: true }),
     };
-  }
-
-  get passwordSetup(): PasswordSetupConfig {
-    return { ttlHours: this.config.get('PASSWORD_SETUP_TTL_HOURS', { infer: true }) };
   }
 }
