@@ -1,0 +1,3 @@
+# Fake test JWT with an invalid signature ("fake-signature") in an e2e test; never a real token.
+# The test now builds it at runtime; this fingerprint only covers the commit that added the literal.
+2f5f37741525594f64cef37054cae4d6328e4018:apps/api/test/e2e/example.e2e-spec.ts:jwt:204

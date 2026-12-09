@@ -154,6 +154,12 @@ On Windows, `Get-FileHash <file> -Algorithm SHA256` gives the hash to compare wi
   package and its registry entry first.
 - **gitleaks finding:** rotate the secret first, then remove it from the history. A false positive
   goes in a `.gitleaksignore` with the finding fingerprint, reviewed in the pull request.
+- **gitleaks false positive (fake test token):** gitleaks scans the whole history, so changing the
+  file does not clear a finding already committed. Add its fingerprint to the root
+  `.gitleaksignore` (`<commit>:<file>:<rule-id>:<line>`, as printed in the `Fingerprint` field of
+  the report) with a `#` comment saying why it is fake. To avoid new findings, build fake tokens at
+  runtime in tests (for example a JWT from `Buffer.from(...).toString('base64url')` parts) instead
+  of writing `eyJ...` literals.
 
 ## Prove the gates with a drill
 

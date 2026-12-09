@@ -67,6 +67,32 @@ describe('buildLoggerParams', () => {
     expect(lines.join('')).not.toContain('fake-token');
   });
 
+  it.each(['currentPassword', 'newPassword', 'passwordHash', 'tokenHash', 'accessToken', 'refreshToken'])(
+    'redacts %s one level deep',
+    async (field) => {
+      const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+      logger.info({ body: { [field]: 'fake-secret-value', email: 'fake@example.test' } });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      const logged: unknown = JSON.parse(lines.join(''));
+      expect(logged).toMatchObject({ body: { [field]: LOG_CENSOR, email: 'fake@example.test' } });
+      expect(lines.join('')).not.toContain('fake-secret-value');
+    },
+  );
+
+  it('redacts a refresh token cookie in the request and response headers', async () => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({
+      req: { headers: { cookie: '__Secure-refresh_token=fake-refresh-value' } },
+      res: { headers: { 'set-cookie': ['__Secure-refresh_token=fake-refresh-value; Path=/api/auth; HttpOnly'] } },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(lines.join('')).not.toContain('fake-refresh-value');
+  });
+
   it('keeps the value of a MongoDB driver error out of a logged error', async () => {
     const lines: string[] = [];
     const stream = new Writable({

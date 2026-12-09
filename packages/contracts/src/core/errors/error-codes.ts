@@ -22,10 +22,45 @@ export const EXAMPLE_ERROR_CODES = {
   EXAMPLE_NAME_TAKEN: 'EXAMPLE_NAME_TAKEN',
 } as const;
 
+/**
+ * Codes of sign in, session and password endpoints. `INVALID_CREDENTIALS` covers a wrong password,
+ * an unknown email and an inactive or locked account alike, so the answer never reveals which
+ * accounts exist or their state.
+ */
+export const AUTH_ERROR_CODES = {
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  CSRF_CHECK_FAILED: 'CSRF_CHECK_FAILED',
+  CURRENT_PASSWORD_INCORRECT: 'CURRENT_PASSWORD_INCORRECT',
+  PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
+  PASSWORD_CHANGE_CONFLICT: 'PASSWORD_CHANGE_CONFLICT',
+  PASSWORD_SETUP_TOKEN_INVALID: 'PASSWORD_SETUP_TOKEN_INVALID',
+} as const;
+
+/**
+ * Codes of the user administration endpoints. `LAST_SUPER_ADMIN`: the change would leave the platform
+ * without any active super admin, so it is refused.
+ */
+export const USER_ERROR_CODES = {
+  USER_NOT_FOUND: 'USER_NOT_FOUND',
+  USER_EMAIL_TAKEN: 'USER_EMAIL_TAKEN',
+  LAST_SUPER_ADMIN: 'LAST_SUPER_ADMIN',
+} as const;
+
+/** Codes of the organization and membership endpoints. */
+export const ORGANIZATION_ERROR_CODES = {
+  ORGANIZATION_NOT_FOUND: 'ORGANIZATION_NOT_FOUND',
+  ORGANIZATION_SLUG_TAKEN: 'ORGANIZATION_SLUG_TAKEN',
+  MEMBERSHIP_NOT_FOUND: 'MEMBERSHIP_NOT_FOUND',
+  MEMBERSHIP_EXISTS: 'MEMBERSHIP_EXISTS',
+} as const;
+
 /** Every error code the API can send, grouped by area above. */
 export const ERROR_CODES = {
   ...COMMON_ERROR_CODES,
   ...EXAMPLE_ERROR_CODES,
+  ...AUTH_ERROR_CODES,
+  ...USER_ERROR_CODES,
+  ...ORGANIZATION_ERROR_CODES,
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

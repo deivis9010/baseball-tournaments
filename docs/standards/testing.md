@@ -65,7 +65,10 @@ contract, run `npm run typecheck`, check that the API (`implements`, `satisfies`
 - Tests are independent: no order dependency, each cleans its data.
 - Test the public behavior, not private details. Do not test the framework.
 - Every bug fix comes with a test that fails without the fix.
-- Every endpoint has e2e tests for: success, validation error, no session (`401`), wrong role (`403`) and
-  another organization's resource. Until auth exists (H6) the last three are marked `TODO(H6)`.
+- Every endpoint has e2e tests for: success, validation error, no session (`401`), wrong role (`403`),
+  an organization the account does not belong to (`403 FORBIDDEN`) and a resource of another
+  organization reached through the account's own organization route (`404 <RESOURCE>_NOT_FOUND`).
+  `test/e2e/example.e2e-spec.ts` is the model. Every route declares an access policy;
+  `test/unit/route-access-coverage.spec.ts` fails otherwise.
 - Test data is invented. Never use real names, phones or CURPs; use builders that generate fake ones.
 - No `.only` or skipped tests in committed code without a `TODO` with the reason.

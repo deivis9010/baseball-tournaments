@@ -50,6 +50,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   required, branch up to date, no force push or deletion, no bypass.
 - CI and branch protection guide (`docs/guides/ci-and-branch-protection.md`) and ADR 0009: CI and
   supply chain.
+- API authentication: `POST /api/auth/login`, `/refresh` and `/logout` with short-lived HS256 access
+  tokens and a rotated refresh token in a `__Secure-refresh_token` cookie (reuse detection, idle and
+  absolute expiry), CSRF checks on the cookie routes, argon2id password hashing, account lockout after
+  5 failures and a separate auth rate limit.
+- Users, organizations and memberships with opaque organization roles registered by the app; global
+  deny-by-default guards that require exactly one access policy per route (`@Authenticated`,
+  `@PlatformRoles`, `@OrganizationMember`, `@OrganizationAdmin`, `@OrganizationRoles`).
+- `GET /api/me` and `PUT /api/me/password`; super admin routes for organizations, users, memberships
+  and one-use password setup links; `POST /api/auth/password-reset`.
+- Append-only audit log for auth, user and organization events (`auth.*` entries expire after 365 days).
+- `seed` and `password-link` commands for the API, guarded in production by a CLI flag plus
+  `CLI_ALLOW_PRODUCTION=true` (`docs/guides/admin-commands.md`).
 
 ### Changed
 
@@ -62,8 +74,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The web's error body parser keeps `details` only when it is a plain object.
 - The web `typecheck` script runs the app, node and test projects and fails at the end, so an error in
   one no longer hides the others.
+- The reference `example` module moves to `/api/organizations/:organizationId/examples` and is scoped
+  by organization; `ExampleResponse` gains `organizationId`.
+- Pagination caps `page` at `MAX_PAGE` (1000).
 
 ### Security
 
 - `npm audit` findings in dev tooling fixed (20 to 0, one critical): `cross-spawn` updated, and root
   `overrides` force patched `glob` and `minimatch` until Jest, `test-exclude` and `@nestjs/cli` use them.
+- `mongodb-memory-server-core` 12 for the API tests drops a nested `mongodb` driver 7.5.0 with critical
+  advisories (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm); the tests keep the MongoDB 8.2.6 server.

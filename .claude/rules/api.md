@@ -11,8 +11,11 @@ paths:
 - Every input is a DTO with `class-validator` decorators; the global `ValidationPipe` rejects unknown fields.
 - Every output is a response DTO. Never return a Mongoose document or internal fields (`passwordHash`,
   encrypted CURP, `__v`).
-- Every endpoint is protected by default: session guard, `@Roles`, and organization membership. Public
-  endpoints are marked explicitly and reviewed. A resource of another organization answers `404`.
+- Every endpoint is protected by default (global `SessionGuard` + `AccessPolicyGuard`) and declares
+  `@Public()` (reviewed) or exactly one access policy: `@Authenticated()`, `@PlatformRoles(...)`,
+  `@OrganizationMember()`, `@OrganizationAdmin()` or `@OrganizationRoles(...)`. Organization resources
+  live under `/organizations/:organizationId/...` and every query filters by it: an organization the
+  user does not belong to answers `403 FORBIDDEN`; a resource of another organization answers `404`.
 - Errors use the shape `{ code, message?, details? }` (`docs/standards/error-handling.md`).
 - Configuration comes from the validated config module, never from `process.env` directly.
 - Use the structured logger; never log passwords, tokens, cookies or CURPs.

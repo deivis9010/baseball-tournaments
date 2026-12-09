@@ -3,17 +3,20 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model, UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from './example.types';
+import type { CreateExampleData, ExampleRecord, UpdateExampleInput } from './example.types';
 import { Example, type ExampleStored } from './schemas/example.schema';
 
 /** Newest first; `_id` breaks ties of the same millisecond, so pages never overlap or skip. */
 const DEFAULT_SORT = { createdAt: -1, _id: -1 } as const;
 
 /**
- * Queries of the `examples` collection. Ids arrive as strings already validated by
- * `ParseObjectIdPipe`. It returns plain `ExampleRecord`s, never documents.
+ * Queries of the `examples` collection. Ids arrive as strings already validated (`ParseObjectIdPipe`
+ * and the access policy guard). It returns plain `ExampleRecord`s, never documents.
  *
- * Errors: a missing id → `null` / `false`. A duplicate `name` → `DuplicateKeyError` (the service
+ * Scoping (OWASP A01): every query filters by `organizationId`, so an example of another
+ * organization looks missing (the service answers 404, never 403, and reveals nothing about it).
+ *
+ * Errors: a missing id → `null` / `false`. A duplicate `name` in the organization → `DuplicateKeyError` (the service
  * turns it into a 409 with its code). A Mongoose `ValidationError` (a value the DTO let through but
  * the schema rejects) propagates as it is; the global filter answers 400 VALIDATION_FAILED.
  */
@@ -21,30 +24,30 @@ const DEFAULT_SORT = { createdAt: -1, _id: -1 } as const;
 export class ExampleRepository {
   constructor(@InjectModel(Example.name) private readonly exampleModel: Model<Example>) {}
 
-  async create(input: CreateExampleInput): Promise<ExampleRecord> {
+  async create(data: CreateExampleData): Promise<ExampleRecord> {
     try {
-      const created = await this.exampleModel.create(input);
+      const created = await this.exampleModel.create({ ...data });
       return toExampleRecord(created.toObject<ExampleStored>());
     } catch (error) {
       throw toDuplicateKeyError(error);
     }
   }
 
-  async findById(id: string): Promise<ExampleRecord | null> {
-    const found = await this.exampleModel.findById(id).lean<ExampleStored>().exec();
+  async findById(organizationId: string, id: string): Promise<ExampleRecord | null> {
+    const found = await this.exampleModel.findOne({ _id: id, organizationId }).lean<ExampleStored>().exec();
     return found === null ? null : toExampleRecord(found);
   }
 
-  async findPage(request: PageRequest): Promise<Page<ExampleRecord>> {
+  async findPage(organizationId: string, request: PageRequest): Promise<Page<ExampleRecord>> {
     const [found, total] = await Promise.all([
       this.exampleModel
-        .find()
+        .find({ organizationId })
         .sort(DEFAULT_SORT)
         .skip(skipFor(request))
         .limit(request.limit)
         .lean<ExampleStored[]>()
         .exec(),
-      this.exampleModel.countDocuments().exec(),
+      this.exampleModel.countDocuments({ organizationId }).exec(),
     ]);
     return { items: found.map(toExampleRecord), total };
   }
@@ -53,10 +56,13 @@ export class ExampleRepository {
    * Sets the given fields, removes (`$unset`) the ones that are `null`, runs the schema validators on
    * the changed fields and returns the updated record.
    */
-  async update(id: string, patch: UpdateExampleInput): Promise<ExampleRecord | null> {
+  async update(organizationId: string, id: string, patch: UpdateExampleInput): Promise<ExampleRecord | null> {
     try {
       const updated = await this.exampleModel
-        .findByIdAndUpdate(id, toUpdateQuery(patch), { returnDocument: 'after', runValidators: true })
+        .findOneAndUpdate({ _id: id, organizationId }, toUpdateQuery(patch), {
+          returnDocument: 'after',
+          runValidators: true,
+        })
         .lean<ExampleStored>()
         .exec();
       return updated === null ? null : toExampleRecord(updated);
@@ -65,9 +71,9 @@ export class ExampleRepository {
     }
   }
 
-  /** True when the example existed and was deleted. */
-  async delete(id: string): Promise<boolean> {
-    const { deletedCount } = await this.exampleModel.deleteOne({ _id: id }).exec();
+  /** True when the example existed in the organization and was deleted. */
+  async delete(organizationId: string, id: string): Promise<boolean> {
+    const { deletedCount } = await this.exampleModel.deleteOne({ _id: id, organizationId }).exec();
     return deletedCount === 1;
   }
 }
@@ -92,6 +98,7 @@ function toUpdateQuery(patch: UpdateExampleInput): UpdateQuery<Example> {
 function toExampleRecord(stored: ExampleStored): ExampleRecord {
   return {
     id: stored._id.toHexString(),
+    organizationId: stored.organizationId.toHexString(),
     name: stored.name,
     ...(stored.description === undefined ? {} : { description: stored.description }),
     createdAt: stored.createdAt,

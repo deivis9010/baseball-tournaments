@@ -1,4 +1,4 @@
-import { MAX_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
+import { MAX_PAGE, MAX_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { applyDecorators, type Type } from '@nestjs/common';
 import { ApiExtraModels, ApiOkResponse, getSchemaPath } from '@nestjs/swagger';
 
@@ -18,7 +18,7 @@ export function ApiPaginatedResponse(item: Type<unknown>): MethodDecorator & Cla
         properties: {
           items: { type: 'array', items: { $ref: getSchemaPath(item) } },
           total: { type: 'integer', minimum: 0 },
-          page: { type: 'integer', minimum: 1 },
+          page: { type: 'integer', minimum: 1, maximum: MAX_PAGE },
           limit: { type: 'integer', minimum: 1, maximum: MAX_PAGE_LIMIT },
         },
       },
