@@ -77,6 +77,49 @@ describe('createSessionConfig', () => {
     expect(token).toBe(NEW_TOKEN);
   });
 
+  it('returns null when the refreshed token belongs to another account', async () => {
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 })),
+      lock: countingLock().lock,
+      isCurrentIdentity: (token) => token !== NEW_TOKEN,
+    });
+
+    const token = await config.refreshSession();
+
+    expect(token).toBeNull();
+  });
+
+  it('skips the identity check only when the caller accepts an identity change', async () => {
+    const isCurrentIdentity = vi.fn(() => false);
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 })),
+      lock: countingLock().lock,
+      isCurrentIdentity,
+    });
+
+    const token = await config.refreshSession({ acceptIdentityChange: true });
+
+    expect(token).toBe(NEW_TOKEN);
+    expect(isCurrentIdentity).not.toHaveBeenCalled();
+  });
+
+  it('returns the token when it belongs to the current account', async () => {
+    const isCurrentIdentity = vi.fn(() => true);
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 })),
+      lock: countingLock().lock,
+      isCurrentIdentity,
+    });
+
+    const token = await config.refreshSession();
+
+    expect(token).toBe(NEW_TOKEN);
+    expect(isCurrentIdentity).toHaveBeenCalledWith(NEW_TOKEN);
+  });
+
   it('calls the injected hook when the session expires', () => {
     const onExpired = vi.fn<() => void>();
     const config = createSessionConfig({ onExpired, authApi: authApiWith(() => Promise.resolve(null)) });

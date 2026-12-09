@@ -17,10 +17,33 @@ export const coreEn: CoreMessages = {
     adminBottomNav: 'Administration quick links',
     adminNotice: 'Administration area',
   },
+  session: {
+    loading: 'Loading your session…',
+    retry: 'Try again',
+    signOut: 'Sign out',
+  },
+  auth: {
+    signIn: {
+      title: 'Sign in',
+      email: 'Email',
+      password: 'Password',
+      submit: 'Sign in',
+      submitting: 'Signing in…',
+      emailRequired: 'Enter your email.',
+      passwordRequired: 'Enter your password.',
+      expired: 'Your session has expired. Sign in again to continue.',
+    },
+  },
   pages: {
     notFound: {
       title: 'Page not found',
       description: 'The page you are looking for does not exist or has moved.',
+      home: 'Go to the home page',
+    },
+    forbidden: {
+      title: 'Access denied',
+      description:
+        'Your account does not have permission to see this section. If you think this is a mistake, ask the platform administrator for access.',
       home: 'Go to the home page',
     },
     error: {
@@ -62,6 +85,8 @@ export const coreEn: CoreMessages = {
     MEMBERSHIP_EXISTS: 'The user already has that role in the organization.',
     NETWORK_ERROR: 'Cannot reach the server. Check your internet connection and try again.',
     UNEXPECTED_RESPONSE: 'The server sent an unexpected response. Please try again later.',
+    LOGOUT_UNCONFIRMED:
+      'We signed you out on this device, but we could not confirm it with the server. We will try again the next time you open the app in this tab.',
     UNKNOWN: 'An unexpected error occurred. Please try again.',
     reference: 'Reference: {id}',
   },

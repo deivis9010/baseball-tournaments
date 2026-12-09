@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createFakeSession } from '../helpers/fake-session';
+import { buildMe } from '../builders/me-response';
 import { renderAppRoute } from './render-app-route';
+
+function signedIn() {
+  return createFakeSession({ me: buildMe() }).controller;
+}
 
 describe('app routes', () => {
   afterEach(() => {
@@ -32,30 +38,30 @@ describe('app routes', () => {
     expect(screen.getByRole('link', { name: 'Ir al inicio' })).toHaveAttribute('href', '/');
   });
 
-  it('shows the not found page inside the administration area for an unknown admin address', () => {
-    renderAppRoute('/admin/no-such-page');
+  it('shows the not found page inside the administration area for an unknown admin address', async () => {
+    renderAppRoute('/admin/no-such-page', 'es', signedIn());
 
-    const link = screen.getByRole('link', { name: 'Ir a administración' });
+    const link = await screen.findByRole('link', { name: 'Ir a administración' });
 
     expect(link).toHaveAttribute('href', '/admin');
     expect(screen.getByText('Área de administración')).toBeInTheDocument();
   });
 
-  it('names the administration not found link in english', () => {
-    renderAppRoute('/admin/no-such-page', 'en');
+  it('names the administration not found link in english', async () => {
+    renderAppRoute('/admin/no-such-page', 'en', signedIn());
 
-    const link = screen.getByRole('link', { name: 'Go to administration' });
+    const link = await screen.findByRole('link', { name: 'Go to administration' });
 
     expect(link).toHaveAttribute('href', '/admin');
   });
 
-  it('renders /admin inside the administration layout', () => {
-    renderAppRoute('/admin');
+  it('renders /admin inside the administration layout', async () => {
+    renderAppRoute('/admin', 'es', signedIn());
 
-    const banner = screen.getByRole('banner');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Administración' });
 
-    expect(within(banner).getByText('Área de administración')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Administración');
+    expect(within(screen.getByRole('banner')).getByText('Área de administración')).toBeInTheDocument();
+    expect(heading).toBeInTheDocument();
   });
 
   it('offers only the existing sections in the public navigation', () => {
@@ -85,12 +91,12 @@ describe('app routes', () => {
     expect(title).toBe('Página no encontrada — Pokbol');
   });
 
-  it('sets the tab title of the administration home', () => {
-    renderAppRoute('/admin', 'en');
+  it('sets the tab title of the administration home', async () => {
+    renderAppRoute('/admin', 'en', signedIn());
 
-    const title = document.title;
+    await screen.findByRole('heading', { level: 1, name: 'Administration' });
 
-    expect(title).toBe('Administration — Pokbol');
+    expect(document.title).toBe('Administration — Pokbol');
   });
 
   it('translates the tab title when the language changes', async () => {
@@ -112,11 +118,11 @@ describe('app routes', () => {
 
   it('moves the focus to the page heading after a navigation', async () => {
     const user = userEvent.setup();
-    renderAppRoute('/');
+    renderAppRoute('/', 'es', signedIn());
     const nav = screen.getByRole('navigation', { name: 'Accesos rápidos' });
 
     await user.click(within(nav).getByRole('link', { name: 'Administración' }));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Administración' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Administración' })).toHaveFocus();
   });
 });

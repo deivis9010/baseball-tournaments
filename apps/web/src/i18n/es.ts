@@ -29,6 +29,12 @@ export const es = mergeMessages(coreEs, {
       home: 'Ir a administración',
     },
   },
+  account: {
+    password: {
+      title: 'Cambiar contraseña',
+      pending: 'Debes cambiar tu contraseña antes de continuar. Esta pantalla estará disponible pronto.',
+    },
+  },
 });
 
 export type Messages = typeof es;

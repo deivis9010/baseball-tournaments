@@ -5,6 +5,7 @@
    `.form-control:focus` glow (about 2:1 against white), so page controls get the same ring. */
 .skip-link:focus-visible,
 .app-header a:focus-visible,
+.app-header button:focus-visible,
 .app-header select:focus-visible,
 .bottom-nav a:focus-visible,
 .app-main a:focus-visible,
@@ -47,7 +48,8 @@
 }
 
 .app-brand,
-.app-header-link {
+.app-header-link,
+.app-header-action {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;

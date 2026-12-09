@@ -21,10 +21,33 @@ export const coreEs = {
     adminBottomNav: 'Accesos rápidos de administración',
     adminNotice: 'Área de administración',
   },
+  session: {
+    loading: 'Cargando tu sesión…',
+    retry: 'Intentar de nuevo',
+    signOut: 'Cerrar sesión',
+  },
+  auth: {
+    signIn: {
+      title: 'Iniciar sesión',
+      email: 'Correo electrónico',
+      password: 'Contraseña',
+      submit: 'Iniciar sesión',
+      submitting: 'Iniciando sesión…',
+      emailRequired: 'Escribe tu correo electrónico.',
+      passwordRequired: 'Escribe tu contraseña.',
+      expired: 'Tu sesión expiró. Inicia sesión de nuevo para continuar.',
+    },
+  },
   pages: {
     notFound: {
       title: 'Página no encontrada',
       description: 'La página que buscas no existe o cambió de dirección.',
+      home: 'Ir al inicio',
+    },
+    forbidden: {
+      title: 'Sin acceso',
+      description:
+        'Tu cuenta no tiene permiso para ver esta sección. Si crees que es un error, pide acceso a quien administra la plataforma.',
       home: 'Ir al inicio',
     },
     error: {
@@ -67,6 +90,8 @@ export const coreEs = {
     MEMBERSHIP_EXISTS: 'El usuario ya tiene ese rol en la organización.',
     NETWORK_ERROR: 'No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.',
     UNEXPECTED_RESPONSE: 'El servidor respondió de forma inesperada. Inténtalo de nuevo más tarde.',
+    LOGOUT_UNCONFIRMED:
+      'Cerramos tu sesión en este dispositivo, pero no pudimos confirmarlo con el servidor. Lo intentaremos de nuevo la próxima vez que abras la aplicación en esta pestaña.',
     UNKNOWN: 'Ocurrió un error inesperado. Inténtalo de nuevo.',
     reference: 'Referencia: {id}',
   } satisfies ErrorTexts,

@@ -122,21 +122,21 @@ before the request logger, so the filter logs them itself. The web shows transla
 
 ## Web folders (`apps/web/src`)
 
-| Folder               | Contains                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                          |
-| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                    |
-| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                 |
-| `core/auth`          | `createAuthApi`: login, refresh, logout, password reset on a client without a session                             |
-| `core/session`       | In-memory token store with generation, single-flight refresh, cross-tab lock, `createSessionConfig`               |
-| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                            |
-| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                             |
-| `core/ui`            | Shared components, for example `ErrorAlert`                                                                       |
-| `core/pages`         | Generic pages, for example `NotFoundPage`                                                                         |
-| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                   |
-| `app/`               | Composition: route tree, nav items, error boundary, app pages, `session.ts` (`apiClient`, `authApi`, expiry hook) |
-| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                               |
-| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                    |
+| Folder               | Contains                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                                               |
+| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                                         |
+| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                                      |
+| `core/auth`          | `createAuthApi` (login, refresh, logout, password reset without a session), `fetchMe`, `pages/SignInPage`                              |
+| `core/session`       | Token store, refresh, cross-tab lock and channel, session controller, `SessionProvider`, `RequireSession`, `safe-redirect`             |
+| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                                                 |
+| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                                                  |
+| `core/ui`            | Shared components, for example `ErrorAlert` and `LoadingStatus`                                                                        |
+| `core/pages`         | Generic pages: `NotFoundPage`, `ForbiddenPage`                                                                                         |
+| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                                        |
+| `app/`               | Composition: route tree, nav items, error boundary, app pages, `access.ts`, `session.ts` (`apiClient`, `authApi`, `sessionController`) |
+| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                                                    |
+| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                         |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
 `app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md).
@@ -179,6 +179,53 @@ Session rules of the web client:
   cross-tab lock; the timeout, a dropped connection, `429` and `5xx` throw `NETWORK_ERROR` or the
   error itself and keep the session. A `401` or a malformed body ends it.
 - A `401` from a session endpoint (`AUTH_PATHS`) never triggers a refresh.
+
+### Web session state and routes
+
+`createSessionController` (`core/session/session-controller.ts`) holds the session state outside
+React, so the HTTP client's expiry hook can reach it; `SessionProvider` gives it to the app and
+`useSession` reads it with `useSyncExternalStore`. `app/session.ts` composes it with the API client.
+
+| State           | When                                                                                    | `RequireSession` shows                                                                  |
+| --------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `unknown`       | Restoring: boot (silent refresh, then `GET /api/me`) or after another account signed in | `role="status"` loading text                                                            |
+| `unavailable`   | The restore got no response, `429`, `5xx` or a timeout: the cookie may still be valid   | The error and a retry button; retried on `online`                                       |
+| `anonymous`     | No session (`noSession`), signed out (`signedOut`) or expired (`expired`)               | Redirect to `/sign-in?next=<path+search>` (`&expired=1` when expired)                   |
+| `authenticated` | `me` loaded                                                                             | `mustChangePassword` → `/account/password`; `allow(me)` false → 403 page; else the page |
+
+- **Sign in** calls `login`, then `accessTokenStore.start` (new generation: nothing sent before is
+  retried with the new identity), then `GET /api/me`. **Sign out** never traps the user: it always
+  clears the token, turns anonymous (`signedOut`) and broadcasts `signedOut`, then calls `logout` as
+  best effort (`LOGOUT_TIMEOUT_MS`, 10 s: no answer counts as a failure). If the API does not confirm
+  it (any failure), the tab stores the non-sensitive `pendingLogout` flag in `sessionStorage` (chosen
+  in one place, `core/session/pending-logout.ts`) and the state carries `LOGOUT_UNCONFIRMED`, which
+  the sign in page shows. The next boot of that tab retries `logout` before any restore and stays
+  anonymous whatever the result (it clears the flag only on success). A new sign in (here or in
+  another tab) clears the flag and changes a sign in generation; a logout that fails after that
+  belongs to the old session and sets nothing, so it never revokes the new session on the next boot.
+- **Expiry:** the client's `onExpired` turns the state anonymous (`expired`); the guard of the current
+  route redirects. There is no imperative `router.navigate`, so `app/session.ts` and the router do not
+  import each other, and a user on a public page is not moved.
+- **Redirects:** `next` passes `safeRedirectPath`: only a path with a single leading `/`, no
+  backslash, whitespace or control characters (also after one more percent-decoding) and on the same
+  origin; anything else goes to `/admin` (OWASP A01, open redirect).
+- **Administration:** `/admin` routes sit inside `RequireSession` with `canUseAdministration`
+  (`superAdmin` or at least one membership). It only decides what the web shows; the API authorizes
+  every request.
+- **Across tabs:** sign in and sign out are sent on the `BroadcastChannel` `session-events` (feature
+  detected, no account data in the message). `signedOut` clears the token of the other tabs; `signedIn`
+  clears it and restores the session from the shared cookie, so a tab never keeps acting as the previous
+  account. Only the restore's own refresh may accept another account (it passes
+  `acceptIdentityChange: true` to `refreshSession`); it then compares the `sub` with `me.id`: the same account stays
+  `authenticated` (the protected UI is not unmounted), another account goes `unknown` →
+  `authenticated` with the new `me`, and a failure changes the state as at boot. Every exit of a
+  restore either starts the restored token or clears the token, so the generation always changes and
+  a refresh the HTTP client started meanwhile is dropped: a request is never replayed as another
+  account. The HTTP client's refreshes always check the identity (`isCurrentIdentity`, which compares
+  the `sub` of the token with `me.id`; decoded only for this comparison, never trusted for
+  authorization). From a `signedIn` until the tab knows its account again (authenticated or anonymous)
+  they accept no token, and another account ends the session of that tab instead of switching it. This
+  check is also the fallback when there is no `BroadcastChannel` or a message is missed.
 
 ## Shared contracts (`packages/contracts`)
 

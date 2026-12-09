@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 
 import type { Locale } from '../../../src/core/i18n/types';
 import type { NavItem } from '../../../src/core/layout/nav-item';
+import type { SessionController } from '../../../src/core/session/session-controller';
 import { renderWithProviders } from '../../helpers/render-with-providers';
 
 /** Two sections labeled with the app's navigation keys (core has no section texts of its own). */
@@ -14,7 +15,12 @@ export const testNavItems: readonly NavItem[] = [
 ];
 
 /** Renders a layout as the parent route of `/` and `/second`, starting at `path`. */
-export function renderLayout(layout: ReactElement, path: string, locale: Locale = 'es'): RenderResult {
+export function renderLayout(
+  layout: ReactElement,
+  path: string,
+  locale: Locale = 'es',
+  session?: SessionController,
+): RenderResult {
   const router = createMemoryRouter(
     [
       {
@@ -28,5 +34,5 @@ export function renderLayout(layout: ReactElement, path: string, locale: Locale 
     { initialEntries: [path] },
   );
 
-  return renderWithProviders(<RouterProvider router={router} />, { locale });
+  return renderWithProviders(<RouterProvider router={router} />, { locale, session });
 }

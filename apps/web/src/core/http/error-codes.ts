@@ -6,6 +6,11 @@ export const CLIENT_ERROR_CODES = {
   NETWORK_ERROR: 'NETWORK_ERROR',
   /** A response arrived but its body is not a `{ code }` JSON, for example an HTML page from a proxy. */
   UNEXPECTED_RESPONSE: 'UNEXPECTED_RESPONSE',
+  /**
+   * Signed out on this device, but the API did not confirm the logout (no response, `403`, `5xx`...).
+   * The logout is retried on the next boot of the tab, before any session restore.
+   */
+  LOGOUT_UNCONFIRMED: 'LOGOUT_UNCONFIRMED',
 } as const;
 
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[keyof typeof CLIENT_ERROR_CODES];

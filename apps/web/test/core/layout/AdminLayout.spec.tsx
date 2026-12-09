@@ -2,6 +2,8 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AdminLayout } from '../../../src/core/layout/AdminLayout';
+import { buildMe } from '../../builders/me-response';
+import { createFakeSession } from '../../helpers/fake-session';
 import { renderLayout, testNavItems } from './layout-test-router';
 
 const layout = <AdminLayout brandKey="app.name" homePath="/" items={testNavItems} />;
@@ -52,6 +54,22 @@ describe('AdminLayout', () => {
     const banner = screen.getByRole('banner');
 
     expect(within(banner).getByRole('link', { name: 'Pokbol' })).toHaveAttribute('href', '/second');
+  });
+
+  it('shows no sign out button without a session', async () => {
+    renderLayout(layout, '/');
+
+    await screen.findByText('Home content');
+
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument();
+  });
+
+  it('shows the sign out button in the banner with a session', async () => {
+    renderLayout(layout, '/', 'es', createFakeSession({ me: buildMe() }).controller);
+
+    const button = await within(screen.getByRole('banner')).findByRole('button', { name: 'Cerrar sesión' });
+
+    expect(button).toBeEnabled();
   });
 
   it('shows the notice in English', () => {

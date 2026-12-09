@@ -1,7 +1,12 @@
 import { AUTH_PATHS, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@baseball-tournaments/contracts/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createAuthApi, isAccessTokenResponse, REFRESH_TIMEOUT_MS } from '../../../src/core/auth/auth-api';
+import {
+  createAuthApi,
+  isAccessTokenResponse,
+  LOGOUT_TIMEOUT_MS,
+  REFRESH_TIMEOUT_MS,
+} from '../../../src/core/auth/auth-api';
 import { ApiError } from '../../../src/core/http/api-error';
 
 const FAKE_TOKEN = 'fake-access-token';
@@ -169,6 +174,47 @@ describe('createAuthApi', () => {
 
     await authApi.refresh().catch(() => undefined);
 
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects a logout that gets no answer in time with NETWORK_ERROR', async () => {
+    vi.useFakeTimers();
+    const fetchFn: typeof fetch = (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      });
+    const authApi = createAuthApi({ baseUrl: '/api', fetchFn });
+
+    const pending = authApi.logout().catch((reason: unknown) => reason);
+    await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS);
+    const error = await pending;
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+  });
+
+  it('leaves no logout timer pending and never aborts the request after a confirmed logout', async () => {
+    vi.useFakeTimers();
+    const fake = fakeFetch(() => Promise.resolve(new Response(null, { status: 204 })));
+    const authApi = createAuthApi({ baseUrl: '/api', fetchFn: fake.fetchFn });
+
+    await authApi.logout();
+    await vi.advanceTimersByTimeAsync(LOGOUT_TIMEOUT_MS);
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fake.calls[0]?.init.signal?.aborted).toBe(false);
+  });
+
+  it('rethrows a failed logout with its code and leaves no timer pending', async () => {
+    vi.useFakeTimers();
+    const fake = fakeFetch(() => Promise.resolve(jsonResponse({ code: 'CSRF_CHECK_FAILED' }, 403)));
+    const authApi = createAuthApi({ baseUrl: '/api', fetchFn: fake.fetchFn });
+
+    const error = await authApi.logout().catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({ status: 403, code: 'CSRF_CHECK_FAILED' });
     expect(vi.getTimerCount()).toBe(0);
   });
 

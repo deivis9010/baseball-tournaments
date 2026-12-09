@@ -17,12 +17,14 @@ export interface AppHeaderProps {
   items: readonly NavItem[];
   /** Translation key of the accessible name of the header navigation. */
   navLabelKey: TranslationKey;
+  /** Optional controls next to the language selector (for example the sign out button). */
+  actions?: ReactNode;
   /** Optional content under the bar, inside the banner (for example the admin area notice). */
   children?: ReactNode;
 }
 
 /** Page banner: brand, section links from md up (the bottom bar covers smaller screens) and language. */
-export function AppHeader({ brandKey, homePath, items, navLabelKey, children }: AppHeaderProps) {
+export function AppHeader({ brandKey, homePath, items, navLabelKey, actions, children }: AppHeaderProps) {
   const { t } = useTranslation();
 
   return (
@@ -43,8 +45,9 @@ export function AppHeader({ brandKey, homePath, items, navLabelKey, children }: 
               ))}
             </Nav>
           ) : null}
-          <div className="ms-auto">
+          <div className="ms-auto d-flex align-items-center gap-2">
             <LanguageSelector />
+            {actions}
           </div>
         </Container>
       </Navbar>

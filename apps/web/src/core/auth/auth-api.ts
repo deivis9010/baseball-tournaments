@@ -20,7 +20,10 @@ export interface AuthApi {
    * session may still be valid, so the caller decides.
    */
   refresh(): Promise<AccessTokenResponse | null>;
-  /** Revokes the refresh token and clears the cookie. */
+  /**
+   * Revokes the refresh token and clears the cookie. Rejects on any failure; no answer within
+   * `LOGOUT_TIMEOUT_MS` rejects with `NETWORK_ERROR`, so a hung logout never blocks the sign out.
+   */
   logout(): Promise<void>;
   /** Sets a password with a one-use setup link token. Starts no session. */
   resetPassword(body: PasswordResetRequest): Promise<void>;
@@ -31,6 +34,9 @@ export interface AuthApi {
  * hung request would block the refresh of every tab; after this time it fails as `NETWORK_ERROR`.
  */
 export const REFRESH_TIMEOUT_MS = 10_000;
+
+/** Longest wait for the logout endpoint: after it, the logout counts as unconfirmed (`NETWORK_ERROR`). */
+export const LOGOUT_TIMEOUT_MS = 10_000;
 
 export interface AuthApiConfig {
   /** Validated base URL (see `core/config/env.ts`), for example `/api`. */
@@ -61,6 +67,28 @@ export function isAccessTokenResponse(value: unknown): value is AccessTokenRespo
 export function createAuthApi({ baseUrl, fetchFn }: AuthApiConfig): AuthApi {
   const client = createHttpClient({ baseUrl, fetchFn });
 
+  /**
+   * Posts to a session endpoint and gives up after `timeoutMs`: no answer is like a dropped
+   * connection (`NETWORK_ERROR`). A timer, not `AbortSignal.timeout`, so it is cleared once the
+   * answer arrives.
+   */
+  async function postWithTimeout(path: string, timeoutMs: number): Promise<unknown> {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => {
+      timeout.abort(new DOMException('The request timed out.', 'TimeoutError'));
+    }, timeoutMs);
+    try {
+      return await client.post(path, { signal: timeout.signal });
+    } catch (error: unknown) {
+      if (timeout.signal.aborted) {
+        throw new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR });
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return {
     login: async (body) => {
       const response = await client.post(AUTH_PATHS.LOGIN, { body });
@@ -70,31 +98,21 @@ export function createAuthApi({ baseUrl, fetchFn }: AuthApiConfig): AuthApi {
       return response;
     },
     refresh: async () => {
-      // A timer, not `AbortSignal.timeout`, so it can be cleared once the answer arrives.
-      const timeout = new AbortController();
-      const timer = setTimeout(() => {
-        timeout.abort(new DOMException('The refresh timed out.', 'TimeoutError'));
-      }, REFRESH_TIMEOUT_MS);
       let response: unknown;
       try {
-        response = await client.post(AUTH_PATHS.REFRESH, { signal: timeout.signal });
+        // No answer in time says nothing about the session: it rejects with `NETWORK_ERROR`.
+        response = await postWithTimeout(AUTH_PATHS.REFRESH, REFRESH_TIMEOUT_MS);
       } catch (error: unknown) {
         if (error instanceof ApiError && error.status === 401) {
           return null;
         }
-        if (timeout.signal.aborted) {
-          // No answer: like a dropped connection, it says nothing about the session.
-          throw new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR });
-        }
         throw error;
-      } finally {
-        clearTimeout(timer);
       }
       // A 2xx that is not a token (for example a proxy page) cannot start a session: fail closed.
       return isAccessTokenResponse(response) ? response : null;
     },
     logout: async () => {
-      await client.post(AUTH_PATHS.LOGOUT);
+      await postWithTimeout(AUTH_PATHS.LOGOUT, LOGOUT_TIMEOUT_MS);
     },
     resetPassword: async (body) => {
       await client.post(AUTH_PATHS.PASSWORD_RESET, { body });

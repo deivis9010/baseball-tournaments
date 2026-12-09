@@ -25,7 +25,8 @@ export function createApiClient({
   baseUrl = env.apiBaseUrl,
   fetchFn,
 }: ApiClientOptions): HttpClient {
-  const refreshCoordinator = createRefreshCoordinator(sessionConfig.refreshSession);
+  // Never with `acceptIdentityChange`: a refresh of a request always checks the identity.
+  const refreshCoordinator = createRefreshCoordinator(() => sessionConfig.refreshSession());
   return createHttpClient({
     baseUrl,
     fetchFn,
