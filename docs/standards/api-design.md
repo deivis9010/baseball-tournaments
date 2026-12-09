@@ -17,10 +17,23 @@ Applies from H2.
 | `GET`    | Read; never changes state | `200`                                                 |
 | `POST`   | Create or run an action   | `201` with the created resource, or `200` for actions |
 | `PATCH`  | Partial update            | `200` with the updated resource                       |
+| `PUT`    | Replace a whole value     | `200` (`/api/me/password`)                            |
 | `DELETE` | Remove or deactivate      | `204`                                                 |
 
 Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no session, `403` no permission,
 `404` not found (also when the resource exists in another organization), `409` conflict with a rule, `429` rate limit.
+
+## Access
+
+- Every route is protected by default. It declares either `@Public()` (reviewed) or exactly one access
+  policy: `@Authenticated()`, `@PlatformRoles(...)`, `@OrganizationMember()`, `@OrganizationAdmin()` or
+  `@OrganizationRoles(...)`. A route without one answers `500` (fail closed) and fails the
+  route-coverage unit test.
+- Resources of an organization live under `/api/organizations/:organizationId/...`. The controller
+  takes the id with `@CurrentOrganizationId()` and the service filters every query by it.
+- Two different answers for "another organization": the route names an organization the account does
+  not belong to → `403 FORBIDDEN`; the resource exists but belongs to another organization →
+  `404 <RESOURCE>_NOT_FOUND`, the same as a missing one, so nothing about it leaks.
 
 ## Payloads
 
@@ -34,7 +47,8 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
 - Output is a response DTO, never a raw Mongoose document. Internal fields (`passwordHash`, encrypted CURP,
   `__v`) are never returned.
 - JSON in `camelCase`. Dates as ISO 8601 strings in UTC. Money is out of scope.
-- Lists are paginated with `?page` and `?limit` (default 20, maximum 100) and return `{ items, total, page, limit }`.
+- Lists are paginated with `?page` (maximum 1000, `MAX_PAGE`, so one request skips under 100 000 documents) and
+  `?limit` (default 20, maximum 100) and return `{ items, total, page, limit }`.
 
 ## Contracts
 

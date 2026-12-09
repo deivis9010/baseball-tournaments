@@ -35,6 +35,36 @@ describe('AppConfigService', () => {
     });
   });
 
+  it('exposes the auth values grouped by concern', () => {
+    const config = buildAppConfig({
+      JWT_ACCESS_SECRET: 'fake-jwt-access-secret-yyyyyyyyyyyyyyyy',
+      JWT_ACCESS_TTL_SECONDS: '600',
+      REFRESH_TOKEN_IDLE_DAYS: '3',
+      REFRESH_TOKEN_MAX_DAYS: '20',
+      AUTH_COOKIE_SECURE: 'false',
+      LOGIN_MAX_ATTEMPTS: '4',
+      LOGIN_LOCKOUT_MINUTES: '30',
+      AUTH_RATE_LIMIT_LIMIT: '8',
+      AUTH_RATE_LIMIT_TTL_MS: '60000',
+    });
+
+    const values = {
+      accessToken: config.accessToken,
+      refreshToken: config.refreshToken,
+      authCookie: config.authCookie,
+      loginLockout: config.loginLockout,
+      authRateLimit: config.authRateLimit,
+    };
+
+    expect(values).toEqual({
+      accessToken: { secret: 'fake-jwt-access-secret-yyyyyyyyyyyyyyyy', ttlSeconds: 600 },
+      refreshToken: { idleDays: 3, maxDays: 20 },
+      authCookie: { secure: false },
+      loginLockout: { maxAttempts: 4, lockoutMinutes: 30 },
+      authRateLimit: { ttlMs: 60000, limit: 8 },
+    });
+  });
+
   it('reports production only when NODE_ENV is production', () => {
     const production = buildAppConfig({ NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' });
     const development = buildAppConfig();

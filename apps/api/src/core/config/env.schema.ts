@@ -11,6 +11,7 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
 } from 'class-validator';
 import { IsOrigin } from './is-origin.validator';
 
@@ -25,6 +26,9 @@ export const DEFAULT_DEV_CORS_ORIGINS = 'http://localhost:5173';
 
 const MONGODB_URI_PATTERN = /^mongodb(\+srv)?:\/\/\S+$/;
 
+/** Minimum length of the HS256 signing secret: 32 characters, at least 256 bits for a random secret. */
+export const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
+
 /*
  * Environment variables arrive as strings. They are converted explicitly instead of with
  * class-transformer's implicit conversion, because that one turns "false" into `true`.
@@ -34,7 +38,7 @@ function toInteger({ value }: { value: unknown }): unknown {
   return typeof value === 'string' && /^-?\d+$/.test(value.trim()) ? Number(value) : value;
 }
 
-function toBoolean({ value }: { value: unknown }): unknown {
+export function toBoolean({ value }: { value: unknown }): unknown {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return value;
@@ -51,8 +55,9 @@ function toList({ value }: { value: unknown }): unknown {
 /**
  * Environment variables of the API, validated at startup.
  *
- * - Required: NODE_ENV and MONGODB_URI always; CORS_ORIGINS only in production.
+ * - Required: NODE_ENV, MONGODB_URI and JWT_ACCESS_SECRET always; CORS_ORIGINS only in production.
  * - Every other variable has a default (the field initializer).
+ * - Checks that involve several variables live in `validateEnv` (cross-field rules).
  */
 export class EnvSchema {
   /**
@@ -111,4 +116,74 @@ export class EnvSchema {
   @Transform(toBoolean)
   @IsBoolean()
   TRUST_PROXY = false;
+
+  /**
+   * Required, no default (A02: no default credentials). Signs the access tokens (HS256), so it only
+   * comes from the environment. `IsNotEmpty` names a missing value; `MinLength` a short one.
+   */
+  @Expose()
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(JWT_ACCESS_SECRET_MIN_LENGTH)
+  JWT_ACCESS_SECRET = '';
+
+  /** Lifetime of an access token: short, because it cannot be revoked before it expires. */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(60)
+  @Max(3600)
+  JWT_ACCESS_TTL_SECONDS = 900;
+
+  /** A refresh token not used for this many days expires (idle timeout). At most REFRESH_TOKEN_MAX_DAYS. */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  REFRESH_TOKEN_IDLE_DAYS = 7;
+
+  /** A session ends this many days after login, even when it is used every day (absolute timeout). */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  REFRESH_TOKEN_MAX_DAYS = 30;
+
+  /** `Secure` flag of the refresh token cookie. `false` only for local HTTP; rejected in production. */
+  @Expose()
+  @Transform(toBoolean)
+  @IsBoolean()
+  AUTH_COOKIE_SECURE = true;
+
+  /** Failed logins in a row that lock the account. */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  LOGIN_MAX_ATTEMPTS = 5;
+
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  LOGIN_LOCKOUT_MINUTES = 15;
+
+  /** Stricter rate limit of the login and password reset routes, per client: LIMIT requests per TTL_MS. */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  AUTH_RATE_LIMIT_LIMIT = 10;
+
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(1000)
+  @Max(86_400_000)
+  AUTH_RATE_LIMIT_TTL_MS = 900_000;
 }

@@ -12,38 +12,43 @@ import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from './ex
  * takes plain inputs (the controller maps the validated DTOs to them) and string ids, returns
  * response objects and throws `AppError` with a code.
  *
- * Errors: a missing id → 404 EXAMPLE_NOT_FOUND. A duplicate `name` (`DuplicateKeyError` from the
- * repository) → 409 EXAMPLE_NAME_TAKEN, without the driver error as `cause` (it holds the value).
+ * Every method takes the organization of the route first and passes it to every query: an example is
+ * created in that organization and only read, changed or deleted there (OWASP A01). An example of
+ * another organization is therefore the same 404 as a missing one. Whether the caller may act in the
+ * organization is decided before, by the access policy of the route.
+ *
+ * Errors: a missing id (or one of another organization) → 404 EXAMPLE_NOT_FOUND. A duplicate `name`
+ * in the organization (`DuplicateKeyError` from the repository) → 409 EXAMPLE_NAME_TAKEN, without the driver error as `cause` (it holds the value).
  * Any other error propagates unchanged to the global filter.
  */
 @Injectable()
 export class ExampleService {
   constructor(private readonly repository: ExampleRepository) {}
 
-  async create(input: CreateExampleInput): Promise<ExampleResponse> {
+  async create(organizationId: string, input: CreateExampleInput): Promise<ExampleResponse> {
     try {
-      const created = await this.repository.create(input);
+      const created = await this.repository.create({ ...input, organizationId });
       return toExampleResponse(created);
     } catch (error) {
       throw toNameTaken(error);
     }
   }
 
-  async findById(id: string): Promise<ExampleResponse> {
-    const found = await this.repository.findById(id);
+  async findById(organizationId: string, id: string): Promise<ExampleResponse> {
+    const found = await this.repository.findById(organizationId, id);
     if (found === null) throw notFound();
     return toExampleResponse(found);
   }
 
-  async findPage(request: PageRequest): Promise<PaginatedResponse<ExampleResponse>> {
-    const { items, total } = await this.repository.findPage(request);
+  async findPage(organizationId: string, request: PageRequest): Promise<PaginatedResponse<ExampleResponse>> {
+    const { items, total } = await this.repository.findPage(organizationId, request);
     return { items: items.map(toExampleResponse), total, page: request.page, limit: request.limit };
   }
 
-  async update(id: string, input: UpdateExampleInput): Promise<ExampleResponse> {
+  async update(organizationId: string, id: string, input: UpdateExampleInput): Promise<ExampleResponse> {
     let updated: ExampleRecord | null;
     try {
-      updated = await this.repository.update(id, input);
+      updated = await this.repository.update(organizationId, id, input);
     } catch (error) {
       throw toNameTaken(error);
     }
@@ -51,8 +56,8 @@ export class ExampleService {
     return toExampleResponse(updated);
   }
 
-  async delete(id: string): Promise<void> {
-    const deleted = await this.repository.delete(id);
+  async delete(organizationId: string, id: string): Promise<void> {
+    const deleted = await this.repository.delete(organizationId, id);
     if (!deleted) throw notFound();
   }
 }
