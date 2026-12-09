@@ -82,3 +82,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `npm audit` findings in dev tooling fixed (20 to 0, one critical): `cross-spawn` updated, and root
   `overrides` force patched `glob` and `minimatch` until Jest, `test-exclude` and `@nestjs/cli` use them.
+- `mongodb-memory-server-core` 12 for the API tests drops a nested `mongodb` driver 7.5.0 with critical
+  advisories (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm); the tests keep the MongoDB 8.2.6 server.

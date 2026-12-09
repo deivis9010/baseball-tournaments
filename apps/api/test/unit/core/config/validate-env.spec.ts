@@ -156,12 +156,13 @@ describe('validateEnv', () => {
   });
 
   it('drops a variable outside the schema instead of rejecting it, even an invalid value', () => {
-    // A removed variable still present in an old local env file must not stop the API.
-    const raw = buildRawEnv({ PASSWORD_SETUP_TTL_HOURS: 'not-a-number' });
+    // A removed variable (here a made-up REMOVED_SETTING) still present in an old local env file
+    // must not stop the API, even when its value would be invalid.
+    const raw = buildRawEnv({ REMOVED_SETTING: 'not-a-number' });
 
     const env = validateEnv(raw);
 
-    expect(env).not.toHaveProperty('PASSWORD_SETUP_TTL_HOURS');
+    expect(env).not.toHaveProperty('REMOVED_SETTING');
   });
 
   it('treats an empty variable as not set', () => {

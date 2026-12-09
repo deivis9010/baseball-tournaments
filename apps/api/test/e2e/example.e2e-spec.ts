@@ -28,6 +28,16 @@ const INVALID_ID = 'fake-id';
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const SYSTEM_CONTEXT: AuditContext = { actor: { type: 'system' } };
 
+/**
+ * A well-formed JWT signed with a fake signature. Built at runtime so no token literal lives in the
+ * repo (secret scanners flag any `eyJ...` string, even a fake one).
+ */
+function jwtWithBadSignature(): string {
+  const encode = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const signature = Buffer.from('fake-signature').toString('base64url');
+  return `${encode({ alg: 'HS256' })}.${encode({ sub: 'fake' })}.${signature}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -201,7 +211,7 @@ describe('Examples (e2e)', () => {
     it.each([
       ['another scheme', 'Basic ZmFrZTpmYWtl'],
       ['a token that is not a JWT', 'Bearer fake-token'],
-      ['a JWT with a bad signature', 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.ZmFrZS1zaWduYXR1cmU'],
+      ['a JWT with a bad signature', `Bearer ${jwtWithBadSignature()}`],
     ])('answers 401 UNAUTHENTICATED for %s', async (_label, authorization) => {
       const response = await request(app.getHttpServer()).get(route).set('Authorization', authorization);
 
