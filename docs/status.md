@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-07. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
+Updated: 2026-12-08. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -50,20 +50,41 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## In progress
 
-Nothing. Next is H6.
+- **H6 — Auth, users, organizations and audit log.** Split in two pull requests.
+  - **API (tasks 1–11, done 2026-12-08, branch `feat/h6-auth-api`):** auth contracts and error codes;
+    users with argon2id and atomic login lockout; append-only audit log (`auth.*` kept 365 days);
+    organizations and memberships with opaque roles registered from the composition root; HS256
+    access tokens and rotated refresh tokens with reuse detection; login, refresh and logout with a
+    `__Secure-` cookie, CSRF checks and an auth rate limit; global deny-by-default guards (session,
+    then exactly one access policy per route); `example` scoped by organization; `GET /api/me` and
+    `PUT /api/me/password` with optimistic concurrency; super admin routes for organizations, users,
+    memberships and one-use password setup links; `POST /api/auth/password-reset`; the last active
+    super admin cannot be deactivated; `seed` and `password-link` commands with a double production
+    key ([admin commands guide](guides/admin-commands.md)).
+  - **Web (tasks 12–15, next):** real session (refresh, CSRF header, expiry, no retry across session
+    generations), session provider, sign in and role-protected routes, my account, password change and
+    reset by link; then docs, ADR 0010 and the OWASP review.
 
 ## Pending (deferred on purpose)
 
 - **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
   module that stores sensitive personal data (players' CURP). It must exist before any such field is
   persisted.
-- e2e tests for `401`, `403` and another organization on `example`: marked `TODO(H6)` until auth exists.
-  The session guard must also honor `@Public()` (`TODO(H6)`).
 - Web session work for H6 (`TODO(H6)` in `apps/web`, see [ADR 0007](decisions/0007-web-foundation.md)):
   guard the admin routes with the session; make sign in call `accessTokenStore.set`; call the real
   refresh endpoint and match it in `isRefreshRequest`; clear state and redirect on expiry; do not
   retry a request across session generations (or retry only idempotent methods). CSRF protection on
   the refresh request is also pending; it has no `TODO` in the code yet.
+- To record in ADR 0010 (H6 task 15): the CSRF check lets a request through when both `Origin` and
+  `Sec-Fetch-Site` are missing (non-browser clients) and rejects `Origin: null`; 403 for a route
+  organization the user is not a member of and 404 for another organization's resource; a super admin
+  passes every organization check, even for an organization id that does not exist, so domain
+  services must check that the organization exists before writing.
+- The web needs texts for the new validation constraint keys `differsFromEmail`, `differsFromCurrent`
+  and the membership `role` check (H6 task 13 or 14).
+- For H7: MongoDB indexes on Atlas (`autoIndex` or an explicit `syncIndexes` step), and `req.ip`
+  behind the Cloudflare and Render proxies (trust proxy setting and the throttler tracker in
+  `resolveThrottleTracker`).
 - Baseball error codes: `AppError` is generic and cannot import `contracts/baseball`, so how a domain
   module throws its own codes is an open question (for example a code registry interface in core that
   the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).

@@ -22,7 +22,8 @@ type BootstrapConfig = Pick<AppConfigService, 'corsOrigins' | 'nodeEnv' | 'trust
  *   4. JSON body parser (100kb): its errors (400 malformed, 413 too large) go straight to the
  *      global filter, which logs them itself because the request logger has not run yet.
  *   5. pino-http (module middleware, added by Nest on `init`): request id and request log.
- *   6. Routes under `/api`: ThrottlerGuard → ValidationPipe → handler; AllExceptionsFilter on errors.
+ *   6. Routes under `/api`: ThrottlerGuard → SessionGuard → AccessPolicyGuard → ValidationPipe →
+ *      handler; AllExceptionsFilter on errors.
  *
  * Only JSON bodies are parsed: the API takes no forms, so urlencoded/raw bodies are not read.
  *
@@ -67,7 +68,8 @@ export function rejectOutsidePrefix(req: PathRequest, _res: unknown, next: (erro
 function setUpOpenApi(app: NestExpressApplication): void {
   const document = SwaggerModule.createDocument(
     app,
-    new DocumentBuilder().setTitle('Baseball Tournaments API').setVersion('0.0.0').build(),
+    // Protected routes take the access token as `Authorization: Bearer <token>` (`@ApiBearerAuth()`).
+    new DocumentBuilder().setTitle('Baseball Tournaments API').setVersion('0.0.0').addBearerAuth().build(),
   );
   SwaggerModule.setup(OPENAPI_PATH, app, document);
 }

@@ -44,7 +44,7 @@ describe('ApiPaginatedResponse', () => {
             properties: {
               items: { type: 'array', items: { $ref: '#/components/schemas/FakeItemDto' } },
               total: { type: 'integer' },
-              page: { type: 'integer' },
+              page: { type: 'integer', maximum: 1000 },
               limit: { type: 'integer', maximum: 100 },
             },
           },

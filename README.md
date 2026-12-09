@@ -27,6 +27,9 @@ npm run dev -w @baseball-tournaments/web   # web on http://localhost:5173
 ```
 
 The web dev server proxies `/api` to the API on `localhost:3000`, so start both to call the API.
+The first super admin comes from `npm run seed -w @baseball-tournaments/api` (after `build`); see
+[admin commands](docs/guides/admin-commands.md).
+
 The web needs no `.env`: `VITE_API_BASE_URL` defaults to `/api` (see `apps/web/.env.example`).
 
 ## Scripts

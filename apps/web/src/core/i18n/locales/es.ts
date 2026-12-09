@@ -49,6 +49,22 @@ export const coreEs = {
     SERVICE_UNAVAILABLE: 'El servicio no está disponible por ahora. Inténtalo de nuevo más tarde.',
     EXAMPLE_NOT_FOUND: 'No encontramos el ejemplo. Es posible que se haya eliminado.',
     EXAMPLE_NAME_TAKEN: 'Ya existe un ejemplo con ese nombre. Elige otro.',
+    INVALID_CREDENTIALS:
+      'El correo o la contraseña no son correctos, o la cuenta está bloqueada temporalmente. Revisa tus datos o espera unos minutos e inténtalo de nuevo.',
+    CSRF_CHECK_FAILED: 'No pudimos verificar la solicitud. Recarga la página e inténtalo de nuevo.',
+    CURRENT_PASSWORD_INCORRECT: 'La contraseña actual no es correcta.',
+    PASSWORD_CHANGE_REQUIRED: 'Debes cambiar tu contraseña antes de continuar.',
+    PASSWORD_CHANGE_CONFLICT:
+      'Tu contraseña se cambió al mismo tiempo desde otro lugar. Vuelve a iniciar sesión y revísala antes de intentarlo otra vez.',
+    PASSWORD_SETUP_TOKEN_INVALID:
+      'El enlace para crear la contraseña no es válido, ya se usó o expiró. Pide uno nuevo a quien administra la plataforma.',
+    USER_NOT_FOUND: 'No encontramos al usuario. Es posible que se haya eliminado.',
+    USER_EMAIL_TAKEN: 'Ya existe un usuario con ese correo. Usa otro.',
+    LAST_SUPER_ADMIN: 'No puedes desactivar al último superadministrador activo. Activa o nombra otro primero.',
+    ORGANIZATION_NOT_FOUND: 'No encontramos la organización. Es posible que se haya eliminado.',
+    ORGANIZATION_SLUG_TAKEN: 'Ya existe una organización con ese identificador. Elige otro.',
+    MEMBERSHIP_NOT_FOUND: 'No encontramos ese rol en la organización. Es posible que se haya quitado.',
+    MEMBERSHIP_EXISTS: 'El usuario ya tiene ese rol en la organización.',
     NETWORK_ERROR: 'No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.',
     UNEXPECTED_RESPONSE: 'El servidor respondió de forma inesperada. Inténtalo de nuevo más tarde.',
     UNKNOWN: 'Ocurrió un error inesperado. Inténtalo de nuevo.',

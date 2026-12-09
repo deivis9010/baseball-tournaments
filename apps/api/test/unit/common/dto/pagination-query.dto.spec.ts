@@ -53,6 +53,18 @@ describe('PaginationQueryDto', () => {
     expect(failed).toEqual(['limit.max']);
   });
 
+  it('accepts page 1000, the maximum', () => {
+    const { failed } = parse({ page: '1000' });
+
+    expect(failed).toEqual([]);
+  });
+
+  it('rejects page 1001', () => {
+    const { failed } = parse({ page: '1001' });
+
+    expect(failed).toEqual(['page.max']);
+  });
+
   it('rejects a non-integer page', () => {
     const { failed } = parse({ page: '1.5' });
 

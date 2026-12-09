@@ -1,0 +1,192 @@
+import { describe, expect, it } from '@jest/globals';
+import { Controller, type DynamicModule, type ExecutionContext, Get, type Type } from '@nestjs/common';
+import { MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { AppModule } from '../../src/app.module';
+import { IS_PUBLIC_KEY, Public } from '../../src/common/decorators/public.decorator';
+import {
+  ACCESS_POLICY_KEY,
+  Authenticated,
+  PlatformRoles,
+} from '../../src/core/auth/decorators/access-policy.decorators';
+import { AuthController } from '../../src/core/auth/auth.controller';
+import { MeController } from '../../src/core/auth/me.controller';
+import { PasswordSetupController } from '../../src/core/auth/password-setup.controller';
+import { ExampleController } from '../../src/core/example/example.controller';
+import { HealthController } from '../../src/core/health/health.controller';
+import { OrganizationsController } from '../../src/core/organizations/organizations.controller';
+import { UsersController } from '../../src/core/users/users.controller';
+
+type ModuleImport = Type<unknown> | DynamicModule | Promise<DynamicModule> | undefined;
+
+function isDynamicModule(value: unknown): value is DynamicModule {
+  return typeof value === 'object' && value !== null && 'module' in value;
+}
+
+/** The entries of a module metadata list (`imports`, `controllers`) as unknowns. */
+function listOf(target: object, key: string): unknown[] {
+  const value: unknown = Reflect.getMetadata(key, target);
+  return Array.isArray(value) ? (value as unknown[]) : [];
+}
+
+/**
+ * Every controller reachable from `root`, read from the module metadata without building the app
+ * (no database). Dynamic modules contribute their own `imports` and `controllers` too; conditional
+ * imports (promises) are awaited, so the example module of the test environment is included.
+ */
+async function controllersOf(root: Type<unknown>): Promise<Type<unknown>[]> {
+  const seen = new Set<unknown>();
+  const controllers = new Set<Type<unknown>>();
+
+  async function visit(entry: ModuleImport): Promise<void> {
+    const resolved: unknown = await entry;
+    if (resolved === undefined || seen.has(resolved)) return;
+    seen.add(resolved);
+    const moduleClass: unknown = isDynamicModule(resolved) ? resolved.module : resolved;
+    if (typeof moduleClass !== 'function') return;
+    const dynamicImports = isDynamicModule(resolved) ? (resolved.imports ?? []) : [];
+    const dynamicControllers = isDynamicModule(resolved) ? (resolved.controllers ?? []) : [];
+    for (const controller of [...listOf(moduleClass, MODULE_METADATA.CONTROLLERS), ...dynamicControllers]) {
+      if (typeof controller === 'function') controllers.add(controller as Type<unknown>);
+    }
+    for (const child of [...listOf(moduleClass, MODULE_METADATA.IMPORTS), ...dynamicImports]) {
+      await visit(child as ModuleImport);
+    }
+  }
+
+  await visit(root);
+  return [...controllers];
+}
+
+interface RouteAccess {
+  readonly route: string;
+  readonly isPublic: boolean;
+  readonly policyCount: number;
+}
+
+/**
+ * The access declarations of every route handler of the app: the controllers are registered in a
+ * testing module (their dependencies mocked) and walked with `DiscoveryService` and `MetadataScanner`,
+ * reading the metadata exactly as the guards do (`getAllAndOverride`, handler before class).
+ */
+async function routeAccessOf(controllers: Type<unknown>[]): Promise<RouteAccess[]> {
+  const moduleRef = await Test.createTestingModule({ imports: [DiscoveryModule], controllers })
+    .useMocker(() => ({}))
+    .compile();
+  const discovery = moduleRef.get(DiscoveryService);
+  const scanner = moduleRef.get(MetadataScanner);
+  const reflector = new Reflector();
+
+  const routes: RouteAccess[] = [];
+  for (const wrapper of discovery.getControllers()) {
+    const { metatype } = wrapper;
+    if (typeof metatype !== 'function') continue;
+    const prototype = metatype.prototype as object;
+    for (const name of scanner.getAllMethodNames(prototype)) {
+      const handler: unknown = Reflect.get(prototype, name);
+      // Only route handlers carry a path (`@Get()`, `@Post()`...); other methods are helpers.
+      if (typeof handler !== 'function' || Reflect.getMetadata(PATH_METADATA, handler) === undefined) continue;
+      const targets: [ReturnType<ExecutionContext['getHandler']>, Type<unknown>] = [handler, metatype as Type<unknown>];
+      const policies = reflector.getAllAndOverride<readonly unknown[] | undefined>(ACCESS_POLICY_KEY, targets);
+      routes.push({
+        route: `${metatype.name}.${name}`,
+        isPublic: reflector.getAllAndOverride<boolean | undefined>(IS_PUBLIC_KEY, targets) === true,
+        policyCount: policies?.length ?? 0,
+      });
+    }
+  }
+  await moduleRef.close();
+  return routes;
+}
+
+async function routeAccessOfApp(): Promise<RouteAccess[]> {
+  return routeAccessOf(await controllersOf(AppModule));
+}
+
+/** The routes that break the rule: public with a policy, or protected without exactly one. */
+function misdeclared(routes: readonly RouteAccess[]): string[] {
+  return routes
+    .filter(({ isPublic, policyCount }) => (isPublic ? policyCount !== 0 : policyCount !== 1))
+    .map(({ route }) => route);
+}
+
+/** Test-only controller with one route of each kind, to prove the scan catches the wrong ones. */
+@Controller('fake-coverage')
+class FakeCoverageController {
+  @Get('forgotten')
+  forgotten(): void {
+    return undefined;
+  }
+
+  @Get('two')
+  @Authenticated()
+  @PlatformRoles('superAdmin')
+  two(): void {
+    return undefined;
+  }
+
+  @Get('public-and-policy')
+  @Public()
+  @Authenticated()
+  publicAndPolicy(): void {
+    return undefined;
+  }
+
+  @Get('public')
+  @Public()
+  open(): void {
+    return undefined;
+  }
+
+  @Get('one')
+  @Authenticated()
+  one(): void {
+    return undefined;
+  }
+
+  helper(): void {
+    return undefined;
+  }
+}
+
+describe('Route access coverage', () => {
+  it('finds the routes of the app, including the auth, account, administration, health and example controllers', async () => {
+    const routes = await routeAccessOfApp();
+
+    const names = routes.map(({ route }) => route);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        `${AuthController.name}.login`,
+        `${MeController.name}.getMe`,
+        `${MeController.name}.changePassword`,
+        `${PasswordSetupController.name}.resetPassword`,
+        `${UsersController.name}.create`,
+        `${UsersController.name}.setStatus`,
+        `${UsersController.name}.createResetLink`,
+        `${OrganizationsController.name}.create`,
+        `${OrganizationsController.name}.findPage`,
+        `${OrganizationsController.name}.addMembership`,
+        `${OrganizationsController.name}.removeMembership`,
+        `${OrganizationsController.name}.findMemberships`,
+        `${HealthController.name}.check`,
+        `${ExampleController.name}.create`,
+      ]),
+    );
+  });
+
+  it('declares on every route either @Public or exactly one access policy, never both', async () => {
+    const routes = await routeAccessOfApp();
+
+    expect(misdeclared(routes)).toEqual([]);
+  });
+
+  it('flags a route without a policy, with two, or public with a policy, and ignores helper methods', async () => {
+    const routes = await routeAccessOf([FakeCoverageController]);
+
+    expect(routes.map(({ route }) => route)).not.toContain(`${FakeCoverageController.name}.helper`);
+    expect(misdeclared(routes).sort()).toEqual(
+      ['forgotten', 'publicAndPolicy', 'two'].map((name) => `${FakeCoverageController.name}.${name}`),
+    );
+  });
+});

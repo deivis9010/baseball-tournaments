@@ -5,7 +5,7 @@ import type { UpdateExampleInput } from '../example.types';
 import { CreateExampleDto } from './create-example.dto';
 
 /**
- * Body of `PATCH /api/examples/:id`: the fields of `CreateExampleDto`, all optional, with the same
+ * Body of `PATCH /api/organizations/:organizationId/examples/:id`: the fields of `CreateExampleDto`, all optional, with the same
  * validators, transforms (trim) and OpenAPI metadata. A missing field keeps its value; `null` is
  * rejected, not stored. An empty (after trim) `description` removes it. `skipNullProperties: false` makes the fields optional with
  * `ValidateIf(value !== undefined)` instead of `@IsOptional()` (same rule as `@IsOptionalButNotNull()`).

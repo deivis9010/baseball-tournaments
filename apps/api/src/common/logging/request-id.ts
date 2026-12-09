@@ -15,11 +15,16 @@ export const REQUEST_ID_HEADER = 'x-request-id';
  */
 const SAFE_REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/;
 
+/** True when `value` has the shape of a request id this app trusts (see `SAFE_REQUEST_ID`). */
+export function isSafeRequestId(value: string): boolean {
+  return SAFE_REQUEST_ID.test(value);
+}
+
 /** Keeps a safe incoming `x-request-id` (the first one when repeated); otherwise a new UUID. */
 export function resolveRequestId(headers: IncomingHttpHeaders): string {
   const value = headers[REQUEST_ID_HEADER];
   const candidate = Array.isArray(value) ? value[0] : value;
-  return candidate !== undefined && SAFE_REQUEST_ID.test(candidate) ? candidate : randomUUID();
+  return candidate !== undefined && isSafeRequestId(candidate) ? candidate : randomUUID();
 }
 
 /**

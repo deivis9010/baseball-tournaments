@@ -1,0 +1,146 @@
+import {
+  type MembershipResponse,
+  type OrganizationResponse,
+  type PaginatedResponse,
+  PLATFORM_ROLES,
+} from '@baseball-tournaments/contracts/core';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
+import type { AuthenticatedUser } from '../auth/authenticated-user';
+import { OrganizationAdmin, PlatformRoles } from '../auth/decorators/access-policy.decorators';
+import { CurrentOrganizationId, CurrentUser } from '../auth/decorators/current-user.decorator';
+import { type AuthRequest, auditContextOf } from '../auth/request-context';
+import { CreateMembershipDto, toCreateMembershipInput } from './dto/create-membership.dto';
+import { CreateOrganizationDto, toCreateOrganizationInput } from './dto/create-organization.dto';
+import {
+  MembershipResponseDto,
+  OrganizationResponseDto,
+  toMembershipResponse,
+  toOrganizationResponse,
+} from './dto/organization-response.dto';
+import { OrganizationsService } from './organizations.service';
+
+const UNAUTHENTICATED = 'UNAUTHENTICATED: missing, invalid, expired or revoked access token.';
+const NOT_SUPER_ADMIN = 'FORBIDDEN: not a super admin. PASSWORD_CHANGE_REQUIRED: change it first.';
+const NOT_ADMIN = 'FORBIDDEN: no admin role in this organization. PASSWORD_CHANGE_REQUIRED: change it first.';
+const VALIDATION_FAILED = 'VALIDATION_FAILED: invalid body, query or id (`details.fields`).';
+const ROLE_REJECTED = `${VALIDATION_FAILED} A role the app did not register → \`isOrganizationRole\` on \`role\`.`;
+const ORGANIZATION_NOT_FOUND = 'ORGANIZATION_NOT_FOUND: no organization with this id.';
+
+/**
+ * Organizations and memberships under `/api/organizations`. HTTP only: the controller maps the DTOs
+ * and passes the caller as the audit actor; the service decides.
+ *
+ * Access (deny by default, one policy per route):
+ * - creating and listing organizations, and adding or removing memberships: super admin only
+ *   (`@PlatformRoles`). Granting roles is platform administration in H6.
+ * - listing the members of an organization: its admins (`@OrganizationAdmin`, a super admin passes
+ *   too); the only member endpoint for organization admins in H6.
+ *
+ * The membership routes address one organization: a membership of another one answers the same 404
+ * MEMBERSHIP_NOT_FOUND as a missing one, because the delete filters by the route's organization.
+ */
+@ApiTags('organizations')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: UNAUTHENTICATED })
+@Controller('organizations')
+export class OrganizationsController {
+  constructor(private readonly organizations: OrganizationsService) {}
+
+  @Post()
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @ApiCreatedResponse({ type: OrganizationResponseDto, description: 'The organization starts active.' })
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  @ApiConflictResponse({ description: 'ORGANIZATION_SLUG_TAKEN: another organization has this slug.' })
+  async create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateOrganizationDto,
+    @Req() req: AuthRequest,
+  ): Promise<OrganizationResponse> {
+    const created = await this.organizations.createOrganization(
+      toCreateOrganizationInput(dto),
+      auditContextOf(user, req),
+    );
+    return toOrganizationResponse(created);
+  }
+
+  @Get()
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @ApiPaginatedResponse(OrganizationResponseDto)
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  async findPage(@Query() query: PaginationQueryDto): Promise<PaginatedResponse<OrganizationResponse>> {
+    const page = await this.organizations.listOrganizations({ page: query.page, limit: query.limit });
+    return { ...page, items: page.items.map(toOrganizationResponse) };
+  }
+
+  @Post(':organizationId/memberships')
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @ApiParam({ name: 'organizationId', description: 'ObjectId of the organization.' })
+  @ApiCreatedResponse({ type: MembershipResponseDto })
+  @ApiBadRequestResponse({ description: ROLE_REJECTED })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  @ApiNotFoundResponse({ description: `${ORGANIZATION_NOT_FOUND} USER_NOT_FOUND: no account with \`userId\`.` })
+  @ApiConflictResponse({ description: 'MEMBERSHIP_EXISTS: the account already has this role and scope here.' })
+  async addMembership(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('organizationId', ParseObjectIdPipe) organizationId: string,
+    @Body() dto: CreateMembershipDto,
+    @Req() req: AuthRequest,
+  ): Promise<MembershipResponse> {
+    const created = await this.organizations.addMembership(
+      organizationId.toLowerCase(),
+      toCreateMembershipInput(dto),
+      auditContextOf(user, req),
+    );
+    return toMembershipResponse(created);
+  }
+
+  @Delete(':organizationId/memberships/:membershipId')
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'organizationId', description: 'ObjectId of the organization.' })
+  @ApiParam({ name: 'membershipId', description: 'ObjectId of the membership.' })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  @ApiNotFoundResponse({ description: 'MEMBERSHIP_NOT_FOUND: no membership with this id in this organization.' })
+  removeMembership(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('organizationId', ParseObjectIdPipe) organizationId: string,
+    @Param('membershipId', ParseObjectIdPipe) membershipId: string,
+    @Req() req: AuthRequest,
+  ): Promise<void> {
+    return this.organizations.removeMembership(organizationId.toLowerCase(), membershipId, auditContextOf(user, req));
+  }
+
+  @Get(':organizationId/memberships')
+  @OrganizationAdmin()
+  @ApiParam({ name: 'organizationId', description: 'ObjectId of the organization.' })
+  @ApiPaginatedResponse(MembershipResponseDto)
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiForbiddenResponse({ description: NOT_ADMIN })
+  @ApiNotFoundResponse({ description: ORGANIZATION_NOT_FOUND })
+  async findMemberships(
+    @CurrentOrganizationId() organizationId: string,
+    @Query() query: PaginationQueryDto,
+  ): Promise<PaginatedResponse<MembershipResponse>> {
+    const page = await this.organizations.listMemberships(organizationId, { page: query.page, limit: query.limit });
+    return { ...page, items: page.items.map(toMembershipResponse) };
+  }
+}

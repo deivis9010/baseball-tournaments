@@ -5,17 +5,25 @@ import type { Page, PageRequest } from '../../../../src/common/database/page';
 import { AppError } from '../../../../src/common/errors/app-error';
 import { toExampleResponse } from '../../../../src/core/example/dto/example-response.dto';
 import { ExampleRepository } from '../../../../src/core/example/example.repository';
-import type { CreateExampleInput, ExampleRecord, UpdateExampleInput } from '../../../../src/core/example/example.types';
+import type { CreateExampleData, ExampleRecord, UpdateExampleInput } from '../../../../src/core/example/example.types';
 import { ExampleService } from '../../../../src/core/example/example.service';
 import { buildExampleInput } from '../../../builders/example.builder';
 
 const FAKE_ID = '665f1c2e8a1b2c3d4e5f6a7b';
 const MISSING_ID = '665f1c2e8a1b2c3d4e5f0000';
+const ORGANIZATION_ID = '665f1c2e8a1b2c3d4e5f6a70';
 const CREATED_AT = new Date('2026-01-15T10:00:00.000Z');
 const UPDATED_AT = new Date('2026-01-16T11:30:00.000Z');
 
 function buildRecord(overrides: Partial<ExampleRecord> = {}): ExampleRecord {
-  return { id: FAKE_ID, ...buildExampleInput(), createdAt: CREATED_AT, updatedAt: UPDATED_AT, ...overrides };
+  return {
+    id: FAKE_ID,
+    organizationId: ORGANIZATION_ID,
+    ...buildExampleInput(),
+    createdAt: CREATED_AT,
+    updatedAt: UPDATED_AT,
+    ...overrides,
+  };
 }
 
 type RepositoryPort = Pick<ExampleRepository, 'create' | 'findById' | 'findPage' | 'update' | 'delete'>;
@@ -23,11 +31,15 @@ type RepositoryPort = Pick<ExampleRepository, 'create' | 'findById' | 'findPage'
 /** A repository without a database: every method resolves to what the test sets. */
 function fakeRepository(): jest.Mocked<RepositoryPort> {
   return {
-    create: jest.fn((input: CreateExampleInput) => Promise.resolve(buildRecord(input))),
-    findById: jest.fn((_id: string) => Promise.resolve<ExampleRecord | null>(null)),
-    findPage: jest.fn((_request: PageRequest) => Promise.resolve<Page<ExampleRecord>>({ items: [], total: 0 })),
-    update: jest.fn((_id: string, _patch: UpdateExampleInput) => Promise.resolve<ExampleRecord | null>(null)),
-    delete: jest.fn((_id: string) => Promise.resolve(false)),
+    create: jest.fn((data: CreateExampleData) => Promise.resolve(buildRecord(data))),
+    findById: jest.fn((_organizationId: string, _id: string) => Promise.resolve<ExampleRecord | null>(null)),
+    findPage: jest.fn((_organizationId: string, _request: PageRequest) =>
+      Promise.resolve<Page<ExampleRecord>>({ items: [], total: 0 }),
+    ),
+    update: jest.fn((_organizationId: string, _id: string, _patch: UpdateExampleInput) =>
+      Promise.resolve<ExampleRecord | null>(null),
+    ),
+    delete: jest.fn((_organizationId: string, _id: string) => Promise.resolve(false)),
   };
 }
 
@@ -53,14 +65,15 @@ describe('ExampleService', () => {
     service = moduleRef.get(ExampleService);
   });
 
-  it('creates an example and returns its response', async () => {
+  it('creates an example in the organization and returns its response', async () => {
     const input = buildExampleInput();
 
-    const result = await service.create(input);
+    const result = await service.create(ORGANIZATION_ID, input);
 
-    expect(repository.create).toHaveBeenCalledWith(input);
+    expect(repository.create).toHaveBeenCalledWith({ ...input, organizationId: ORGANIZATION_ID });
     expect(result).toEqual({
       id: FAKE_ID,
+      organizationId: ORGANIZATION_ID,
       name: input.name,
       description: input.description,
       createdAt: CREATED_AT.toISOString(),
@@ -71,7 +84,7 @@ describe('ExampleService', () => {
   it('answers 409 EXAMPLE_NAME_TAKEN when create breaks the unique name', async () => {
     repository.create.mockRejectedValue(new DuplicateKeyError(['name']));
 
-    const error = await errorOf(service.create(buildExampleInput()));
+    const error = await errorOf(service.create(ORGANIZATION_ID, buildExampleInput()));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'EXAMPLE_NAME_TAKEN', status: 409 });
@@ -82,7 +95,7 @@ describe('ExampleService', () => {
     const original = new Error('fake failure');
     repository.create.mockRejectedValue(original);
 
-    const error = await errorOf(service.create(buildExampleInput()));
+    const error = await errorOf(service.create(ORGANIZATION_ID, buildExampleInput()));
 
     expect(error).toBe(original);
   });
@@ -91,14 +104,14 @@ describe('ExampleService', () => {
     const record = buildRecord();
     repository.findById.mockResolvedValue(record);
 
-    const result = await service.findById(FAKE_ID);
+    const result = await service.findById(ORGANIZATION_ID, FAKE_ID);
 
-    expect(repository.findById).toHaveBeenCalledWith(FAKE_ID);
+    expect(repository.findById).toHaveBeenCalledWith(ORGANIZATION_ID, FAKE_ID);
     expect(result).toEqual(toExampleResponse(record));
   });
 
   it('answers 404 EXAMPLE_NOT_FOUND when findById finds nothing', async () => {
-    const error = await errorOf(service.findById(MISSING_ID));
+    const error = await errorOf(service.findById(ORGANIZATION_ID, MISSING_ID));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'EXAMPLE_NOT_FOUND', status: 404 });
@@ -108,9 +121,9 @@ describe('ExampleService', () => {
     const records = [buildRecord(), buildRecord({ id: MISSING_ID })];
     repository.findPage.mockResolvedValue({ items: records, total: 7 });
 
-    const result = await service.findPage({ page: 2, limit: 2 });
+    const result = await service.findPage(ORGANIZATION_ID, { page: 2, limit: 2 });
 
-    expect(repository.findPage).toHaveBeenCalledWith({ page: 2, limit: 2 });
+    expect(repository.findPage).toHaveBeenCalledWith(ORGANIZATION_ID, { page: 2, limit: 2 });
     expect(result).toEqual({ items: records.map(toExampleResponse), total: 7, page: 2, limit: 2 });
   });
 
@@ -118,14 +131,14 @@ describe('ExampleService', () => {
     const record = buildRecord({ name: 'Renamed example' });
     repository.update.mockResolvedValue(record);
 
-    const result = await service.update(FAKE_ID, { name: 'Renamed example' });
+    const result = await service.update(ORGANIZATION_ID, FAKE_ID, { name: 'Renamed example' });
 
-    expect(repository.update).toHaveBeenCalledWith(FAKE_ID, { name: 'Renamed example' });
+    expect(repository.update).toHaveBeenCalledWith(ORGANIZATION_ID, FAKE_ID, { name: 'Renamed example' });
     expect(result).toEqual(toExampleResponse(record));
   });
 
   it('answers 404 EXAMPLE_NOT_FOUND when update finds nothing', async () => {
-    const error = await errorOf(service.update(MISSING_ID, { name: 'Fake name' }));
+    const error = await errorOf(service.update(ORGANIZATION_ID, MISSING_ID, { name: 'Fake name' }));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'EXAMPLE_NOT_FOUND', status: 404 });
@@ -134,7 +147,7 @@ describe('ExampleService', () => {
   it('answers 409 EXAMPLE_NAME_TAKEN when update breaks the unique name', async () => {
     repository.update.mockRejectedValue(new DuplicateKeyError(['name']));
 
-    const error = await errorOf(service.update(FAKE_ID, { name: 'Taken name' }));
+    const error = await errorOf(service.update(ORGANIZATION_ID, FAKE_ID, { name: 'Taken name' }));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'EXAMPLE_NAME_TAKEN', status: 409 });
@@ -145,7 +158,7 @@ describe('ExampleService', () => {
     const original = new Error('fake failure');
     repository.update.mockRejectedValue(original);
 
-    const error = await errorOf(service.update(FAKE_ID, { name: 'Fake name' }));
+    const error = await errorOf(service.update(ORGANIZATION_ID, FAKE_ID, { name: 'Fake name' }));
 
     expect(error).toBe(original);
   });
@@ -153,13 +166,13 @@ describe('ExampleService', () => {
   it('deletes an existing example', async () => {
     repository.delete.mockResolvedValue(true);
 
-    await service.delete(FAKE_ID);
+    await service.delete(ORGANIZATION_ID, FAKE_ID);
 
-    expect(repository.delete).toHaveBeenCalledWith(FAKE_ID);
+    expect(repository.delete).toHaveBeenCalledWith(ORGANIZATION_ID, FAKE_ID);
   });
 
   it('answers 404 EXAMPLE_NOT_FOUND when delete finds nothing', async () => {
-    const error = await errorOf(service.delete(MISSING_ID));
+    const error = await errorOf(service.delete(ORGANIZATION_ID, MISSING_ID));
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'EXAMPLE_NOT_FOUND', status: 404 });
@@ -172,7 +185,14 @@ describe('toExampleResponse', () => {
 
     const response = toExampleResponse(record);
 
-    expect(Object.keys(response).sort()).toEqual(['createdAt', 'description', 'id', 'name', 'updatedAt']);
+    expect(Object.keys(response).sort()).toEqual([
+      'createdAt',
+      'description',
+      'id',
+      'name',
+      'organizationId',
+      'updatedAt',
+    ]);
     expect(response).toMatchObject({ createdAt: '2026-01-15T10:00:00.000Z', updatedAt: '2026-01-16T11:30:00.000Z' });
   });
 
