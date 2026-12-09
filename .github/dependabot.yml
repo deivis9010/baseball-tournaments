@@ -34,6 +34,18 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    # Major updates held back on purpose. `ignore` only applies to version updates: security
+    # updates still open pull requests. Review these entries when the reason no longer holds.
+    ignore:
+      # TypeScript 7 (the Go compiler) is outside the peer range of typescript-eslint
+      # (`>=4.8.4 <6.1.0` in 8.74) and `npm ci` fails with ERESOLVE (PR #10, 2026-12-09).
+      # Remove once typescript-eslint, the Nest build and ts-jest support it.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # The types must match the Node major of the runtime (`engines`: Node 24), otherwise the
+      # compiler accepts APIs that do not exist at runtime. Bump together with `engines`.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     # Minor and patch updates are grouped by dependency type; majors stay as one pull request each.
     groups:
       npm-production:
