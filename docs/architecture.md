@@ -197,12 +197,16 @@ React, so the HTTP client's expiry hook can reach it; `SessionProvider` gives it
   retried with the new identity), then `GET /api/me`. **Sign out** never traps the user: it always
   clears the token, turns anonymous (`signedOut`) and broadcasts `signedOut`, then calls `logout` as
   best effort (`LOGOUT_TIMEOUT_MS`, 10 s: no answer counts as a failure). If the API does not confirm
-  it (any failure), the tab stores the non-sensitive `pendingLogout` flag in `sessionStorage` (chosen
-  in one place, `core/session/pending-logout.ts`) and the state carries `LOGOUT_UNCONFIRMED`, which
-  the sign in page shows. The next boot of that tab retries `logout` before any restore and stays
-  anonymous whatever the result (it clears the flag only on success). A new sign in (here or in
-  another tab) clears the flag and changes a sign in generation; a logout that fails after that
-  belongs to the old session and sets nothing, so it never revokes the new session on the next boot.
+  it (any failure), the tab stores the `pendingLogout` flag in `localStorage` (chosen in one place,
+  `core/session/pending-logout.ts`; only the marker `'1'`, never a token or account data) and the
+  state carries `LOGOUT_UNCONFIRMED`, which the sign in page shows. `localStorage` and not
+  `sessionStorage`, so a new tab, a reload of another tab or a browser restart also honors it: the
+  next boot of any tab retries `logout` before any restore and stays anonymous whatever the result (it
+  clears the flag only on success; a stale flag costs at most one extra, idempotent logout). Open tabs
+  already turned anonymous through the `signedOut` broadcast, so there is no `storage` listener. Every
+  way the cookie gets a new session clears the flag and changes a sign in generation: a sign in here,
+  a `signedIn` from another tab and a password change; a logout that fails after that belongs to the
+  old session and sets nothing, so it never revokes the new session on the next boot.
 - **Expiry:** the client's `onExpired` turns the state anonymous (`expired`); the guard of the current
   route redirects. There is no imperative `router.navigate`, so `app/session.ts` and the router do not
   import each other, and a user on a public page is not moved.
@@ -226,6 +230,48 @@ React, so the HTTP client's expiry hook can reach it; `SessionProvider` gives it
   authorization). From a `signedIn` until the tab knows its account again (authenticated or anonymous)
   they accept no token, and another account ends the session of that tab instead of switching it. This
   check is also the fallback when there is no `BroadcastChannel` or a message is missed.
+- **Account pages** (`core/auth/pages`): `/account` (`MyAccountPage`) and `/account/password`
+  (`ChangePasswordPage`) sit inside `RequireSession` without `allow`, so any signed-in account reaches
+  them; `/account` also has `passwordChangePath`. Organization roles belong to the domain, so core never
+  names them: the page receives a `RoleLabelResolver` (`core/auth/role-labels.ts`, role → translation
+  key or `undefined`) through router composition, and the app passes `leagueRoleLabel`
+  (`app/role-labels.ts`, the only place that maps `LEAGUE_ROLES` to the `roles.*` texts). Platform roles
+  (`superAdmin`) are generic and translated in core; an unknown role shows a generic text with its value.
+- **Password change:** `useSession().changePassword` → `PUT /api/me/password`. The API revokes every
+  session of the account and replies like a login (new access token, new refresh cookie). Same
+  account, so the controller stores the token with `set` (same generation: a request of this session
+  may still be retried with it, and a refresh that loses the race with the revoked cookie does not
+  expire the session), reloads `me` (clearing `mustChangePassword`, which releases the forced page) and
+  broadcasts `signedIn` so other tabs restore from the new cookie. A token that arrives after a sign out
+  or expiry, or with another `sub`, is dropped. Length and confirmation are checked in the form; a
+  policy rule from the API (`details.fields` of `newPassword`: `minLength`, `maxLength`,
+  `differsFromEmail`, `differsFromCurrent`) is shown next to the field, any other code (for example
+  `CURRENT_PASSWORD_INCORRECT`) above the form.
+  The request runs holding the `session-refresh` lock (`SessionConfig.runExclusive`, the same Web Lock
+  or in-tab queue as the refreshes): otherwise a refresh of any tab that reached the API first could
+  answer after the change and overwrite the new cookie with the revoked one, ending the session on the
+  next refresh. The lock is not reentrant, so the request is sent with `skipSessionRefresh` (a `401` is
+  thrown as is, without a refresh that would wait for the lock held by the change); on a `401` the
+  controller releases the lock, renews the token through `GET /api/me` and tries the change once more.
+  The request gives up after `PASSWORD_CHANGE_TIMEOUT_MS` (20 s, the server hashes the password) as
+  `NETWORK_ERROR`, so a hung change never holds the lock of every tab (`core/http/with-timeout.ts`, the
+  same helper as the refresh and logout timeouts). Accepted risk: if the server applied the change but
+  the answer was cut off, the new cookie never arrives and the next refresh ends the session; the user
+  signs in again with the new password.
+  The "password changed" notice of `/account` comes in the router state; the page copies it into
+  component state and replaces the history entry without it, so a reload or back/forward does not show
+  it again. Notices that describe a heading (`core/ui/Notice`) are not live regions, so they are
+  announced once, with the heading. On the sign in page a notice that appears after the form was
+  already shown without one (an unconfirmed logout, known up to `LOGOUT_TIMEOUT_MS` later) goes into an
+  always-present `role="status"` region instead, without describing the heading.
+- **Reset with a link** (`/reset-password#token=…`, public): the page reads the token from the
+  fragment once into component state, then removes it from the address (`history.replaceState` and a
+  `replace` navigation of the router) before any request; it is never logged or stored. Every token
+  failure is one answer, `PASSWORD_SETUP_TOKEN_INVALID`: the page says the link is not valid and hides
+  the form. A missing token gets its own message. On success the controller ends any session of the
+  tab (the API revoked the sessions of that account, and the tab may show another one, which would
+  bounce the sign in page), and the page goes to `/sign-in?passwordReset=1`, whose notice describes the
+  heading like the expired one.
 
 ## Shared contracts (`packages/contracts`)
 

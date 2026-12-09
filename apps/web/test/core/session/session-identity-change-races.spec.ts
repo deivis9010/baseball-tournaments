@@ -51,7 +51,8 @@ function createTab(accounts: readonly MeResponse[], first: MeResponse): Tab {
     isCurrentIdentity: (accessToken) => controller.isCurrentIdentity(accessToken),
   });
   const controller = createSessionController({
-    authApi: { login: vi.fn(), logout: vi.fn(() => Promise.resolve()) },
+    authApi: { login: vi.fn(), logout: vi.fn(() => Promise.resolve()), resetPassword: vi.fn() },
+    changePassword: vi.fn(),
     refreshSession: sessionConfig.refreshSession,
     loadMe: () => {
       const account = accounts.find((candidate) => fakeAccessToken(candidate.id) === tokenStore.get());

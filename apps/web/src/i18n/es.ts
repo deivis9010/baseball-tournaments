@@ -16,6 +16,7 @@ export const es = mergeMessages(coreEs, {
     home: 'Inicio',
     admin: 'Administración',
     publicSite: 'Sitio público',
+    account: 'Mi cuenta',
   },
   home: {
     title: 'Inicio',
@@ -29,11 +30,11 @@ export const es = mergeMessages(coreEs, {
       home: 'Ir a administración',
     },
   },
-  account: {
-    password: {
-      title: 'Cambiar contraseña',
-      pending: 'Debes cambiar tu contraseña antes de continuar. Esta pantalla estará disponible pronto.',
-    },
+  // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
+  roles: {
+    board: 'Directivo',
+    scorer: 'Anotador',
+    manager: 'Manager',
   },
 });
 

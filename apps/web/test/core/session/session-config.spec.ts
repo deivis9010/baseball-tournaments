@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AuthApi } from '../../../src/core/auth/auth-api';
 import { ApiError } from '../../../src/core/http/api-error';
-import type { CrossTabLock } from '../../../src/core/session/cross-tab-lock';
+import { type CrossTabLock, createCrossTabLock } from '../../../src/core/session/cross-tab-lock';
 import { createSessionConfig } from '../../../src/core/session/session-config';
 
 const NEW_TOKEN = 'fake-new-token';
@@ -143,5 +143,48 @@ describe('createSessionConfig', () => {
     const isAuth = config.isAuthRequest(path);
 
     expect(isAuth).toBe(false);
+  });
+});
+
+describe('createSessionConfig runExclusive', () => {
+  it('runs the task under the same lock as the refreshes', async () => {
+    const fake = countingLock();
+    const config = createSessionConfig({ onExpired: vi.fn(), authApi: authApiWith(vi.fn()), lock: fake.lock });
+
+    const result = await config.runExclusive(() => Promise.resolve('done'));
+
+    expect(result).toBe('done');
+    expect(fake.runs()).toBe(1);
+  });
+
+  it('makes a refresh asked for meanwhile wait until the task ends', async () => {
+    const order: string[] = [];
+    let finishTask: () => void = () => undefined;
+    const config = createSessionConfig({
+      onExpired: vi.fn(),
+      authApi: authApiWith(() => {
+        order.push('refresh');
+        return Promise.resolve({ accessToken: NEW_TOKEN, expiresIn: 900 });
+      }),
+      lock: createCrossTabLock('test-lock', undefined),
+    });
+    const task = config.runExclusive(
+      () =>
+        new Promise<void>((resolve) => {
+          order.push('task started');
+          finishTask = () => {
+            order.push('task ended');
+            resolve();
+          };
+        }),
+    );
+    const refresh = config.refreshSession();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    finishTask();
+    await Promise.all([task, refresh]);
+
+    expect(order).toEqual(['task started', 'task ended', 'refresh']);
   });
 });

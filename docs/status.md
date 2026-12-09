@@ -80,8 +80,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   organization the user is not a member of and 404 for another organization's resource; a super admin
   passes every organization check, even for an organization id that does not exist, so domain
   services must check that the organization exists before writing.
-- The web needs texts for the new validation constraint keys `differsFromEmail`, `differsFromCurrent`
-  and the membership `role` check (H6 task 13 or 14).
+- The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
+  `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
+  needs its text, with the first web form that creates memberships.
 - For H7: MongoDB indexes on Atlas (`autoIndex` or an explicit `syncIndexes` step), and `req.ip`
   behind the Cloudflare and Render proxies (trust proxy setting and the throttler tracker in
   `resolveThrottleTracker`).

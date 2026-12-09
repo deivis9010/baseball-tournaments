@@ -16,6 +16,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     home: 'Home',
     admin: 'Administration',
     publicSite: 'Public site',
+    account: 'My account',
   },
   home: {
     title: 'Home',
@@ -28,10 +29,9 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       home: 'Go to administration',
     },
   },
-  account: {
-    password: {
-      title: 'Change password',
-      pending: 'You must change your password before you continue. This screen is coming soon.',
-    },
+  roles: {
+    board: 'Board member',
+    scorer: 'Scorer',
+    manager: 'Manager',
   },
 });

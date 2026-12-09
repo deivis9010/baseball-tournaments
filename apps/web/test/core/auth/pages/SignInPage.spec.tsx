@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -147,13 +147,13 @@ describe('SignInPage', () => {
     expect(router.state.location.pathname).toBe('/admin');
   });
 
-  it('shows the expired notice as a status', async () => {
+  it('shows the expired notice without a live region, so it is announced only with the heading', async () => {
     renderSignIn('/sign-in?expired=1', createFakeSession().controller, 'en');
     await screen.findByLabelText('Email');
 
-    const notice = screen.getByRole('status');
+    const notice = screen.getByText('Your session has expired. Sign in again to continue.');
 
-    expect(notice).toHaveTextContent('Your session has expired. Sign in again to continue.');
+    expect(notice.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
   });
 
   it('describes the heading with the expired notice, so it is announced with the heading', async () => {
@@ -163,7 +163,9 @@ describe('SignInPage', () => {
     const heading = screen.getByRole('heading', { level: 1 });
 
     expect(heading).toHaveAccessibleDescription('Tu sesión expiró. Inicia sesión de nuevo para continuar.');
-    expect(heading.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id);
+    expect(heading.getAttribute('aria-describedby')).toBe(
+      screen.getByText('Tu sesión expiró. Inicia sesión de nuevo para continuar.').id,
+    );
   });
 
   it('does not describe the heading when there is no notice', async () => {
@@ -180,6 +182,62 @@ describe('SignInPage', () => {
 
     await screen.findByLabelText('Correo electrónico');
 
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tu sesión expiró. Inicia sesión de nuevo para continuar.')).not.toBeInTheDocument();
+  });
+
+  it('keeps an error after submitting as a live region', async () => {
+    const user = userEvent.setup();
+    const session = createFakeSession({
+      login: () => Promise.reject(new ApiError({ status: 401, code: 'INVALID_CREDENTIALS' })),
+    });
+    renderSignIn('/sign-in', session.controller);
+    await user.type(await screen.findByLabelText('Correo electrónico'), 'scorer@example.test');
+    await user.type(screen.getByLabelText('Contraseña'), 'not-a-real-password');
+
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El correo o la contraseña no son correctos');
+  });
+
+  it('announces an unconfirmed logout that arrives after the page in a live region, not on the heading', async () => {
+    let failLogout: () => void = () => undefined;
+    const session = createFakeSession({
+      me: buildMe(),
+      logout: () =>
+        new Promise<void>((_resolve, reject) => {
+          failLogout = () => {
+            reject(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+          };
+        }),
+    });
+    await session.controller.restore();
+    const signOut = session.controller.signOut();
+    renderSignIn('/sign-in', session.controller);
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' });
+    await screen.findByLabelText('Correo electrónico');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    await act(async () => {
+      failLogout();
+      await signOut;
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Cerramos tu sesión en este dispositivo/);
+    expect(heading).not.toHaveAccessibleDescription();
+  });
+
+  it('describes the heading, without a live region, when the unconfirmed logout is known on arrival', async () => {
+    const session = createFakeSession({
+      me: buildMe(),
+      logout: () => Promise.reject(new ApiError({ status: 0, code: 'NETWORK_ERROR' })),
+    });
+    await session.controller.restore();
+    await session.controller.signOut();
+    renderSignIn('/sign-in', session.controller);
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' });
+
+    expect(heading).toHaveAccessibleDescription(/Cerramos tu sesión en este dispositivo/);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });

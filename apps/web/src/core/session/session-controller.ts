@@ -1,4 +1,10 @@
-import type { LoginRequest, MeResponse } from '@baseball-tournaments/contracts/core';
+import type {
+  AccessTokenResponse,
+  ChangePasswordRequest,
+  LoginRequest,
+  MeResponse,
+  PasswordResetRequest,
+} from '@baseball-tournaments/contracts/core';
 
 import type { AuthApi } from '../auth/auth-api';
 import { ApiError } from '../http/api-error';
@@ -53,6 +59,26 @@ export interface SessionController {
    * (`LOGOUT_UNCONFIRMED`). It never rejects.
    */
   readonly signOut: () => Promise<void>;
+  /**
+   * Changes the password of the signed-in account. The API revokes every session of the account and
+   * returns a new access token (with a new refresh cookie) for this one. It is the same account, so
+   * the token renews the session (`set`, same generation) instead of starting a new identity; then the
+   * account is loaded again, which clears `mustChangePassword`, and the other tabs are told the cookie
+   * changed (`signedIn`), so they restore from it. Rejects with the `ApiError` of the change, and then
+   * nothing changes. If the session ended or changed while the request was in flight, the token is
+   * dropped.
+   *
+   * The request runs inside `runExclusive` (the refresh lock), so no refresh of any tab can answer
+   * after it with the revoked cookie. It does not refresh inside the lock: on a `401` it releases the
+   * lock, renews the token by loading the account through the HTTP client, and tries once more.
+   */
+  readonly changePassword: (body: ChangePasswordRequest) => Promise<void>;
+  /**
+   * Sets a password with a one-use setup link token. Rejects with the `ApiError` of the API. On success
+   * the API has revoked every session of that account; if this tab has a session (of that account or
+   * another one), it is ended like a sign out, so the user signs in again with the new password.
+   */
+  readonly resetPassword: (body: PasswordResetRequest) => Promise<void>;
   /** Hook for the HTTP client: the session could not be renewed. */
   readonly handleExpired: () => void;
   /**
@@ -66,7 +92,17 @@ export interface SessionController {
 }
 
 export interface SessionControllerOptions {
-  readonly authApi: Pick<AuthApi, 'login' | 'logout'>;
+  readonly authApi: Pick<AuthApi, 'login' | 'logout' | 'resetPassword'>;
+  /**
+   * Calls `PUT /api/me/password` through the client with the session, without refreshing on a `401`
+   * (see `changePassword` in `account-api.ts`).
+   */
+  readonly changePassword: (body: ChangePasswordRequest) => Promise<AccessTokenResponse>;
+  /**
+   * Runs a task holding the session refresh lock (`SessionConfig.runExclusive`). Defaults to running
+   * it at once, without a lock.
+   */
+  readonly runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
   /**
    * The lock-wrapped refresh of `createSessionConfig`, so a boot never races another tab's refresh.
    * The restore calls it with `acceptIdentityChange`, because it decides the account itself.
@@ -78,7 +114,7 @@ export interface SessionControllerOptions {
   readonly tokenStore?: AccessTokenStore;
   /** Opens the cross-tab channel; `undefined` when there is none. Defaults to `createSessionChannel`. */
   readonly openChannel?: () => SessionChannel | undefined;
-  /** Remembers an unconfirmed logout across reloads. Defaults to a `sessionStorage` flag. */
+  /** Remembers an unconfirmed logout across reloads and tabs. Defaults to a `localStorage` flag. */
   readonly pendingLogout?: PendingLogoutFlag;
 }
 
@@ -117,6 +153,8 @@ export function createSessionController({
   authApi,
   refreshSession,
   loadMe,
+  changePassword,
+  runExclusive = (task) => task(),
   tokenStore = accessTokenStore,
   openChannel = () => createSessionChannel(),
   pendingLogout = createPendingLogoutFlag(),
@@ -242,6 +280,47 @@ export function createSessionController({
     await loadAccount(current);
   }
 
+  async function signOut(): Promise<void> {
+    becomeAnonymous('signedOut');
+    channel?.post('signedOut');
+    const current = operation;
+    const signedInAs = signInGeneration;
+    try {
+      await authApi.logout();
+      pendingLogout.clear();
+    } catch {
+      if (signedInAs !== signInGeneration) {
+        // The user signed in again meanwhile: the new session replaced the cookie, so this failure
+        // is about the old one and must not revoke the new session on the next boot.
+        return;
+      }
+      // Any failure (no response, 403, 5xx, timeout): the cookie may still be valid. The next boot
+      // of this tab retries the logout before it would restore anything.
+      pendingLogout.set();
+      if (current === operation) {
+        const signOutError = new ApiError({ status: 0, code: WEB_ERROR_CODES.LOGOUT_UNCONFIRMED });
+        setState({ status: 'anonymous', reason: 'signedOut', signOutError });
+      }
+    }
+  }
+
+  /**
+   * Sends the password change holding the refresh lock. A `401` means the access token expired and
+   * nothing was changed: outside the lock, `loadMe` renews it through the HTTP client (or ends the
+   * session), then the change is tried once more. A second `401` is thrown.
+   */
+  async function requestPasswordChange(body: ChangePasswordRequest): Promise<AccessTokenResponse> {
+    try {
+      return await runExclusive(() => changePassword(body));
+    } catch (error: unknown) {
+      if (!(error instanceof ApiError) || error.status !== 401) {
+        throw error;
+      }
+    }
+    await loadMe();
+    return runExclusive(() => changePassword(body));
+  }
+
   function restore(): Promise<void> {
     return restoreSession();
   }
@@ -311,27 +390,39 @@ export function createSessionController({
         setState({ status: 'authenticated', me });
       }
     },
-    signOut: async () => {
-      becomeAnonymous('signedOut');
-      channel?.post('signedOut');
-      const current = operation;
-      const signedInAs = signInGeneration;
-      try {
-        await authApi.logout();
-        pendingLogout.clear();
-      } catch {
-        if (signedInAs !== signInGeneration) {
-          // The user signed in again meanwhile: the new session replaced the cookie, so this failure
-          // is about the old one and must not revoke the new session on the next boot.
-          return;
-        }
-        // Any failure (no response, 403, 5xx, timeout): the cookie may still be valid. The next boot
-        // of this tab retries the logout before it would restore anything.
-        pendingLogout.set();
-        if (current === operation) {
-          const signOutError = new ApiError({ status: 0, code: WEB_ERROR_CODES.LOGOUT_UNCONFIRMED });
-          setState({ status: 'anonymous', reason: 'signedOut', signOutError });
-        }
+    signOut,
+    changePassword: async (body) => {
+      if (state.status !== 'authenticated') {
+        throw new ApiError({ status: 401, code: WEB_ERROR_CODES.UNAUTHENTICATED });
+      }
+      const accountId = state.me.id;
+      const started = operation;
+      const response = await requestPasswordChange(body);
+      // Sign out, expiry or another tab's sign in while the request was in flight: this tab no longer
+      // holds that session, so the token is not stored. A token of another account is never stored
+      // either; the next request then renews the session from the new cookie, with its identity check.
+      if (started !== operation || readTokenSubject(response.accessToken) !== accountId) {
+        return;
+      }
+      const current = ++operation;
+      // The API replaced the cookie with a new session, like a sign in: a logout left unconfirmed
+      // (possibly by another tab, the flag is shared) belongs to the old one and must not revoke it.
+      signInGeneration++;
+      pendingLogout.clear();
+      // Same account (the API only bumped its token version): a renewal, so a request of this session
+      // that failed meanwhile may still be retried with it, and a refresh that loses the race with the
+      // revoked cookie does not end the session (see `createHttpClient`).
+      tokenStore.set(response.accessToken);
+      // The shared refresh cookie was replaced and every other session revoked: other tabs restore.
+      channel?.post('signedIn');
+      await loadAccount(current);
+    },
+    resetPassword: async (body) => {
+      await authApi.resetPassword(body);
+      // Whichever account this tab shows, end it here so the sign in page does not send the user
+      // back: the reset account must sign in with its new password (its sessions are already revoked).
+      if (state.status !== 'anonymous') {
+        void signOut();
       }
     },
     handleExpired: () => {

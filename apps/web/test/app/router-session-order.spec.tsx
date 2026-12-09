@@ -68,6 +68,6 @@ describe('session route guard order', () => {
     expect(heading).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
-    expect(screen.getByRole('status')).toHaveTextContent('Your session has expired. Sign in again to continue.');
+    expect(heading).toHaveAccessibleDescription('Your session has expired. Sign in again to continue.');
   });
 });

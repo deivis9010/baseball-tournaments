@@ -23,6 +23,14 @@ export interface SessionConfig {
    * counts as no session, unless `acceptIdentityChange` is set.
    */
   readonly refreshSession: (options?: RefreshSessionOptions) => Promise<string | null>;
+  /**
+   * Runs `task` holding the same cross-tab lock as `refreshSession`, so no refresh of any tab is in
+   * flight meanwhile. For a request that replaces the refresh cookie (the password change): a refresh
+   * that reached the API before it could otherwise answer after it and overwrite the new cookie with
+   * the revoked one. The lock is not reentrant: a request inside `task` must not trigger a refresh
+   * (send it with `skipSessionRefresh`).
+   */
+  readonly runExclusive: <T>(task: () => Promise<T>) => Promise<T>;
   /** Called once when the session cannot be renewed; not again until a new token is set (login). */
   readonly onSessionExpired: () => void;
   /**
@@ -75,6 +83,7 @@ export function createSessionConfig({
         }
         return response.accessToken;
       }),
+    runExclusive: (task) => lock.run(task),
     onSessionExpired: onExpired,
     isAuthRequest: (path) => AUTH_REQUEST_PATHS.includes(path),
   };

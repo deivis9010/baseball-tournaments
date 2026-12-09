@@ -1,6 +1,9 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import type { RouteObject } from 'react-router';
 
+import { ChangePasswordPage } from '../core/auth/pages/ChangePasswordPage';
+import { MyAccountPage } from '../core/auth/pages/MyAccountPage';
+import { ResetPasswordPage } from '../core/auth/pages/ResetPasswordPage';
 import { SignInPage } from '../core/auth/pages/SignInPage';
 import { AdminLayout } from '../core/layout/AdminLayout';
 import { MAIN_CONTENT_ID } from '../core/layout/main-content-id';
@@ -12,15 +15,18 @@ import { RequireSession } from '../core/session/RequireSession';
 import { canUseAdministration } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { adminNavItems, publicNavItems } from './nav-items';
-import { AccountPasswordPage } from './pages/AccountPasswordPage';
 import { AdminHomePage } from './pages/AdminHomePage';
 import { HomePage } from './pages/HomePage';
+import { leagueRoleLabel } from './role-labels';
 
 /** Paths the session flow moves between. */
 export const APP_PATHS = {
   SIGN_IN: '/sign-in',
   ADMIN_HOME: '/admin',
+  ACCOUNT: '/account',
   PASSWORD_CHANGE: '/account/password',
+  /** Public: the setup links built for the accounts point here (`/reset-password#token=...`). */
+  RESET_PASSWORD: '/reset-password',
 } as const;
 
 /** Root of every route: things that apply to all pages, around the matched layout. */
@@ -58,11 +64,33 @@ export const routes: RouteObject[] = [
                 element: <SignInPage appNameKey="app.name" defaultRedirect={APP_PATHS.ADMIN_HOME} />,
               },
               {
+                // Public: whoever opens a setup link has no session yet (or has another one).
+                path: APP_PATHS.RESET_PASSWORD,
+                element: <ResetPasswordPage appNameKey="app.name" signInPath={APP_PATHS.SIGN_IN} />,
+              },
+              {
+                // Any signed-in account, also without memberships; a pending password change goes first.
+                path: APP_PATHS.ACCOUNT,
+                element: (
+                  <RequireSession
+                    signInPath={APP_PATHS.SIGN_IN}
+                    passwordChangePath={APP_PATHS.PASSWORD_CHANGE}
+                    forbidden={<ForbiddenPage appNameKey="app.name" />}
+                  >
+                    <MyAccountPage
+                      appNameKey="app.name"
+                      changePasswordPath={APP_PATHS.PASSWORD_CHANGE}
+                      roleLabel={leagueRoleLabel}
+                    />
+                  </RequireSession>
+                ),
+              },
+              {
                 // No `passwordChangePath` here: the page is the target of that redirect.
                 path: APP_PATHS.PASSWORD_CHANGE,
                 element: (
                   <RequireSession signInPath={APP_PATHS.SIGN_IN} forbidden={<ForbiddenPage appNameKey="app.name" />}>
-                    <AccountPasswordPage />
+                    <ChangePasswordPage appNameKey="app.name" donePath={APP_PATHS.ACCOUNT} />
                   </RequireSession>
                 ),
               },

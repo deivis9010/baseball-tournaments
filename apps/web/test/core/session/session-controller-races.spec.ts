@@ -32,7 +32,8 @@ function createControlledTab(open: () => ReturnType<ReturnType<typeof createChan
     [fakeAccessToken(OTHER_USER_ID), buildMe({ id: OTHER_USER_ID, email: 'board@example.test' })],
   ]);
   const controller = createSessionController({
-    authApi: { login: vi.fn(), logout: vi.fn(() => Promise.resolve()) },
+    authApi: { login: vi.fn(), logout: vi.fn(() => Promise.resolve()), resetPassword: vi.fn() },
+    changePassword: vi.fn(),
     refreshSession: () =>
       new Promise<string | null>((resolve) => {
         pending.push(resolve);
@@ -113,7 +114,8 @@ describe('session controller races', () => {
     let finishMe: (me: MeResponse) => void = () => undefined;
     const tokenStore = createAccessTokenStore();
     const controller = createSessionController({
-      authApi: { login: vi.fn(), logout: vi.fn() },
+      authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+      changePassword: vi.fn(),
       refreshSession: () => Promise.resolve(fakeAccessToken(buildMe().id)),
       loadMe: () =>
         new Promise<MeResponse>((resolve) => {

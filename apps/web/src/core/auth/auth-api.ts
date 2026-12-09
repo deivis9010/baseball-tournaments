@@ -8,6 +8,7 @@ import {
 import { ApiError } from '../http/api-error';
 import { WEB_ERROR_CODES } from '../http/error-codes';
 import { createHttpClient } from '../http/http-client';
+import { withTimeout } from '../http/with-timeout';
 
 /** Calls of the session endpoints, which work with the refresh cookie instead of the access token. */
 export interface AuthApi {
@@ -69,24 +70,10 @@ export function createAuthApi({ baseUrl, fetchFn }: AuthApiConfig): AuthApi {
 
   /**
    * Posts to a session endpoint and gives up after `timeoutMs`: no answer is like a dropped
-   * connection (`NETWORK_ERROR`). A timer, not `AbortSignal.timeout`, so it is cleared once the
-   * answer arrives.
+   * connection (`NETWORK_ERROR`, see `withTimeout`).
    */
-  async function postWithTimeout(path: string, timeoutMs: number): Promise<unknown> {
-    const timeout = new AbortController();
-    const timer = setTimeout(() => {
-      timeout.abort(new DOMException('The request timed out.', 'TimeoutError'));
-    }, timeoutMs);
-    try {
-      return await client.post(path, { signal: timeout.signal });
-    } catch (error: unknown) {
-      if (timeout.signal.aborted) {
-        throw new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR });
-      }
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
+  function postWithTimeout(path: string, timeoutMs: number): Promise<unknown> {
+    return withTimeout(timeoutMs, (signal) => client.post(path, { signal }));
   }
 
   return {

@@ -1141,3 +1141,22 @@ describe('createHttpClient with a session', () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 });
+
+describe('createHttpClient with skipSessionRefresh', () => {
+  it('throws the 401 without refreshing, retrying or expiring the session', async () => {
+    const { fetchFn, calls } = fakeApi([NEW_TOKEN]);
+    const { client, store, refresh, onSessionExpired } = setup(fetchFn, () => Promise.resolve(NEW_TOKEN));
+
+    const error = await client
+      .put('/me/password', { body: {}, skipSessionRefresh: true })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(store.get()).toBe(OLD_TOKEN);
+    expect(store.isExpired()).toBe(false);
+  });
+});

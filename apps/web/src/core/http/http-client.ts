@@ -12,6 +12,12 @@ export interface RequestOptions {
   readonly query?: QueryParams;
   /** Cancels the request (for example on unmount). The abort error is re-thrown as is. */
   readonly signal?: AbortSignal;
+  /**
+   * When `true`, a `401` is thrown as is: no session refresh, no retry and no expiry. For a request
+   * sent while the caller holds the session refresh lock, where a refresh would wait for that same
+   * lock forever. The caller handles the `401` itself, after releasing the lock.
+   */
+  readonly skipSessionRefresh?: boolean;
 }
 
 export interface BodyRequestOptions extends RequestOptions {
@@ -339,6 +345,7 @@ export function createHttpClient({
         session !== undefined &&
         isUnauthenticated(error) &&
         options.signal?.aborted !== true &&
+        options.skipSessionRefresh !== true &&
         session.isAuthRequest?.(path) !== true &&
         // An expired session stays expired until a new token is set: its refresh cookie is likely revoked.
         !session.tokenStore.isExpired();

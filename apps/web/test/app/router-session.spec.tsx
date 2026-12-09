@@ -145,7 +145,9 @@ describe('session routes', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' });
     expect(router.state.location.pathname).toBe('/sign-in');
-    expect(heading).toHaveAccessibleDescription(/Cerramos tu sesión en este dispositivo/);
+    // The logout fails after the page arrived: the notice is announced by the live region.
+    expect(await screen.findByRole('status')).toHaveTextContent(/Cerramos tu sesión en este dispositivo/);
+    expect(heading).not.toHaveAccessibleDescription();
     expect(session.tokenStore.get()).toBeNull();
     expect(session.pendingLogout.isSet()).toBe(true);
   });

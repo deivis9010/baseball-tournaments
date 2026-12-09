@@ -1,4 +1,9 @@
+import type { PlatformRole } from '@baseball-tournaments/contracts/core';
+
 import type { WebErrorCode } from '../../http/error-codes';
+
+/** Names of the platform roles: one per role of the contracts. */
+type PlatformRoleNames = Readonly<Record<PlatformRole, string>>;
 
 /** Keys of the `errors` group: one text per known code, the generic fallback and the support reference. */
 type ErrorTexts = Readonly<Record<WebErrorCode | 'UNKNOWN' | 'reference', string>>;
@@ -36,6 +41,57 @@ export const coreEs = {
       emailRequired: 'Escribe tu correo electrónico.',
       passwordRequired: 'Escribe tu contraseña.',
       expired: 'Tu sesión expiró. Inicia sesión de nuevo para continuar.',
+      passwordReset: 'Tu contraseña se guardó. Inicia sesión con la contraseña nueva.',
+    },
+    account: {
+      title: 'Mi cuenta',
+      email: 'Correo electrónico',
+      name: 'Nombre',
+      noName: 'Sin nombre',
+      platformRoles: 'Roles de la plataforma',
+      organizations: 'Organizaciones',
+      organization: 'Organización {id}',
+      noOrganizations: 'Tu cuenta no tiene roles en ninguna organización.',
+      unknownRole: 'Rol no reconocido ({role})',
+      changePassword: 'Cambiar contraseña',
+      passwordChanged: 'Tu contraseña se cambió. Cerramos tus sesiones en los demás dispositivos.',
+      // `satisfies` makes a platform role without a name (or an extra key) fail typecheck.
+      platformRoleNames: {
+        superAdmin: 'Superadministrador',
+      } satisfies PlatformRoleNames,
+    },
+    password: {
+      newPassword: 'Contraseña nueva',
+      confirmPassword: 'Confirma la contraseña nueva',
+      help: 'Usa entre {min} y {max} caracteres. Una frase larga que recuerdes fácilmente es una buena opción.',
+      newRequired: 'Escribe la contraseña nueva.',
+      confirmRequired: 'Escribe otra vez la contraseña nueva.',
+      mismatch: 'Las contraseñas no coinciden.',
+      // Keys of the API constraints on `newPassword` (`details.fields[].constraints`).
+      constraints: {
+        minLength: 'La contraseña debe tener al menos {min} caracteres.',
+        maxLength: 'La contraseña debe tener como máximo {max} caracteres.',
+        differsFromEmail: 'La contraseña no puede ser tu correo electrónico.',
+        differsFromCurrent: 'La contraseña nueva debe ser distinta de la actual.',
+      },
+    },
+    changePassword: {
+      title: 'Cambiar contraseña',
+      required: 'Debes cambiar tu contraseña antes de continuar.',
+      currentPassword: 'Contraseña actual',
+      currentRequired: 'Escribe tu contraseña actual.',
+      submit: 'Guardar contraseña',
+      submitting: 'Guardando…',
+      cancel: 'Volver a mi cuenta',
+    },
+    resetPassword: {
+      title: 'Crear contraseña',
+      intro: 'Escribe la contraseña con la que iniciarás sesión.',
+      submit: 'Guardar contraseña',
+      submitting: 'Guardando…',
+      missingToken:
+        'Este enlace está incompleto. Abre el enlace completo que recibiste o pide uno nuevo a quien administra la plataforma.',
+      goToSignIn: 'Ir a iniciar sesión',
     },
   },
   pages: {

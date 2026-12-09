@@ -19,7 +19,7 @@ function throwingStorage(): Storage {
 describe('createPendingLogoutFlag', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   it('is not set at first', () => {
@@ -30,13 +30,19 @@ describe('createPendingLogoutFlag', () => {
     expect(set).toBe(false);
   });
 
-  it('stores only a marker in sessionStorage, so it survives a reload of the tab', () => {
+  it('stores only a marker in localStorage, so it survives a reload and reaches a new tab', () => {
     createPendingLogoutFlag().set();
 
     const afterReload = createPendingLogoutFlag();
 
-    expect(window.sessionStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('1');
+    expect(window.localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('1');
     expect(afterReload.isSet()).toBe(true);
+  });
+
+  it('never uses sessionStorage', () => {
+    createPendingLogoutFlag().set();
+
+    expect(window.sessionStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
   });
 
   it('is cleared', () => {
@@ -46,7 +52,7 @@ describe('createPendingLogoutFlag', () => {
     flag.clear();
 
     expect(flag.isSet()).toBe(false);
-    expect(window.sessionStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
   });
 
   it('keeps the flag in memory when the storage throws', () => {
@@ -60,8 +66,8 @@ describe('createPendingLogoutFlag', () => {
     expect(flag.isSet()).toBe(false);
   });
 
-  it('works in memory when sessionStorage cannot be reached', () => {
-    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+  it('works in memory when localStorage cannot be reached', () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
       throw new Error('Blocked.');
     });
     const flag = createPendingLogoutFlag();

@@ -1,8 +1,7 @@
-import './sign-in-page.css';
+import './auth-page.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import Alert from 'react-bootstrap/Alert';
 import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
@@ -16,6 +15,7 @@ import { SIGN_IN_PARAMS } from '../../session/RequireSession';
 import { safeRedirectPath } from '../../session/safe-redirect';
 import { useSession } from '../../session/use-session';
 import { ErrorAlert } from '../../ui/ErrorAlert';
+import { Notice } from '../../ui/Notice';
 import { LoadingStatus } from '../../ui/LoadingStatus';
 
 export interface SignInPageProps {
@@ -64,17 +64,33 @@ export function SignInPage({ appNameKey, defaultRedirect }: SignInPageProps) {
     }
   }, [error]);
 
+  const expired = searchParams.get(SIGN_IN_PARAMS.EXPIRED) === '1';
+  const passwordReset = searchParams.get(SIGN_IN_PARAMS.PASSWORD_RESET) === '1';
+  // A sign out the API did not confirm: the user is signed out here, and is told so.
+  const signOutError = state.status === 'anonymous' ? state.signOutError : undefined;
+  const notice = expired
+    ? t('auth.signIn.expired')
+    : passwordReset
+      ? t('auth.signIn.passwordReset')
+      : signOutError
+        ? translateError(signOutError, t)
+        : undefined;
+  const showNotice = notice !== undefined && state.status !== 'unknown';
+  // A notice shown with the form describes the heading, which gets the focus after the redirect
+  // (FocusOnNavigate), so screen readers announce why the user is here, once. A notice that appears
+  // after the form was already shown without one (an unconfirmed logout is known up to
+  // `LOGOUT_TIMEOUT_MS` after arriving) gets no focus: it goes into a live region instead, never both.
+  const [formShownWithoutNotice, setFormShownWithoutNotice] = useState(false);
+  if (!formShownWithoutNotice && state.status !== 'unknown' && state.status !== 'authenticated' && !showNotice) {
+    // Derived from what was already rendered: React re-renders at once, before the browser paints.
+    setFormShownWithoutNotice(true);
+  }
+  const noticeOnLoad = showNotice && !formShownWithoutNotice;
+  const noticeLater = showNotice && formShownWithoutNotice;
+
   if (state.status === 'authenticated') {
     return <Navigate to={safeRedirectPath(searchParams.get(SIGN_IN_PARAMS.NEXT), defaultRedirect)} replace />;
   }
-
-  const expired = searchParams.get(SIGN_IN_PARAMS.EXPIRED) === '1';
-  // A sign out the API did not confirm: the user is signed out here, and is told so.
-  const signOutError = state.status === 'anonymous' ? state.signOutError : undefined;
-  const notice = expired ? t('auth.signIn.expired') : signOutError ? translateError(signOutError, t) : undefined;
-  // The heading gets the focus after the redirect (FocusOnNavigate), so describing it by the notice
-  // makes screen readers announce why the user is here.
-  const showNotice = notice !== undefined && state.status !== 'unknown';
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,19 +116,27 @@ export function SignInPage({ appNameKey, defaultRedirect }: SignInPageProps) {
   }
 
   return (
-    <Container className="sign-in-page">
-      <h1 aria-describedby={showNotice ? noticeId : undefined}>{t('auth.signIn.title')}</h1>
+    <Container className="auth-page">
+      <h1 aria-describedby={noticeOnLoad ? noticeId : undefined}>{t('auth.signIn.title')}</h1>
       {state.status === 'unknown' ? (
         <LoadingStatus label={t('session.loading')} />
       ) : (
         <>
-          {showNotice ? (
-            <Alert id={noticeId} variant="warning" role="status">
+          {noticeOnLoad ? (
+            <Notice id={noticeId} variant={passwordReset && !expired ? 'success' : 'warning'}>
               {notice}
-            </Alert>
+            </Notice>
           ) : null}
+          {/* Always present, so a notice that appears in it later is announced as a change. */}
+          <div role="status">
+            {noticeLater ? (
+              <Notice id={noticeId} variant={passwordReset && !expired ? 'success' : 'warning'}>
+                {notice}
+              </Notice>
+            ) : null}
+          </div>
           {/* The summary receives the focus after a failed sign in; -1 keeps it out of the Tab order. */}
-          <div ref={errorRef} tabIndex={-1} className="sign-in-error">
+          <div ref={errorRef} tabIndex={-1} className="auth-page-error">
             {error !== null ? <ErrorAlert error={error} /> : null}
           </div>
           <Form noValidate onSubmit={(event) => void handleSubmit(event)}>

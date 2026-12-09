@@ -83,7 +83,8 @@ describe('identity window after another tab signs in', () => {
       });
       const apiClient = createApiClient({ sessionConfig, tokenStore, baseUrl: '/api', fetchFn });
       const controller = createSessionController({
-        authApi: { login: vi.fn(), logout: vi.fn() },
+        authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+        changePassword: vi.fn(),
         refreshSession: sessionConfig.refreshSession,
         loadMe: () => apiClient.get('/me') as Promise<MeResponse>,
         tokenStore,

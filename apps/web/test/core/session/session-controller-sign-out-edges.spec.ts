@@ -166,7 +166,8 @@ describe('session controller sign out edges', () => {
       let meFails = false;
       const secondStore = createAccessTokenStore();
       const second = createSessionController({
-        authApi: { login: vi.fn(), logout: vi.fn() },
+        authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+        changePassword: vi.fn(),
         refreshSession: () => Promise.resolve(fakeAccessToken(me.id)),
         loadMe: () => (meFails ? Promise.reject(failure) : Promise.resolve(me)),
         tokenStore: secondStore,
@@ -211,7 +212,8 @@ describe('session controller sign out edges', () => {
         isCurrentIdentity: (accessToken) => second.isCurrentIdentity(accessToken),
       });
       const second = createSessionController({
-        authApi: { login: vi.fn(), logout: vi.fn() },
+        authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+        changePassword: vi.fn(),
         refreshSession: sessionConfig.refreshSession,
         loadMe: () => Promise.resolve(secondStore.get() === fakeAccessToken(next.id) ? next : previous),
         tokenStore: secondStore,

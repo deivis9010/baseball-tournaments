@@ -85,7 +85,8 @@ describe('createSessionController', () => {
   it('is unavailable when the account cannot be loaded for lack of connection', async () => {
     const tokenStore = createAccessTokenStore();
     const controller = createSessionController({
-      authApi: { login: vi.fn(), logout: vi.fn() },
+      authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+      changePassword: vi.fn(),
       refreshSession: () => Promise.resolve('fake-token'),
       loadMe: () => Promise.reject(new ApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' })),
       tokenStore,
@@ -100,7 +101,8 @@ describe('createSessionController', () => {
   it('is anonymous and forgets the token when the account cannot be loaded', async () => {
     const tokenStore = createAccessTokenStore();
     const controller = createSessionController({
-      authApi: { login: vi.fn(), logout: vi.fn() },
+      authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+      changePassword: vi.fn(),
       refreshSession: () => Promise.resolve('fake-token'),
       loadMe: () => Promise.reject(new ApiError({ status: 200, code: 'UNEXPECTED_RESPONSE' })),
       tokenStore,
@@ -154,7 +156,12 @@ describe('createSessionController', () => {
     const failure = new ApiError({ status: 0, code: 'NETWORK_ERROR' });
     const tokenStore = createAccessTokenStore();
     const controller = createSessionController({
-      authApi: { login: () => Promise.resolve({ accessToken: 'fake-token', expiresIn: 900 }), logout: vi.fn() },
+      authApi: {
+        login: () => Promise.resolve({ accessToken: 'fake-token', expiresIn: 900 }),
+        logout: vi.fn(),
+        resetPassword: vi.fn(),
+      },
+      changePassword: vi.fn(),
       refreshSession: () => Promise.resolve(null),
       loadMe: () => Promise.reject(failure),
       tokenStore,
@@ -351,7 +358,8 @@ describe('createSessionController', () => {
       const first = createFakeSession({ signInAs: next, openChannel: hub.open });
       const secondStore = createAccessTokenStore();
       const second = createSessionController({
-        authApi: { login: vi.fn(), logout: vi.fn() },
+        authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+        changePassword: vi.fn(),
         refreshSession: () => Promise.resolve(fakeAccessToken(cookieAccount.id)),
         loadMe: () => Promise.resolve(secondStore.get() === fakeAccessToken(next.id) ? next : previous),
         tokenStore: secondStore,
@@ -398,7 +406,8 @@ describe('createSessionController', () => {
       const first = createFakeSession({ signInAs: next, openChannel: hub.open });
       const secondStore = createAccessTokenStore();
       const second = createSessionController({
-        authApi: { login: vi.fn(), logout: vi.fn() },
+        authApi: { login: vi.fn(), logout: vi.fn(), resetPassword: vi.fn() },
+        changePassword: vi.fn(),
         refreshSession: () => Promise.resolve(fakeAccessToken(cookieAccount.id)),
         loadMe: () => Promise.resolve(secondStore.get() === fakeAccessToken(next.id) ? next : previous),
         tokenStore: secondStore,

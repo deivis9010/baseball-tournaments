@@ -15,6 +15,8 @@ export const SIGN_IN_PARAMS = {
   NEXT: 'next',
   /** Present (`1`) when the session expired, so the page says why the user is there. */
   EXPIRED: 'expired',
+  /** Present (`1`) after a password was set with a setup link, so the page says it worked. */
+  PASSWORD_RESET: 'passwordReset',
 } as const;
 
 /** Builds the sign in address that comes back to `next`, marking an expired session. */

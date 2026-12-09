@@ -1,4 +1,4 @@
-import { fetchMe } from '../core/auth/account-api';
+import { changePassword, fetchMe } from '../core/auth/account-api';
 import { createAuthApi } from '../core/auth/auth-api';
 import { env } from '../core/config/env';
 import { createApiClient } from '../core/http/api-client';
@@ -30,4 +30,7 @@ export const sessionController = createSessionController({
   authApi,
   refreshSession: sessionConfig.refreshSession,
   loadMe: () => fetchMe(apiClient),
+  changePassword: (body) => changePassword(apiClient, body),
+  // The same lock as the refreshes: the change replaces the shared refresh cookie.
+  runExclusive: (task) => sessionConfig.runExclusive(task),
 });
