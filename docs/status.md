@@ -95,6 +95,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   because Jest 30.5.2, `test-exclude` 7 and `@nestjs/cli` 12.0.15, the latest releases, still ask for older
   majors. Remove the overrides once those packages depend on the patched versions (Dependabot does not
   edit them; see the [CI guide](guides/ci-and-branch-protection.md)).
+- Dependabot ignores major updates of `typescript` (TypeScript 7 breaks the `typescript-eslint` peer
+  range, PR #10) and of `@types/node` (pinned to the runtime major, Node 24). Revisit when
+  `typescript-eslint` supports TypeScript 7 or when `engines` moves to a new Node major
+  (`.github/dependabot.yml`).
 - Dependabot runs npm with its own Node version and `.npmrc` has `engine-strict=true`, so its npm
   updates may fail if that version is outside `engines` (Node `>=24 <25`). Watch the first Dependabot
   pull requests.
