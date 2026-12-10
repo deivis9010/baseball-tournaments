@@ -13,6 +13,9 @@ coverage/
 .env
 .env.*
 !.env.example
+# Local secrets of wrangler (Cloudflare Pages Functions)
+.dev.vars
+.dev.vars.*
 *.pem
 *.key
 

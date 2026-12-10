@@ -69,6 +69,7 @@ export default defineConfig(
   {
     name: 'project/web',
     files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/edge/**', 'apps/web/functions/**'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: { ...globals.browser } },
     rules: {
@@ -76,6 +77,13 @@ export default defineConfig(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
     },
+  },
+
+  {
+    // Pages Functions run in the Workers runtime: worker globals, no DOM and no React.
+    name: 'project/web-edge',
+    files: ['apps/web/edge/**/*.ts', 'apps/web/functions/**/*.ts'],
+    languageOptions: { globals: { ...globals.serviceworker } },
   },
 
   {
@@ -98,7 +106,14 @@ export default defineConfig(
 
   {
     name: 'project/generic-domain-boundary',
-    files: ['**/core/**/*.{ts,tsx}', '**/common/**/*.{ts,tsx}', 'packages/contracts/src/core/**/*.ts'],
+    files: [
+      '**/core/**/*.{ts,tsx}',
+      '**/common/**/*.{ts,tsx}',
+      'packages/contracts/src/core/**/*.ts',
+      // The web edge proxy is generic infrastructure too.
+      'apps/web/edge/**/*.ts',
+      'apps/web/functions/**/*.ts',
+    ],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { patterns: domainImportPatterns }],
     },

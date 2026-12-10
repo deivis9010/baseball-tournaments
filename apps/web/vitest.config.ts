@@ -14,7 +14,8 @@ export default mergeConfig(
       coverage: {
         provider: 'v8',
         reporter: ['text', 'lcov'],
-        include: ['src/**/*.{ts,tsx}'],
+        // `edge/` is the Pages Function proxy; `functions/` only wires it to the Pages router.
+        include: ['src/**/*.{ts,tsx}', 'edge/**/*.ts'],
         exclude: [
           'src/main.tsx',
           '**/*.d.ts',
