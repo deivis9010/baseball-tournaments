@@ -33,7 +33,7 @@ const config = {
   // `testTimeout` inside a project, so set there it silently fell back to 5 s.
   testTimeout: 20_000,
   // Entry points only wire the process (argv, env, exit code); their logic lives in tested functions.
-  collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/seed.ts', '!src/password-link.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/seed.ts', '!src/password-link.ts', '!src/sync-indexes.ts'],
   coverageDirectory: 'coverage',
   coverageThreshold: {
     global: { lines: 70, statements: 70, functions: 69, branches: 60 },

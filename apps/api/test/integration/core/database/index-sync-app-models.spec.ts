@@ -1,0 +1,99 @@
+// Must stay the first import: AppModule decides which modules to import when it is loaded.
+import '../../../helpers/set-production-env';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import type { INestApplicationContext } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import { AppModule } from '../../../../src/app.module';
+import { CommandContexts } from '../../../../src/core/cli/cli-command';
+import { runSyncIndexes } from '../../../../src/core/cli/sync-indexes.command';
+import { IndexSyncModule } from '../../../../src/core/database/index-sync.module';
+import { IndexSyncService } from '../../../../src/core/database/index-sync.service';
+import { AuditLog } from '../../../../src/core/audit-log/schemas/audit-log.schema';
+import { PasswordSetupToken } from '../../../../src/core/auth/schemas/password-setup-token.schema';
+import { RefreshToken } from '../../../../src/core/auth/schemas/refresh-token.schema';
+import { Membership } from '../../../../src/core/organizations/schemas/membership.schema';
+import { Organization } from '../../../../src/core/organizations/schemas/organization.schema';
+import { PlatformLock } from '../../../../src/core/users/schemas/platform-lock.schema';
+import { User } from '../../../../src/core/users/schemas/user.schema';
+import { captureOutput } from '../../../helpers/cli-fixtures';
+
+/** The models AppModule registers in production (no ExampleModule there). Add new ones here. */
+const PRODUCTION_MODELS = [
+  AuditLog.name,
+  Membership.name,
+  Organization.name,
+  PasswordSetupToken.name,
+  PlatformLock.name,
+  RefreshToken.name,
+  User.name,
+].sort((a, b) => a.localeCompare(b));
+
+/** The context the `sync-indexes` entry point opens, in production, on the test database. */
+describe('sync-indexes on AppModule in production (integration)', () => {
+  let contexts: CommandContexts;
+  let context: INestApplicationContext;
+  let connection: Connection;
+  let service: IndexSyncService;
+
+  beforeAll(async () => {
+    contexts = new CommandContexts(() => Promise.resolve(IndexSyncModule.forApp(AppModule)));
+    context = await contexts.open();
+    connection = context.get<Connection>(getConnectionToken(), { strict: false });
+    service = context.get(IndexSyncService);
+  });
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await contexts.closeAll();
+  });
+
+  it('syncs exactly the models AppModule registers', () => {
+    expect(service.modelNames()).toEqual(PRODUCTION_MODELS);
+    expect(service.modelNames()).toEqual([...connection.modelNames()].sort((a, b) => a.localeCompare(b)));
+  });
+
+  async function collectionNames(): Promise<string[]> {
+    const collections = await connection.listCollections();
+    return collections.map((collection) => collection.name).sort();
+  }
+
+  it('opens the connection without building indexes or creating collections', () => {
+    const config: unknown = connection.config;
+
+    expect(config).toMatchObject({ autoIndex: false, autoCreate: false });
+  });
+
+  it('reports the missing indexes of a fresh database without writing, then creates them with --apply', async () => {
+    const env = { ...process.env, CLI_ALLOW_PRODUCTION: 'true' };
+    const diffOutput = captureOutput();
+    const collectionsBefore = await collectionNames();
+
+    const diffExit = await runSyncIndexes({
+      env,
+      argv: ['--allow-production'],
+      output: diffOutput,
+      connect: () => Promise.resolve(service),
+    });
+    const collectionsAfterDiff = await collectionNames();
+    const applyExit = await runSyncIndexes({
+      env,
+      argv: ['--allow-production', '--apply'],
+      output: captureOutput(),
+      connect: () => Promise.resolve(service),
+    });
+
+    expect(collectionsBefore).toEqual([]);
+    expect(diffExit).toBe(0);
+    expect(collectionsAfterDiff).toEqual([]);
+    expect(diffOutput.lines.info.at(-1)).toMatch(/^Differences: .* Run again with --apply to sync them\.$/);
+    expect(applyExit).toBe(0);
+    const users = connection.model(User.name).collection;
+    expect(await collectionNames()).toContain(users.collectionName);
+    expect(await users.indexExists('email_1')).toBe(true);
+    const after = await service.run('diff');
+    expect(
+      after.models.every((model) => model.status === 'ok' && model.toCreate.length + model.toDrop.length === 0),
+    ).toBe(true);
+  });
+});
