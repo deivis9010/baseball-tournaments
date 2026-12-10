@@ -93,6 +93,29 @@ describe('buildLoggerParams', () => {
     expect(lines.join('')).not.toContain('fake-refresh-value');
   });
 
+  it('redacts the secret and the client IP headers of the edge proxy', async () => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({
+      req: {
+        headers: {
+          'x-edge-proxy-secret': 'fake-edge-proxy-secret-value',
+          'x-edge-client-ip': '203.0.113.77',
+          accept: 'application/json',
+        },
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged: unknown = JSON.parse(lines.join(''));
+    expect(logged).toMatchObject({
+      req: {
+        headers: { 'x-edge-proxy-secret': LOG_CENSOR, 'x-edge-client-ip': LOG_CENSOR, accept: 'application/json' },
+      },
+    });
+    expect(lines.join('')).not.toMatch(/fake-edge-proxy-secret-value|203\.0\.113\.77/);
+  });
+
   it('keeps the value of a MongoDB driver error out of a logged error', async () => {
     const lines: string[] = [];
     const stream = new Writable({

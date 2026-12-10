@@ -4,6 +4,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Model } from 'mongoose';
 import request from 'supertest';
+import { EDGE_CLIENT_IP_HEADER, EDGE_PROXY_SECRET_HEADER } from '../../src/common/security/edge-proxy-headers';
 import { Clock } from '../../src/common/time/clock';
 import { CORE_AUDIT_ACTIONS } from '../../src/core/audit-log/audit-actions';
 import { AuditLog } from '../../src/core/audit-log/schemas/audit-log.schema';
@@ -479,6 +480,72 @@ describe('Global rate limit on login (e2e)', () => {
     await send().expect(401);
 
     const response = await send();
+
+    expect(response.status).toBe(429);
+    expect(response.body).toEqual({ code: 'RATE_LIMIT_EXCEEDED' });
+  });
+});
+
+/** The test config allows 10 logins per client in 15 minutes; the 11th answers 429. */
+const AUTH_LIMIT = 10;
+/** Test-only fake secret of the edge proxy (32+ characters). Never a real key. */
+const FAKE_EDGE_SECRET = 'fake-edge-proxy-secret-xxxxxxxxxxxxxxxx';
+
+describe('Login rate limit behind the edge proxy (e2e)', () => {
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp({ config: { edgeProxy: { secret: FAKE_EDGE_SECRET } } });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const loginFrom = (clientIp: string): request.Test =>
+    request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set(EDGE_PROXY_SECRET_HEADER, FAKE_EDGE_SECRET)
+      .set(EDGE_CLIENT_IP_HEADER, clientIp)
+      .send({ email: 'nobody@example.test', password: 'fake' });
+
+  it('counts each client IP sent by the proxy in a bucket of its own', async () => {
+    for (let attempt = 0; attempt < AUTH_LIMIT; attempt += 1) {
+      await loginFrom('203.0.113.10').expect(401);
+    }
+
+    const blocked = await loginFrom('203.0.113.10');
+    const other = await loginFrom('203.0.113.20');
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body).toEqual({ code: 'RATE_LIMIT_EXCEEDED' });
+    expect(other.status).toBe(401);
+  });
+});
+
+describe('Login rate limit without the edge proxy secret (e2e)', () => {
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('ignores the edge headers, so changing the client IP header does not avoid the limit', async () => {
+    const loginAsClient = (attempt: number): request.Test =>
+      request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set(EDGE_PROXY_SECRET_HEADER, FAKE_EDGE_SECRET)
+        .set(EDGE_CLIENT_IP_HEADER, `203.0.113.${String(attempt + 1)}`)
+        .send({ email: 'nobody@example.test', password: 'fake' });
+    for (let attempt = 0; attempt < AUTH_LIMIT; attempt += 1) {
+      await loginAsClient(attempt).expect(401);
+    }
+
+    const response = await loginAsClient(AUTH_LIMIT);
 
     expect(response.status).toBe(429);
     expect(response.body).toEqual({ code: 'RATE_LIMIT_EXCEEDED' });
