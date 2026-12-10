@@ -16,6 +16,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     home: 'Home',
     admin: 'Administration',
     publicSite: 'Public site',
+    account: 'My account',
   },
   home: {
     title: 'Home',
@@ -27,5 +28,10 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     notFound: {
       home: 'Go to administration',
     },
+  },
+  roles: {
+    board: 'Board member',
+    scorer: 'Scorer',
+    manager: 'Manager',
   },
 });

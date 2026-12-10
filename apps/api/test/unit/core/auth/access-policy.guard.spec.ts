@@ -104,6 +104,23 @@ class FakeClassPolicyController {
   overridden(): void {
     return undefined;
   }
+
+  @Get('public')
+  @Public()
+  publicInside(): void {
+    return undefined;
+  }
+}
+
+/** A public controller: a handler with a policy inside it is misconfigured too. */
+@Public()
+@Controller('class-public')
+class FakeClassPublicController {
+  @Get('authenticated')
+  @Authenticated()
+  policyInside(): void {
+    return undefined;
+  }
 }
 
 function buildUser(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
@@ -265,6 +282,19 @@ describe('AccessPolicyGuard', () => {
       const error = errorOf(() => guard().canActivate(context));
 
       expect(error).toMatchObject({ code: 'FORBIDDEN' });
+    });
+
+    it.each([
+      ['a @Public handler inside a controller with a policy', FakeClassPolicyController, 'publicInside'],
+      ['a handler with a policy inside a @Public controller', FakeClassPublicController, 'policyInside'],
+    ])('refuses %s with an error that becomes a 500, even without a user', (_label, controller, method) => {
+      const context = routeContext(controller, method, requestOf(null, ORGANIZATION_A));
+
+      const error = errorOf(() => guard().canActivate(context));
+
+      expect(error).toBeInstanceOf(AccessPolicyMisconfiguredError);
+      expect(error).not.toBeInstanceOf(AppError);
+      expect((error as Error).message).toContain(`${controller.name}.${method}`);
     });
   });
 });

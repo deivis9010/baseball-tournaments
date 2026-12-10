@@ -1,3 +1,5 @@
+import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '@baseball-tournaments/contracts/core';
+
 import type { AccessTokenStore } from '../session/access-token-store';
 import { ApiError } from './api-error';
 import { WEB_ERROR_CODES } from './error-codes';
@@ -10,6 +12,12 @@ export interface RequestOptions {
   readonly query?: QueryParams;
   /** Cancels the request (for example on unmount). The abort error is re-thrown as is. */
   readonly signal?: AbortSignal;
+  /**
+   * When `true`, a `401` is thrown as is: no session refresh, no retry and no expiry. For a request
+   * sent while the caller holds the session refresh lock, where a refresh would wait for that same
+   * lock forever. The caller handles the `401` itself, after releasing the lock.
+   */
+  readonly skipSessionRefresh?: boolean;
 }
 
 export interface BodyRequestOptions extends RequestOptions {
@@ -43,14 +51,18 @@ export interface HttpClientSession {
   /**
    * Gets a new access token, or `null` when the session is lost. Pass it through a refresh
    * coordinator so concurrent `401`s share one refresh; `generation` is the store generation the
-   * caller belongs to, so the coordinator shares a refresh only within one session. A rejection is
-   * treated as `null`.
+   * caller belongs to, so the coordinator shares a refresh only within one session. A rejection with
+   * a transient `ApiError` (see `isTransientRefreshFailure`) is thrown to the caller without ending
+   * the session; any other rejection is treated as `null`.
    */
   readonly refreshSession: (generation: number) => Promise<string | null>;
   /** Called once when the session cannot be renewed; not again until a new token is set. */
   readonly onSessionExpired?: () => void;
-  /** Tells whether a path is the refresh request itself, which never triggers a refresh. Default: never. */
-  readonly isRefreshRequest?: (path: string) => boolean;
+  /**
+   * Tells whether a path is a session endpoint (login, refresh, logout, password reset), whose `401`
+   * never triggers a refresh. Default: none.
+   */
+  readonly isAuthRequest?: (path: string) => boolean;
 }
 
 export interface HttpClientConfig {
@@ -179,12 +191,43 @@ function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.code === WEB_ERROR_CODES.UNAUTHENTICATED);
 }
 
-async function settleOrNull(refresh: Promise<string | null>): Promise<string | null> {
+/**
+ * A refresh failure that says nothing about the session: no response (`NETWORK_ERROR`, status `0`),
+ * throttling (`429`) or a server or proxy error (`5xx`). The refresh cookie may still be valid, so the
+ * session is kept and the error is thrown to the caller; a later `401` tries the refresh again. Ending
+ * the session here would sign out a user at the field on every dropped connection.
+ */
+export function isTransientRefreshFailure(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500);
+}
+
+type RefreshOutcome =
+  | { readonly kind: 'settled'; readonly token: string | null }
+  | { readonly kind: 'unavailable'; readonly error: ApiError };
+
+/** An abort or a timeout (`AbortSignal.timeout`) of the refresh: no answer about the session. */
+function isAbortOrTimeout(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  // Read by name: a `DOMException` is not an `Error` instance in every runtime.
+  const { name } = error as { name?: unknown };
+  return name === 'AbortError' || name === 'TimeoutError';
+}
+
+async function settle(refresh: Promise<string | null>): Promise<RefreshOutcome> {
   try {
-    return await refresh;
-  } catch {
-    // Fail closed: a refresh that fails for any reason means the session is lost. The reason is not kept.
-    return null;
+    return { kind: 'settled', token: await refresh };
+  } catch (error: unknown) {
+    if (isTransientRefreshFailure(error)) {
+      return { kind: 'unavailable', error };
+    }
+    if (isAbortOrTimeout(error)) {
+      // The refresh was cut before any answer: like a dropped connection, the session is kept.
+      return { kind: 'unavailable', error: new ApiError({ status: 0, code: WEB_ERROR_CODES.NETWORK_ERROR }) };
+    }
+    // Fail closed: any other failure (a 403, a bug) means the session is lost. The reason is not kept.
+    return { kind: 'settled', token: null };
   }
 }
 
@@ -198,14 +241,23 @@ interface PreparedRequest {
 
 /**
  * Creates the client every API call goes through. It always sends the cookies (`credentials:
- * 'include'`), so it only accepts same-origin paths below `baseUrl`. It never logs.
+ * 'include'`), so it only accepts same-origin paths below `baseUrl`. Every request carries the CSRF
+ * header (`X-Requested-With: fetch`): the cookie endpoints require it and a cross-site form cannot set
+ * it. It never logs.
  *
  * With a `session`, it sends the access token and, on a `401`, refreshes the session once and retries
  * the request once with the new token. If the refresh yields no token, or the retry gets a `401`
  * again, it expires the session (clears the token, calls `onSessionExpired` once) and throws the
- * original `401` error. While expired, `401`s are thrown without a refresh until a new token is set.
- * If the session ends (logout or expiry) while a request or its refresh is in flight, the late result
- * is dropped and the original `401` is thrown: only a new login may start a session again.
+ * original `401` error. A transient refresh failure (`isTransientRefreshFailure`) is thrown as is and
+ * keeps the session. While expired, `401`s are thrown without a refresh until a new token is set.
+ *
+ * A request is retried only within the session generation it was sent in. If the session ends
+ * (logout or expiry) while the request or its refresh is in flight, the original `401` is thrown and
+ * nothing it gets back is stored, even when a new login (maybe of another user) has started
+ * meanwhile: a request is never replayed with another identity.
+ *
+ * Every method is retried, `POST` included: the API checks the access token before any handler runs,
+ * so a `401` means nothing was done and the single retry cannot apply a change twice.
  */
 export function createHttpClient({
   baseUrl,
@@ -215,7 +267,7 @@ export function createHttpClient({
 }: HttpClientConfig): HttpClient {
   async function send({ method, url, body, signal }: PreparedRequest, token: string | null): Promise<unknown> {
     // Built here, never from caller options, so callers cannot set or override any header.
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE };
     const init: RequestInit = { method, headers, credentials: 'include' };
     if (token !== null && token !== '') {
       headers.Authorization = `Bearer ${token}`;
@@ -250,27 +302,29 @@ export function createHttpClient({
   function startRefresh(
     activeSession: HttpClientSession,
     generation: number,
-  ): { result: Promise<string | null>; startGeneration: number } {
+  ): { result: Promise<RefreshOutcome>; startGeneration: number } {
     let promise: Promise<string | null>;
     try {
       promise = activeSession.refreshSession(generation);
     } catch {
       // Fail closed, like a rejection: a refresh that throws synchronously means the session is lost.
-      return { result: Promise.resolve(null), startGeneration: generation };
+      return { result: Promise.resolve({ kind: 'settled', token: null }), startGeneration: generation };
     }
     const startGeneration = refreshStarts.get(promise) ?? generation;
     refreshStarts.set(promise, startGeneration);
-    return { result: settleOrNull(promise), startGeneration };
+    return { result: settle(promise), startGeneration };
   }
 
   /**
    * Expires the session and notifies. Called only while the generation is the one the request saw
    * and the store is not expired, and `expire()` changes the generation, so every other request of
-   * that session drops out on its generation check: N failed requests notify once.
+   * that session drops out on its generation check: N failed requests notify once. As defense in
+   * depth it notifies only when `expire()` reports that this call ended the session.
    */
   function expire(activeSession: HttpClientSession): void {
-    activeSession.tokenStore.expire();
-    activeSession.onSessionExpired?.();
+    if (activeSession.tokenStore.expire()) {
+      activeSession.onSessionExpired?.();
+    }
   }
 
   async function request(method: Method, path: string, options: BodyRequestOptions = {}): Promise<unknown> {
@@ -291,30 +345,29 @@ export function createHttpClient({
         session !== undefined &&
         isUnauthenticated(error) &&
         options.signal?.aborted !== true &&
-        session.isRefreshRequest?.(path) !== true &&
+        options.skipSessionRefresh !== true &&
+        session.isAuthRequest?.(path) !== true &&
         // An expired session stays expired until a new token is set: its refresh cookie is likely revoked.
         !session.tokenStore.isExpired();
       if (!canRefresh) {
         throw error;
       }
       const { tokenStore } = session;
-      // Another request refreshed, or the user logged in again, while this one was in flight: reuse
-      // that token. It is current and the store is not expired, so it belongs to a live session.
+      // The session this request was sent with ended meanwhile (logout or expiry). Even if a new
+      // login started since, possibly of another user, the request is not replayed with it.
+      const refreshGeneration = tokenStore.generation();
+      if (refreshGeneration !== sentGeneration) {
+        throw error;
+      }
+      // Another request of this session refreshed while this one was in flight: reuse that token.
+      // Same generation, so it is a renewal of this identity, never a login (`start`).
       const currentToken = tokenStore.get();
       let newToken: string | null;
       if (currentToken !== null && currentToken !== sentToken) {
-        // TODO(H6): when the generation changed (logout plus a new login, possibly of another user),
-        // this retries the in-flight request with the new identity. Decide in H6 to not retry across
-        // generations (preferred) or to retry only idempotent methods.
         newToken = currentToken;
       } else {
-        // The session this request was sent with ended meanwhile (logout) and no new one started.
-        const refreshGeneration = tokenStore.generation();
-        if (refreshGeneration !== sentGeneration) {
-          throw error;
-        }
         const { result, startGeneration } = startRefresh(session, refreshGeneration);
-        newToken = await result;
+        const outcome = await result;
         // Fail closed: logout or expiry during the refresh (both change the generation) always wins
         // over its late result, and so does a refresh that started in a session that had already
         // ended when this request joined it. It is dropped and nobody is notified again.
@@ -322,9 +375,14 @@ export function createHttpClient({
         if (startGeneration !== generation || sentGeneration !== generation || tokenStore.isExpired()) {
           throw error;
         }
-        // A login always wins, whether the refresh returned a token or failed: a token set meanwhile
-        // (a login, or another refresh of this session) is kept and used for the retry, never
-        // overwritten, and a failed refresh does not expire it.
+        if (outcome.kind === 'unavailable') {
+          throw outcome.error;
+        }
+        newToken = outcome.token;
+        // A token set meanwhile in this same generation (another refresh of this session; a login
+        // calls `start`, which changes the generation) always wins, whether the refresh returned a
+        // token or failed: it is kept and used for the retry, never overwritten, and a failed
+        // refresh does not expire it.
         const latestToken = tokenStore.get();
         if (latestToken !== null && latestToken !== sentToken) {
           newToken = latestToken;

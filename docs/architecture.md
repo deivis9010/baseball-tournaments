@@ -23,11 +23,11 @@ Packages are imported by name and entry point, for example `@baseball-tournament
 The repository is built so that its generic part can later be extracted into a reusable starter
 ([ADR 0004](decisions/0004-generic-domain-boundary.md)).
 
-| Layer    | Generic                                                                              | Baseball                                               |
-| -------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| API      | `apps/api/src/core/` (config, database, health; auth, users… from H6), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
-| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)           | `apps/web/src/features/`                               |
-| Packages | `packages/contracts/src/core`                                                        | `packages/rules`, `packages/contracts/src/baseball`    |
+| Layer    | Generic                                                                                                    | Baseball                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| API      | `apps/api/src/core/` (config, database, health, users, auth, organizations, audit log, cli), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
+| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)                                 | `apps/web/src/features/`                               |
+| Packages | `packages/contracts/src/core`                                                                              | `packages/rules`, `packages/contracts/src/baseball`    |
 
 Generic code never imports domain code; ESLint fails otherwise. Domain code may import generic code.
 The generic "organization" is the league: memberships are `{ organizationId, role, scope? }`, where
@@ -80,7 +80,8 @@ reference module that `/new-module` copies.
 | `common/validation`           | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                                                                                                                                                                              |
 | `modules/` (domain)           | Baseball modules, from the domain phase                                                                                                                                                                                                                                    |
 
-Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
+Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md); auth, organizations and audit
+log: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## Request flow
 
@@ -122,33 +123,38 @@ before the request logger, so the filter logs them itself. The web shows transla
 
 ## Web folders (`apps/web/src`)
 
-| Folder               | Contains                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages        |
-| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)  |
-| `core/http`          | `createHttpClient`, `apiClient`, `ApiError`, client-only codes, guards and `translateError`     |
-| `core/session`       | In-memory access token store with session generation, single-flight refresh coordinator, config |
-| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`          |
-| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`           |
-| `core/ui`            | Shared components, for example `ErrorAlert`                                                     |
-| `core/pages`         | Generic pages, for example `NotFoundPage`                                                       |
-| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                 |
-| `app/`               | Composition: route tree, nav items, error boundary, app pages (home, admin placeholder)         |
-| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys             |
-| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet  |
+| Folder               | Contains                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                                               |
+| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                                         |
+| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                                      |
+| `core/auth`          | `createAuthApi` (login, refresh, logout, password reset without a session), `fetchMe`, `pages/SignInPage`                              |
+| `core/session`       | Token store, refresh, cross-tab lock and channel, session controller, `SessionProvider`, `RequireSession`, `safe-redirect`             |
+| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                                                 |
+| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                                                  |
+| `core/ui`            | Shared components, for example `ErrorAlert` and `LoadingStatus`                                                                        |
+| `core/pages`         | Generic pages: `NotFoundPage`, `ForbiddenPage`                                                                                         |
+| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                                        |
+| `app/`               | Composition: route tree, nav items, error boundary, app pages, `access.ts`, `session.ts` (`apiClient`, `authApi`, `sessionController`) |
+| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                                                    |
+| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                         |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
-`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md).
+`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md); the web
+session: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## Web request flow
 
 ```
-component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClient
-          ──▶ fetch /api/... with credentials and Authorization: Bearer <in-memory token>
+component ──▶ apiClient (app/session.ts, createApiClient) ──▶ createHttpClient
+          ──▶ fetch /api/... with credentials, X-Requested-With: fetch and Authorization: Bearer <in-memory token>
           ──▶ dev: Vite proxy /api ──▶ API on http://localhost:3000
           ◀── 2xx JSON ──▶ unknown body, narrowed by the caller
-          ◀── 401 ──▶ refresh coordinator (one refresh per session generation) ──▶ retry once
-                      no token or 401 again ──▶ session expired (notified once)
+          ◀── 401 ──▶ refresh coordinator (one refresh per session generation)
+                      ──▶ cross-tab Web Lock ──▶ POST /api/auth/refresh (cookie) ──▶ retry once
+                      no token or 401 again ──▶ session expired (onExpired notified once)
+                      no response, 429 or 5xx on refresh ──▶ error thrown, session kept
+                      session generation changed meanwhile ──▶ original 401, no retry
           ◀── error ──▶ parseErrorResponse ──▶ ApiError { status, code, details?, requestId? }
                         (no response → NETWORK_ERROR, body not { code } → UNEXPECTED_RESPONSE)
           ──▶ translateError / ErrorAlert ──▶ errors.<CODE> text in the current language
@@ -157,8 +163,117 @@ component ──▶ apiClient (core/http/api-client.ts) ──▶ createHttpClie
 The server `message` is never kept or shown, and `details` is kept only when it is a plain object.
 The codes the web knows (`WEB_ERROR_CODES`) are the contract codes (`ERROR_CODES`) plus the client-only
 `NETWORK_ERROR` and `UNEXPECTED_RESPONSE`. Bodies and `details` stay `unknown` until a guard typed from
-the contracts narrows them, for example `isValidationErrorDetails`. Until H6 the refresh is a stub that
-returns no token.
+the contracts narrows them, for example `isValidationErrorDetails`.
+
+Session rules of the web client:
+
+- The access token lives only in memory; the refresh token only in the `httpOnly` cookie.
+- Every request sends `X-Requested-With: fetch` (CSRF header required by refresh and logout).
+- Refreshes are single-flight in the tab and serialized across tabs with the Web Lock
+  `session-refresh` (rotated refresh tokens, shared cookie). Without Web Locks an in-tab queue is
+  used and cross-tab serialization is best-effort.
+- The token store has a session generation. `clear` (logout), `expire` and `start` (sign in or any
+  new identity, even without a logout first) change it; `set` (a refresh of the same session) does
+  not.
+- A request is retried once, any method: a `401` means the API did nothing. It is never retried if the
+  generation changed while it was in flight, so it is never replayed with another identity.
+- The refresh times out after `REFRESH_TIMEOUT_MS` (10 s) so a hung request does not hold the
+  cross-tab lock; the timeout, a dropped connection, `429` and `5xx` throw `NETWORK_ERROR` or the
+  error itself and keep the session. A `401` or a malformed body ends it.
+- A `401` from a session endpoint (`AUTH_PATHS`) never triggers a refresh.
+
+### Web session state and routes
+
+`createSessionController` (`core/session/session-controller.ts`) holds the session state outside
+React, so the HTTP client's expiry hook can reach it; `SessionProvider` gives it to the app and
+`useSession` reads it with `useSyncExternalStore`. `app/session.ts` composes it with the API client.
+
+| State           | When                                                                                    | `RequireSession` shows                                                                  |
+| --------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `unknown`       | Restoring: boot (silent refresh, then `GET /api/me`) or after another account signed in | `role="status"` loading text                                                            |
+| `unavailable`   | The restore got no response, `429`, `5xx` or a timeout: the cookie may still be valid   | The error and a retry button; retried on `online`                                       |
+| `anonymous`     | No session (`noSession`), signed out (`signedOut`) or expired (`expired`)               | Redirect to `/sign-in?next=<path+search>` (`&expired=1` when expired)                   |
+| `authenticated` | `me` loaded                                                                             | `mustChangePassword` → `/account/password`; `allow(me)` false → 403 page; else the page |
+
+- **Sign in** calls `login`, then `accessTokenStore.start` (new generation: nothing sent before is
+  retried with the new identity), then `GET /api/me`. **Sign out** never traps the user: it always
+  clears the token, turns anonymous (`signedOut`) and broadcasts `signedOut`, then calls `logout` as
+  best effort (`LOGOUT_TIMEOUT_MS`, 10 s: no answer counts as a failure). If the API does not confirm
+  it (any failure), the tab stores the `pendingLogout` flag in `localStorage` (chosen in one place,
+  `core/session/pending-logout.ts`; only the marker `'1'`, never a token or account data) and the
+  state carries `LOGOUT_UNCONFIRMED`, which the sign in page shows. `localStorage` and not
+  `sessionStorage`, so a new tab, a reload of another tab or a browser restart also honors it: the
+  next boot of any tab retries `logout` before any restore and stays anonymous whatever the result (it
+  clears the flag only on success; a stale flag costs at most one extra, idempotent logout). Open tabs
+  already turned anonymous through the `signedOut` broadcast, so there is no `storage` listener. Every
+  way the cookie gets a new session clears the flag and changes a sign in generation: a sign in here,
+  a `signedIn` from another tab and a password change; a logout that fails after that belongs to the
+  old session and sets nothing, so it never revokes the new session on the next boot.
+- **Expiry:** the client's `onExpired` turns the state anonymous (`expired`); the guard of the current
+  route redirects. There is no imperative `router.navigate`, so `app/session.ts` and the router do not
+  import each other, and a user on a public page is not moved.
+- **Redirects:** `next` passes `safeRedirectPath`: only a path with a single leading `/`, no
+  backslash, whitespace or control characters (also after one more percent-decoding) and on the same
+  origin; anything else goes to `/admin` (OWASP A01, open redirect).
+- **Administration:** `/admin` routes sit inside `RequireSession` with `canUseAdministration`
+  (`superAdmin` or at least one membership). It only decides what the web shows; the API authorizes
+  every request.
+- **Across tabs:** sign in and sign out are sent on the `BroadcastChannel` `session-events` (feature
+  detected, no account data in the message). `signedOut` clears the token of the other tabs; `signedIn`
+  clears it and restores the session from the shared cookie, so a tab never keeps acting as the previous
+  account. Only the restore's own refresh may accept another account (it passes
+  `acceptIdentityChange: true` to `refreshSession`); it then compares the `sub` with `me.id`: the same account stays
+  `authenticated` (the protected UI is not unmounted), another account goes `unknown` →
+  `authenticated` with the new `me`, and a failure changes the state as at boot. Every exit of a
+  restore either starts the restored token or clears the token, so the generation always changes and
+  a refresh the HTTP client started meanwhile is dropped: a request is never replayed as another
+  account. The HTTP client's refreshes always check the identity (`isCurrentIdentity`, which compares
+  the `sub` of the token with `me.id`; decoded only for this comparison, never trusted for
+  authorization). From a `signedIn` until the tab knows its account again (authenticated or anonymous)
+  they accept no token, and another account ends the session of that tab instead of switching it. This
+  check is also the fallback when there is no `BroadcastChannel` or a message is missed.
+- **Account pages** (`core/auth/pages`): `/account` (`MyAccountPage`) and `/account/password`
+  (`ChangePasswordPage`) sit inside `RequireSession` without `allow`, so any signed-in account reaches
+  them; `/account` also has `passwordChangePath`. Organization roles belong to the domain, so core never
+  names them: the page receives a `RoleLabelResolver` (`core/auth/role-labels.ts`, role → translation
+  key or `undefined`) through router composition, and the app passes `leagueRoleLabel`
+  (`app/role-labels.ts`, the only place that maps `LEAGUE_ROLES` to the `roles.*` texts). Platform roles
+  (`superAdmin`) are generic and translated in core; an unknown role shows a generic text with its value.
+- **Password change:** `useSession().changePassword` → `PUT /api/me/password`. The API revokes every
+  session of the account and replies like a login (new access token, new refresh cookie). Same
+  account, so the controller stores the token with `set` (same generation: a request of this session
+  may still be retried with it, and a refresh that loses the race with the revoked cookie does not
+  expire the session), reloads `me` (clearing `mustChangePassword`, which releases the forced page) and
+  broadcasts `signedIn` so other tabs restore from the new cookie. A token that arrives after a sign out
+  or expiry, or with another `sub`, is dropped. Length and confirmation are checked in the form; a
+  policy rule from the API (`details.fields` of `newPassword`: `minLength`, `maxLength`,
+  `differsFromEmail`, `differsFromCurrent`) is shown next to the field, any other code (for example
+  `CURRENT_PASSWORD_INCORRECT`) above the form.
+  The request runs holding the `session-refresh` lock (`SessionConfig.runExclusive`, the same Web Lock
+  or in-tab queue as the refreshes): otherwise a refresh of any tab that reached the API first could
+  answer after the change and overwrite the new cookie with the revoked one, ending the session on the
+  next refresh. The lock is not reentrant, so the request is sent with `skipSessionRefresh` (a `401` is
+  thrown as is, without a refresh that would wait for the lock held by the change); on a `401` the
+  controller releases the lock, renews the token through `GET /api/me` and tries the change once more.
+  The request gives up after `PASSWORD_CHANGE_TIMEOUT_MS` (20 s, the server hashes the password) as
+  `NETWORK_ERROR`, so a hung change never holds the lock of every tab (`core/http/with-timeout.ts`, the
+  same helper as the refresh and logout timeouts). Accepted risk: if the server applied the change but
+  the answer was cut off, the new cookie never arrives and the next refresh ends the session; the user
+  signs in again with the new password.
+  The "password changed" notice of `/account` comes in the router state; the page copies it into
+  component state and replaces the history entry without it, so a reload or back/forward does not show
+  it again. Notices that describe a heading (`core/ui/Notice`) are not live regions, so they are
+  announced once, with the heading. On the sign in page a notice that appears after the form was
+  already shown without one (an unconfirmed logout, known up to `LOGOUT_TIMEOUT_MS` later) goes into an
+  always-present `role="status"` region instead, without describing the heading.
+- **Reset with a link** (`/reset-password#token=…`, public): the page reads the token from the
+  fragment once into component state, then removes it from the address (`history.replaceState` and a
+  `replace` navigation of the router) before any request; it is never logged or stored. Every token
+  failure is one answer, `PASSWORD_SETUP_TOKEN_INVALID`: the page says the link is not valid and hides
+  the form. A missing token gets its own message. On success the controller ends any session of the
+  tab (the API revoked the sessions of that account, and the tab may show another one, which would
+  bounce the sign in page), and the page goes to `/sign-in?passwordReset=1`, whose notice describes the
+  heading like the expired one.
 
 ## Shared contracts (`packages/contracts`)
 
@@ -199,7 +314,7 @@ typecheck of both sides ([ADR 0008](decisions/0008-contracts-package.md)).
 Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Secure`, `SameSite=Lax`
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
 so the cookie works across browsers. The web keeps the access token only in memory
-([ADR 0007](decisions/0007-web-foundation.md)).
+([ADR 0007](decisions/0007-web-foundation.md)). Why each choice: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 | Endpoint                        | Guards                                                | Success                                         | Failure                                                                              |
 | ------------------------------- | ----------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |

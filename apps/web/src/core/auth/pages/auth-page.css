@@ -1,0 +1,4 @@
+/* A narrow form reads better on wide screens; on a phone it takes the full width. */
+.auth-page {
+  max-width: 32rem;
+}

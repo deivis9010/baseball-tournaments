@@ -1,3 +1,8 @@
 # Fake test JWT with an invalid signature ("fake-signature") in an e2e test; never a real token.
 # The test now builds it at runtime; this fingerprint only covers the commit that added the literal.
 2f5f37741525594f64cef37054cae4d6328e4018:apps/api/test/e2e/example.e2e-spec.ts:jwt:204
+
+# Invented reset-link tokens (base64url of readable phrases) in web tests; never real tokens.
+# The tests now build them at runtime; these fingerprints only cover the commit that added the literals.
+25adc8e7c1f864a0de25c412c1b734f03d7dd909:apps/web/test/core/auth/pages/ResetPasswordPage.spec.tsx:generic-api-key:17
+25adc8e7c1f864a0de25c412c1b734f03d7dd909:apps/web/test/core/auth/pages/password-pages-edges.spec.tsx:generic-api-key:17

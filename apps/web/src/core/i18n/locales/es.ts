@@ -1,4 +1,9 @@
+import type { PlatformRole } from '@baseball-tournaments/contracts/core';
+
 import type { WebErrorCode } from '../../http/error-codes';
+
+/** Names of the platform roles: one per role of the contracts. */
+type PlatformRoleNames = Readonly<Record<PlatformRole, string>>;
 
 /** Keys of the `errors` group: one text per known code, the generic fallback and the support reference. */
 type ErrorTexts = Readonly<Record<WebErrorCode | 'UNKNOWN' | 'reference', string>>;
@@ -21,10 +26,84 @@ export const coreEs = {
     adminBottomNav: 'Accesos rápidos de administración',
     adminNotice: 'Área de administración',
   },
+  session: {
+    loading: 'Cargando tu sesión…',
+    retry: 'Intentar de nuevo',
+    signOut: 'Cerrar sesión',
+  },
+  auth: {
+    signIn: {
+      title: 'Iniciar sesión',
+      email: 'Correo electrónico',
+      password: 'Contraseña',
+      submit: 'Iniciar sesión',
+      submitting: 'Iniciando sesión…',
+      emailRequired: 'Escribe tu correo electrónico.',
+      passwordRequired: 'Escribe tu contraseña.',
+      expired: 'Tu sesión expiró. Inicia sesión de nuevo para continuar.',
+      passwordReset: 'Tu contraseña se guardó. Inicia sesión con la contraseña nueva.',
+    },
+    account: {
+      title: 'Mi cuenta',
+      email: 'Correo electrónico',
+      name: 'Nombre',
+      noName: 'Sin nombre',
+      platformRoles: 'Roles de la plataforma',
+      organizations: 'Organizaciones',
+      organization: 'Organización {id}',
+      noOrganizations: 'Tu cuenta no tiene roles en ninguna organización.',
+      unknownRole: 'Rol no reconocido ({role})',
+      changePassword: 'Cambiar contraseña',
+      passwordChanged: 'Tu contraseña se cambió. Cerramos tus sesiones en los demás dispositivos.',
+      // `satisfies` makes a platform role without a name (or an extra key) fail typecheck.
+      platformRoleNames: {
+        superAdmin: 'Superadministrador',
+      } satisfies PlatformRoleNames,
+    },
+    password: {
+      newPassword: 'Contraseña nueva',
+      confirmPassword: 'Confirma la contraseña nueva',
+      help: 'Usa entre {min} y {max} caracteres. Una frase larga que recuerdes fácilmente es una buena opción.',
+      newRequired: 'Escribe la contraseña nueva.',
+      confirmRequired: 'Escribe otra vez la contraseña nueva.',
+      mismatch: 'Las contraseñas no coinciden.',
+      // Keys of the API constraints on `newPassword` (`details.fields[].constraints`).
+      constraints: {
+        minLength: 'La contraseña debe tener al menos {min} caracteres.',
+        maxLength: 'La contraseña debe tener como máximo {max} caracteres.',
+        differsFromEmail: 'La contraseña no puede ser tu correo electrónico.',
+        differsFromCurrent: 'La contraseña nueva debe ser distinta de la actual.',
+      },
+    },
+    changePassword: {
+      title: 'Cambiar contraseña',
+      required: 'Debes cambiar tu contraseña antes de continuar.',
+      currentPassword: 'Contraseña actual',
+      currentRequired: 'Escribe tu contraseña actual.',
+      submit: 'Guardar contraseña',
+      submitting: 'Guardando…',
+      cancel: 'Volver a mi cuenta',
+    },
+    resetPassword: {
+      title: 'Crear contraseña',
+      intro: 'Escribe la contraseña con la que iniciarás sesión.',
+      submit: 'Guardar contraseña',
+      submitting: 'Guardando…',
+      missingToken:
+        'Este enlace está incompleto. Abre el enlace completo que recibiste o pide uno nuevo a quien administra la plataforma.',
+      goToSignIn: 'Ir a iniciar sesión',
+    },
+  },
   pages: {
     notFound: {
       title: 'Página no encontrada',
       description: 'La página que buscas no existe o cambió de dirección.',
+      home: 'Ir al inicio',
+    },
+    forbidden: {
+      title: 'Sin acceso',
+      description:
+        'Tu cuenta no tiene permiso para ver esta sección. Si crees que es un error, pide acceso a quien administra la plataforma.',
       home: 'Ir al inicio',
     },
     error: {
@@ -67,6 +146,8 @@ export const coreEs = {
     MEMBERSHIP_EXISTS: 'El usuario ya tiene ese rol en la organización.',
     NETWORK_ERROR: 'No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.',
     UNEXPECTED_RESPONSE: 'El servidor respondió de forma inesperada. Inténtalo de nuevo más tarde.',
+    LOGOUT_UNCONFIRMED:
+      'Cerramos tu sesión en este dispositivo, pero no pudimos confirmarlo con el servidor. Lo intentaremos de nuevo la próxima vez que abras la aplicación en esta pestaña.',
     UNKNOWN: 'Ocurrió un error inesperado. Inténtalo de nuevo.',
     reference: 'Referencia: {id}',
   } satisfies ErrorTexts,

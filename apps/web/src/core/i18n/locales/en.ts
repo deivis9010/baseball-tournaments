@@ -17,10 +17,82 @@ export const coreEn: CoreMessages = {
     adminBottomNav: 'Administration quick links',
     adminNotice: 'Administration area',
   },
+  session: {
+    loading: 'Loading your session…',
+    retry: 'Try again',
+    signOut: 'Sign out',
+  },
+  auth: {
+    signIn: {
+      title: 'Sign in',
+      email: 'Email',
+      password: 'Password',
+      submit: 'Sign in',
+      submitting: 'Signing in…',
+      emailRequired: 'Enter your email.',
+      passwordRequired: 'Enter your password.',
+      expired: 'Your session has expired. Sign in again to continue.',
+      passwordReset: 'Your password was saved. Sign in with the new password.',
+    },
+    account: {
+      title: 'My account',
+      email: 'Email',
+      name: 'Name',
+      noName: 'No name',
+      platformRoles: 'Platform roles',
+      organizations: 'Organizations',
+      organization: 'Organization {id}',
+      noOrganizations: 'Your account has no roles in any organization.',
+      unknownRole: 'Unrecognized role ({role})',
+      changePassword: 'Change password',
+      passwordChanged: 'Your password was changed. We signed you out on your other devices.',
+      platformRoleNames: {
+        superAdmin: 'Super admin',
+      },
+    },
+    password: {
+      newPassword: 'New password',
+      confirmPassword: 'Confirm the new password',
+      help: 'Use between {min} and {max} characters. A long phrase that is easy for you to remember is a good choice.',
+      newRequired: 'Enter the new password.',
+      confirmRequired: 'Enter the new password again.',
+      mismatch: 'The passwords do not match.',
+      constraints: {
+        minLength: 'The password must have at least {min} characters.',
+        maxLength: 'The password must have at most {max} characters.',
+        differsFromEmail: 'The password cannot be your email.',
+        differsFromCurrent: 'The new password must be different from the current one.',
+      },
+    },
+    changePassword: {
+      title: 'Change password',
+      required: 'You must change your password before you continue.',
+      currentPassword: 'Current password',
+      currentRequired: 'Enter your current password.',
+      submit: 'Save password',
+      submitting: 'Saving…',
+      cancel: 'Back to my account',
+    },
+    resetPassword: {
+      title: 'Create a password',
+      intro: 'Enter the password you will use to sign in.',
+      submit: 'Save password',
+      submitting: 'Saving…',
+      missingToken:
+        'This link is incomplete. Open the full link you received or ask the platform administrator for a new one.',
+      goToSignIn: 'Go to sign in',
+    },
+  },
   pages: {
     notFound: {
       title: 'Page not found',
       description: 'The page you are looking for does not exist or has moved.',
+      home: 'Go to the home page',
+    },
+    forbidden: {
+      title: 'Access denied',
+      description:
+        'Your account does not have permission to see this section. If you think this is a mistake, ask the platform administrator for access.',
       home: 'Go to the home page',
     },
     error: {
@@ -62,6 +134,8 @@ export const coreEn: CoreMessages = {
     MEMBERSHIP_EXISTS: 'The user already has that role in the organization.',
     NETWORK_ERROR: 'Cannot reach the server. Check your internet connection and try again.',
     UNEXPECTED_RESPONSE: 'The server sent an unexpected response. Please try again later.',
+    LOGOUT_UNCONFIRMED:
+      'We signed you out on this device, but we could not confirm it with the server. We will try again the next time you open the app in this tab.',
     UNKNOWN: 'An unexpected error occurred. Please try again.',
     reference: 'Reference: {id}',
   },

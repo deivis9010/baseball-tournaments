@@ -43,28 +43,40 @@ describe('createRefreshCoordinator', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
-  it('resolves with null when the refresh rejects', async () => {
+  it('rejects every shared caller with the reason of the refresh', async () => {
     const pending = deferred();
+    const failure = new Error('refresh failed');
     const coordinator = createRefreshCoordinator(() => pending.promise);
 
-    const first = coordinator.refresh();
-    const second = coordinator.refresh();
-    pending.reject(new Error('refresh failed'));
+    const first = coordinator.refresh().catch((error: unknown) => error);
+    const second = coordinator.refresh().catch((error: unknown) => error);
+    pending.reject(failure);
 
-    expect(await Promise.all([first, second])).toEqual([null, null]);
+    expect(await Promise.all([first, second])).toEqual([failure, failure]);
   });
 
   it('starts a new refresh after a rejected one', async () => {
     const refresh = vi.fn().mockRejectedValueOnce(new Error('refresh failed')).mockResolvedValueOnce('token-2');
     const coordinator = createRefreshCoordinator(refresh as () => Promise<string | null>);
 
-    const first = await coordinator.refresh();
+    const first = await coordinator.refresh().catch(() => 'rejected');
     const second = await coordinator.refresh();
 
-    expect([first, second]).toEqual([null, 'token-2']);
+    expect([first, second]).toEqual(['rejected', 'token-2']);
   });
 
-  it('resolves with null and frees the slot when the refresh throws synchronously', async () => {
+  it('rejects with an Error when the refresh throws something that is not an Error', async () => {
+    const coordinator = createRefreshCoordinator(() => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the case under test.
+      throw 'not an error';
+    });
+
+    const error = await coordinator.refresh().catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it('rejects and frees the slot when the refresh throws synchronously', async () => {
     const refresh = vi
       .fn<() => Promise<string | null>>()
       .mockImplementationOnce(() => {
@@ -73,10 +85,11 @@ describe('createRefreshCoordinator', () => {
       .mockResolvedValueOnce('token-2');
     const coordinator = createRefreshCoordinator(refresh);
 
-    const first = await coordinator.refresh();
+    const first = await coordinator.refresh().catch((error: unknown) => error);
     const second = await coordinator.refresh();
 
-    expect([first, second]).toEqual([null, 'token-2']);
+    expect(first).toMatchObject({ message: 'bug' });
+    expect(second).toBe('token-2');
   });
 
   it('shares one refresh among concurrent calls of the same generation', async () => {

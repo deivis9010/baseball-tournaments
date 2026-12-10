@@ -41,14 +41,33 @@ function AdminIcon() {
   );
 }
 
+function AccountIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+    </svg>
+  );
+}
+
 /** Sections of the public site. Only what exists in H3; domain sections are added by `features/`. */
 export const publicNavItems: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.home', icon: <HomeIcon />, end: true },
   { to: '/admin', labelKey: 'nav.admin', icon: <AdminIcon /> },
 ];
 
-/** Sections of the administration area, plus the way back to the public site. */
+/** Sections of the administration area, the signed-in account and the way back to the public site. */
 export const adminNavItems: readonly NavItem[] = [
   { to: '/admin', labelKey: 'nav.admin', icon: <AdminIcon />, end: true },
+  { to: '/account', labelKey: 'nav.account', icon: <AccountIcon /> },
   { to: '/', labelKey: 'nav.publicSite', icon: <HomeIcon />, end: true },
 ];

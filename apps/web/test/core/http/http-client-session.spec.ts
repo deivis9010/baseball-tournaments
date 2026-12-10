@@ -318,6 +318,98 @@ describe('createHttpClient with a session', () => {
     expect(refreshSession).toHaveBeenCalledWith(store.generation());
   });
 
+  it.each([
+    ['a network failure', new ApiError({ status: 0, code: 'NETWORK_ERROR' })],
+    ['throttling', new ApiError({ status: 429, code: 'TOO_MANY_REQUESTS' })],
+    ['a server error', new ApiError({ status: 503, code: 'UNEXPECTED_RESPONSE' })],
+  ])('keeps the session and throws the refresh error after %s', async (_label: string, failure: ApiError) => {
+    const api = fakeApi([]);
+    const { client, store, onSessionExpired } = setup(api.fetchFn, () => Promise.reject(failure));
+
+    const error = await caught(client.get('/teams'));
+
+    expect(error).toBe(failure);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(store.isExpired()).toBe(false);
+    expect(store.get()).toBe(OLD_TOKEN);
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it.each(['TimeoutError', 'AbortError'])(
+    'keeps the session and throws NETWORK_ERROR when the refresh fails with %s',
+    async (name: string) => {
+      const api = fakeApi([]);
+      const { client, store, onSessionExpired } = setup(api.fetchFn, () =>
+        Promise.reject(new DOMException('cut', name)),
+      );
+
+      const error = await caught(client.get('/teams'));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+      expect(onSessionExpired).not.toHaveBeenCalled();
+      expect(store.isExpired()).toBe(false);
+    },
+  );
+
+  it('does not notify when the store reports the session was already expired', async () => {
+    const api = fakeApi([]);
+    const { client, store, onSessionExpired } = setup(api.fetchFn, () => Promise.resolve(null));
+    vi.spyOn(store, 'expire').mockReturnValue(false);
+
+    const error = await caught(client.get('/teams'));
+
+    expect(error).toMatchObject({ status: 401 });
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('expires the session when the refresh is rejected with a 403', async () => {
+    const api = fakeApi([]);
+    const { client, store, onSessionExpired } = setup(api.fetchFn, () =>
+      Promise.reject(new ApiError({ status: 403, code: 'FORBIDDEN' })),
+    );
+
+    const error = await caught(client.get('/teams'));
+
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(onSessionExpired).toHaveBeenCalledOnce();
+    expect(store.isExpired()).toBe(true);
+  });
+
+  it('shares one transient refresh failure among concurrent 401s without expiring', async () => {
+    const api = fakeApi([]);
+    const failure = new ApiError({ status: 0, code: 'NETWORK_ERROR' });
+    const { client, refresh, onSessionExpired } = setup(api.fetchFn, () => Promise.reject(failure));
+
+    const errors = await Promise.all([caught(client.get('/teams')), caught(client.get('/players'))]);
+
+    expect(errors).toEqual([failure, failure]);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('drops a transient refresh failure when the session ended during the refresh', async () => {
+    const api = fakeApi([]);
+    let failRefresh: (reason: ApiError) => void = () => undefined;
+    const { client, store, refresh } = setup(
+      api.fetchFn,
+      () =>
+        new Promise<string | null>((_resolve, reject) => {
+          failRefresh = reject;
+        }),
+    );
+    const pending = caught(client.get('/teams'));
+    await vi.waitFor(() => {
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+    store.clear();
+
+    failRefresh(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+  });
+
   it('expires the session without an onSessionExpired callback', async () => {
     const api = fakeApi([]);
     const store = createAccessTokenStore();
@@ -334,10 +426,10 @@ describe('createHttpClient with a session', () => {
     expect(error).toMatchObject({ status: 401 });
   });
 
-  it('does not refresh when the refresh request itself gets a 401', async () => {
+  it('does not refresh when a session endpoint gets a 401', async () => {
     const api = fakeApi([]);
     const { client, refresh, onSessionExpired } = setup(api.fetchFn, () => Promise.resolve(NEW_TOKEN), {
-      isRefreshRequest: (path) => path === '/auth/refresh',
+      isAuthRequest: (path) => path === '/auth/refresh',
     });
 
     const error = await caught(client.post('/auth/refresh'));
@@ -531,11 +623,11 @@ describe('createHttpClient with a session', () => {
     expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
   });
 
-  it('refreshes again after a new token is set on an expired session', async () => {
+  it('refreshes again after a new session starts on an expired session', async () => {
     const api = fakeApi([NEW_TOKEN]);
     const { client, store, refresh, onSessionExpired } = setup(api.fetchFn, () => Promise.resolve(null));
     await caught(client.get('/teams'));
-    store.set('fake-login-token');
+    store.start('fake-login-token');
     refresh.mockImplementation(() => Promise.resolve(NEW_TOKEN));
 
     const result = await client.get('/players');
@@ -631,18 +723,56 @@ describe('createHttpClient with a session', () => {
     expect(api.calls).toHaveLength(1);
   });
 
-  it('retries with the token of a login that happened after a logout while the request was in flight', async () => {
+  it('does not retry with the token of a login that happened after a logout while the request was in flight', async () => {
     const api = fakeApi(['fake-login-token']);
-    const { client, store, refresh } = setup(api.fetchFn, () => Promise.resolve(NEW_TOKEN));
-    const pending = client.get('/teams');
+    const { client, store, refresh, onSessionExpired } = setup(api.fetchFn, () => Promise.resolve(NEW_TOKEN));
+    const pending = caught(client.post('/teams', { body: { name: 'Team A' } }));
     store.clear();
-    store.set('fake-login-token');
+    store.start('fake-login-token');
 
-    const result = await pending;
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(api.calls).toHaveLength(1);
+    expect(store.get()).toBe('fake-login-token');
+  });
+
+  it('does not retry with the token of a login that happened after a logout during the refresh', async () => {
+    const api = fakeApi([NEW_TOKEN, 'fake-login-token']);
+    let finishRefresh: (token: string | null) => void = () => undefined;
+    const { client, store, refresh, onSessionExpired } = setup(
+      api.fetchFn,
+      () =>
+        new Promise<string | null>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const pending = caught(client.get('/teams'));
+    await vi.waitFor(() => {
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+    store.clear();
+    store.start('fake-login-token');
+
+    finishRefresh(NEW_TOKEN);
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401 });
+    expect(api.calls).toHaveLength(1);
+    expect(store.get()).toBe('fake-login-token');
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('retries a POST once after a refresh, because a 401 means the API did nothing', async () => {
+    const api = fakeApi([NEW_TOKEN]);
+    const { client } = setup(api.fetchFn, () => Promise.resolve(NEW_TOKEN));
+
+    const result = await client.post('/teams', { body: { name: 'Team A' } });
 
     expect(result).toEqual({ ok: true });
-    expect(refresh).not.toHaveBeenCalled();
-    expect(authorizationOf(api.calls[1])).toBe('Bearer fake-login-token');
+    expect(api.calls.map((call) => call.init.method)).toEqual(['POST', 'POST']);
   });
 
   it('does not expire a new login when the retry of the old session gets a 401', async () => {
@@ -665,7 +795,7 @@ describe('createHttpClient with a session', () => {
       expect(call).toBe(2);
     });
     store.clear();
-    store.set('fake-login-token');
+    store.start('fake-login-token');
 
     releaseRetry();
     const error = await pending;
@@ -709,7 +839,7 @@ describe('createHttpClient with a session', () => {
     await vi.waitFor(() => {
       expect(pre.joins()).toBe(2);
     });
-    pre.store.set('fake-login-token');
+    pre.store.start('fake-login-token');
 
     pre.finishRefresh(NEW_TOKEN);
     await Promise.all([beforeLogout, afterLogout]);
@@ -732,7 +862,7 @@ describe('createHttpClient with a session', () => {
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.start('fake-login-token');
 
     finishRefresh(null);
     await pending;
@@ -757,7 +887,7 @@ describe('createHttpClient with a session', () => {
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.start('fake-login-token');
     controller.abort();
 
     finishRefresh(NEW_TOKEN);
@@ -767,32 +897,47 @@ describe('createHttpClient with a session', () => {
     expect(store.get()).toBe('fake-login-token');
   });
 
-  it('retries once with the token of a login that happens while a refresh that will fail is in flight', async () => {
+  it('does not retry with the token of a login without logout that happens while a refresh that will fail is in flight', async () => {
     const api = fakeApi(['fake-login-token']);
     let finishRefresh: (token: string | null) => void = () => undefined;
-    const { client, store, refresh } = setup(
+    const { client, store, refresh, onSessionExpired } = setup(
       api.fetchFn,
       () =>
         new Promise<string | null>((resolve) => {
           finishRefresh = resolve;
         }),
     );
-    const pending = client.get('/teams');
+    const pending = caught(client.get('/teams'));
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.start('fake-login-token');
 
     finishRefresh(null);
-    const result = await pending;
+    const error = await pending;
 
-    expect(result).toEqual({ ok: true });
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
     expect(refresh).toHaveBeenCalledOnce();
-    expect(api.calls).toHaveLength(2);
-    expect(authorizationOf(api.calls[1])).toBe('Bearer fake-login-token');
+    expect(api.calls).toHaveLength(1);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(store.get()).toBe('fake-login-token');
   });
 
-  it('keeps a login that happens while a successful refresh is in flight and retries with it', async () => {
+  it('does not retry with the token of a login without logout that happens while the request is in flight', async () => {
+    const api = fakeApi(['fake-login-token']);
+    const { client, store, refresh } = setup(api.fetchFn, () => Promise.resolve(NEW_TOKEN));
+    const pending = caught(client.post('/teams', { body: { name: 'Team A' } }));
+    store.start('fake-login-token');
+
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401 });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(api.calls).toHaveLength(1);
+    expect(store.get()).toBe('fake-login-token');
+  });
+
+  it('keeps a login that happens while a successful refresh is in flight and retries with neither token', async () => {
     const api = fakeApi([NEW_TOKEN, 'fake-login-token']);
     let finishRefresh: (token: string | null) => void = () => undefined;
     const { client, store, refresh } = setup(
@@ -802,21 +947,44 @@ describe('createHttpClient with a session', () => {
           finishRefresh = resolve;
         }),
     );
+    const pending = caught(client.get('/teams'));
+    await vi.waitFor(() => {
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+    store.start('fake-login-token');
+
+    finishRefresh(NEW_TOKEN);
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401 });
+    expect(store.get()).toBe('fake-login-token');
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('retries with a token renewed in the same session while a refresh that will fail is in flight', async () => {
+    const api = fakeApi(['fake-renewed-token']);
+    let finishRefresh: (token: string | null) => void = () => undefined;
+    const { client, store, refresh } = setup(
+      api.fetchFn,
+      () =>
+        new Promise<string | null>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
     const pending = client.get('/teams');
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.set('fake-renewed-token');
 
-    finishRefresh(NEW_TOKEN);
-    await pending;
+    finishRefresh(null);
+    const result = await pending;
 
-    expect(store.get()).toBe('fake-login-token');
-    expect(authorizationOf(api.calls[1])).toBe('Bearer fake-login-token');
-    expect(api.calls.some((call) => authorizationOf(call) === `Bearer ${NEW_TOKEN}`)).toBe(false);
+    expect(result).toEqual({ ok: true });
+    expect(authorizationOf(api.calls[1])).toBe('Bearer fake-renewed-token');
   });
 
-  it('expires once without a second refresh when a login made during a failed refresh is rejected on the retry', async () => {
+  it('expires once without a second refresh when a token renewed during a failed refresh is rejected on the retry', async () => {
     const api = fakeApi([]);
     let finishRefresh: (token: string | null) => void = () => undefined;
     const { client, store, refresh, onSessionExpired } = setup(
@@ -830,7 +998,7 @@ describe('createHttpClient with a session', () => {
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.set('fake-renewed-token');
 
     finishRefresh(null);
     const error = await pending;
@@ -857,7 +1025,7 @@ describe('createHttpClient with a session', () => {
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    store.set('fake-login-token');
+    store.start('fake-login-token');
     controller.abort();
 
     finishRefresh(null);
@@ -971,5 +1139,24 @@ describe('createHttpClient with a session', () => {
     await client.get('/teams');
 
     expect(setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('createHttpClient with skipSessionRefresh', () => {
+  it('throws the 401 without refreshing, retrying or expiring the session', async () => {
+    const { fetchFn, calls } = fakeApi([NEW_TOKEN]);
+    const { client, store, refresh, onSessionExpired } = setup(fetchFn, () => Promise.resolve(NEW_TOKEN));
+
+    const error = await client
+      .put('/me/password', { body: {}, skipSessionRefresh: true })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(store.get()).toBe(OLD_TOKEN);
+    expect(store.isExpired()).toBe(false);
   });
 });

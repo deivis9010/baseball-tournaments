@@ -16,6 +16,7 @@ export const es = mergeMessages(coreEs, {
     home: 'Inicio',
     admin: 'Administración',
     publicSite: 'Sitio público',
+    account: 'Mi cuenta',
   },
   home: {
     title: 'Inicio',
@@ -28,6 +29,12 @@ export const es = mergeMessages(coreEs, {
     notFound: {
       home: 'Ir a administración',
     },
+  },
+  // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
+  roles: {
+    board: 'Directivo',
+    scorer: 'Anotador',
+    manager: 'Manager',
   },
 });
 

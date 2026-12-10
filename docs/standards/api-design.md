@@ -27,13 +27,18 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
 
 - Every route is protected by default. It declares either `@Public()` (reviewed) or exactly one access
   policy: `@Authenticated()`, `@PlatformRoles(...)`, `@OrganizationMember()`, `@OrganizationAdmin()` or
-  `@OrganizationRoles(...)`. A route without one answers `500` (fail closed) and fails the
-  route-coverage unit test.
+  `@OrganizationRoles(...)`. A route without one, with several, or public with a policy answers `500`
+  (fail closed) and fails the route-coverage unit test.
+- A policy on the controller is the default of its handlers; a policy on a handler replaces it (they
+  are not merged). Public routes go in controllers without a class policy.
 - Resources of an organization live under `/api/organizations/:organizationId/...`. The controller
   takes the id with `@CurrentOrganizationId()` and the service filters every query by it.
 - Two different answers for "another organization": the route names an organization the account does
   not belong to → `403 FORBIDDEN`; the resource exists but belongs to another organization →
   `404 <RESOURCE>_NOT_FOUND`, the same as a missing one, so nothing about it leaks.
+- A `superAdmin` passes the organization policies for any id, even one that does not exist, so a service
+  that writes under an organization checks that it exists first
+  ([ADR 0010](../decisions/0010-authentication-and-organizations.md)).
 
 ## Payloads
 

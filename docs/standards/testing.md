@@ -68,7 +68,7 @@ contract, run `npm run typecheck`, check that the API (`implements`, `satisfies`
 - Every endpoint has e2e tests for: success, validation error, no session (`401`), wrong role (`403`),
   an organization the account does not belong to (`403 FORBIDDEN`) and a resource of another
   organization reached through the account's own organization route (`404 <RESOURCE>_NOT_FOUND`).
-  `test/e2e/example.e2e-spec.ts` is the model. Every route declares an access policy;
-  `test/unit/route-access-coverage.spec.ts` fails otherwise.
+  `test/e2e/example.e2e-spec.ts` is the model. Every route declares either `@Public()` or exactly one
+  access policy; `test/unit/route-access-coverage.spec.ts` fails otherwise.
 - Test data is invented. Never use real names, phones or CURPs; use builders that generate fake ones.
 - No `.only` or skipped tests in committed code without a `TODO` with the reason.

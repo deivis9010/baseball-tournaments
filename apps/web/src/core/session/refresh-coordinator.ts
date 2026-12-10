@@ -1,8 +1,9 @@
 /** Shares one session refresh among every caller that needs it at the same time. */
 export interface RefreshCoordinator {
   /**
-   * Resolves with the new access token, or `null` when the session is lost. Never rejects: a failed
-   * refresh (network error, `401`, a bug) is treated as a lost session, so callers fail closed.
+   * Resolves with the new access token, or `null` when the session is lost. Rejects like the wrapped
+   * refresh (also when it throws synchronously), with the same reason for every caller that shared
+   * it: the HTTP client decides which failures end the session (see `createHttpClient`).
    *
    * `generation` identifies the session the caller belongs to. A refresh in flight is shared only
    * with callers of the same generation; a caller of another one starts its own refresh, so a refresh
@@ -11,12 +12,12 @@ export interface RefreshCoordinator {
   refresh(generation?: number): Promise<string | null>;
 }
 
-async function refreshOrNull(refresh: () => Promise<string | null>): Promise<string | null> {
+/** Calls `refresh`, turning a synchronous throw into a rejection so the slot is always freed. */
+function startRefresh(refresh: () => Promise<string | null>): Promise<string | null> {
   try {
-    return await refresh();
-  } catch {
-    // The reason is dropped on purpose: it may contain a token or server details.
-    return null;
+    return refresh();
+  } catch (error: unknown) {
+    return Promise.reject(error instanceof Error ? error : new Error('Refresh failed.'));
   }
 }
 
@@ -44,7 +45,7 @@ export function createRefreshCoordinator(refresh: () => Promise<string | null>):
       // generation may have taken it meanwhile.
       const current: InFlightRefresh = {
         generation,
-        promise: refreshOrNull(refresh).finally(() => {
+        promise: startRefresh(refresh).finally(() => {
           if (inFlight === current) {
             inFlight = null;
           }
