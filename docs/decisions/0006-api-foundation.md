@@ -93,7 +93,9 @@ several of them close security gaps (OWASP A02, A05, A09, A10) that are easy to 
 - **`core/example`** is the layered pattern that `/new-module` copies (controller → service →
   repository → schema). AppModule imports it only when `NODE_ENV` is `development` or `test`, through
   `importInNodeEnvs` (an allow-list decided on the validated `NODE_ENV`), so it does not exist in
-  production. Its routes are public until the session guard of H6 (`TODO(H6)`).
+  production. Its routes are public until the session guard of H6.
+  _Note (H6, 2026-12-09): done. It moved to `/api/organizations/:organizationId/examples`, scoped by
+  organization behind the global guards, see [ADR 0010](0010-authentication-and-organizations.md)._
 - Absent is not `null`: optional body fields use `@IsOptionalButNotNull()`, and PATCH DTOs use
   `PartialType(..., { skipNullProperties: false })`, so an explicit `null` is rejected instead of being
   stored.
@@ -147,5 +149,7 @@ several of them close security gaps (OWASP A02, A05, A09, A10) that are easy to 
 - Queries with real operators must be wrapped in `mongoose.trusted()`; filters on unknown keys throw.
 - Swagger cannot be opened over a plain-http LAN IP; use `localhost`.
 - New secrets in requests must be added to `LOG_REDACT_PATHS` (H6: auth).
+  _Note (H6, 2026-12-09): done; `*.currentPassword`, `*.newPassword`, `*.passwordHash`, `*.tokenHash`,
+  `*.accessToken` and `*.refreshToken` were added ([ADR 0010](0010-authentication-and-organizations.md))._
 - Revisit the Jest VM modules flag in H5. Field encryption is pending (see [status](../status.md)).
   _Note (H5, 2026-12-06): see the note in Toolchain; CI runs the flag on Linux (`ubuntu-24.04`)._

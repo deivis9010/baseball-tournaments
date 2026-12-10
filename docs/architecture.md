@@ -23,11 +23,11 @@ Packages are imported by name and entry point, for example `@baseball-tournament
 The repository is built so that its generic part can later be extracted into a reusable starter
 ([ADR 0004](decisions/0004-generic-domain-boundary.md)).
 
-| Layer    | Generic                                                                              | Baseball                                               |
-| -------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| API      | `apps/api/src/core/` (config, database, health; auth, users… from H6), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
-| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)           | `apps/web/src/features/`                               |
-| Packages | `packages/contracts/src/core`                                                        | `packages/rules`, `packages/contracts/src/baseball`    |
+| Layer    | Generic                                                                                                    | Baseball                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| API      | `apps/api/src/core/` (config, database, health, users, auth, organizations, audit log, cli), `src/common/` | `apps/api/src/modules/` (leagues, tournaments, teams…) |
+| Web      | `apps/web/src/core/` (HTTP client, session, layouts, i18n base, shared UI)                                 | `apps/web/src/features/`                               |
+| Packages | `packages/contracts/src/core`                                                                              | `packages/rules`, `packages/contracts/src/baseball`    |
 
 Generic code never imports domain code; ESLint fails otherwise. Domain code may import generic code.
 The generic "organization" is the league: memberships are `{ organizationId, role, scope? }`, where
@@ -80,7 +80,8 @@ reference module that `/new-module` copies.
 | `common/validation`           | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                                                                                                                                                                              |
 | `modules/` (domain)           | Baseball modules, from the domain phase                                                                                                                                                                                                                                    |
 
-Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md).
+Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md); auth, organizations and audit
+log: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## Request flow
 
@@ -139,7 +140,8 @@ before the request logger, so the filter logs them itself. The web shows transla
 | `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                         |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
-`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md).
+`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md); the web
+session: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## Web request flow
 
@@ -312,7 +314,7 @@ typecheck of both sides ([ADR 0008](decisions/0008-contracts-package.md)).
 Short-lived JWT access token plus a rotated refresh token in an `httpOnly`, `Secure`, `SameSite=Lax`
 cookie ([ADR 0002](decisions/0002-technology-stack.md)). Web and API share a domain or a `/api` proxy
 so the cookie works across browsers. The web keeps the access token only in memory
-([ADR 0007](decisions/0007-web-foundation.md)).
+([ADR 0007](decisions/0007-web-foundation.md)). Why each choice: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 | Endpoint                        | Guards                                                | Success                                         | Failure                                                                              |
 | ------------------------------- | ----------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |

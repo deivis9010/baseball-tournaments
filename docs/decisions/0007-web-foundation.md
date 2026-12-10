@@ -84,7 +84,10 @@ ends up in the JavaScript sent to the browser.
   requests fail together, and while expired a `401` is thrown without a new refresh until a token is
   set again.
 - In H3 `sessionConfig` is a stub (refresh returns `null`, expiry does nothing); the real behavior is
-  H6 work, marked `TODO(H6)`.
+  H6 work.
+  _Note (H6, 2026-12-09): done. The store also has `start` for a new identity (sign in or another
+  account): it changes the generation like `clear` and `expire`, while `set` stays for a refresh of the
+  same session, see [ADR 0010](0010-authentication-and-organizations.md)._
 
 ### Routing
 
@@ -154,7 +157,12 @@ ends up in the JavaScript sent to the browser.
 - **H6:** call the real refresh endpoint (with CSRF protection on that request), match it in
   `isRefreshRequest`, make sign in call `accessTokenStore.set`, clear state and redirect on expiry,
   guard the admin routes, and decide the retry policy across session generations (do not retry, or
-  retry only idempotent methods).
+  retry only idempotent methods). Done in H6: the refresh sends `X-Requested-With: fetch` and is
+  serialized across tabs with a Web Lock; sign in calls `start`; expiry turns the session anonymous and
+  the route guard redirects; `/admin` sits behind `RequireSession`; a `401` from a session endpoint
+  (`AUTH_PATHS`, replacing `isRefreshRequest`) never triggers a refresh; a request is retried once, any
+  method, and never across generations or identities, see
+  [ADR 0010](0010-authentication-and-organizations.md).
 
 ## Alternatives considered
 
@@ -186,10 +194,11 @@ ends up in the JavaScript sent to the browser.
 - Domain screens go in `src/features/` and register their own message groups, routes and nav items in
   the app layer; core never imports them.
 - Every API call goes through `apiClient`; errors are shown with `ErrorAlert` or `translateError`.
-- A page reload loses the access token by design; until H6 there is no session to restore.
+- A page reload loses the access token by design; until H6 there is no session to restore. Since H6
+  the boot restores it with a silent refresh from the cookie.
 - The app is installable but does not work offline.
 - Manual checks are pending: install on Android (maskable icon and splash), screen readers (NVDA,
   TalkBack, VoiceOver), and safe area and zoom on a real phone (see [status](../status.md)).
-- The H6 items above are marked `TODO(H6)` in the code, except CSRF on the refresh request, which is
-  recorded only here and in [status](../status.md). (The H4 items were done in H4 and their markers
+- The H6 items above were done in H6 and their markers removed, see
+  [ADR 0010](0010-authentication-and-organizations.md). (The H4 items were done in H4 and their markers
   removed, see [ADR 0008](0008-contracts-package.md).)

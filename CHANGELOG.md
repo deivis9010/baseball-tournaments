@@ -62,6 +62,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Append-only audit log for auth, user and organization events (`auth.*` entries expire after 365 days).
 - `seed` and `password-link` commands for the API, guarded in production by a CLI flag plus
   `CLI_ALLOW_PRODUCTION=true` (`docs/guides/admin-commands.md`).
+- Web session: the real refresh endpoint with the CSRF header, refreshes serialized across tabs with a
+  Web Lock, session events shared across tabs, and no request replayed under another identity.
+- Web sign in page, session provider and controller, and protected admin routes that redirect to sign
+  in (with a safe `next` path) or show a 403 page.
+- Web account pages: my account, change password (forced when required) and reset password with a
+  one-use link.
+- ADR 0010: authentication and organizations.
 
 ### Changed
 

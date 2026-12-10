@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-08. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
+Updated: 2026-12-09. Phase: **generic base** (milestones H0–H7). After the base, the baseball domain starts.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -47,50 +47,53 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `ci-test`, `security-audit`, `security-dependency-review` and `security-gitleaks` fail and the merge
   was refused. The [CI guide](guides/ci-and-branch-protection.md) and
   [ADR 0009](decisions/0009-ci-and-supply-chain.md) record it.
+- **H6 — Auth, users, organizations and audit log** (2026-12-09): API (PR #11): accounts with argon2id
+  and an atomic login lockout; HS256 access tokens with only `sub`/`tv`, rotated refresh tokens in a
+  `__Secure-` cookie with reuse detection, CSRF checks and an auth rate limit; global deny-by-default
+  guards (session, then exactly one access policy per route); organizations and memberships with opaque
+  roles registered by the app (403 for a non-member organization, 404 for another organization's
+  resource); append-only audit log; `GET /api/me`, `PUT /api/me/password` with optimistic concurrency;
+  super admin routes for organizations, users, memberships and one-use password setup links; the last
+  active super admin protected; `seed` and `password-link` commands with a double production key.
+  Web: real refresh with the CSRF header, serialized across tabs with a Web Lock, no replay under
+  another identity; session provider and controller, sign in, protected routes, my account, password
+  change and reset by link. Decisions in
+  [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## In progress
 
-- **H6 — Auth, users, organizations and audit log.** Split in two pull requests.
-  - **API (tasks 1–11, done 2026-12-08, branch `feat/h6-auth-api`):** auth contracts and error codes;
-    users with argon2id and atomic login lockout; append-only audit log (`auth.*` kept 365 days);
-    organizations and memberships with opaque roles registered from the composition root; HS256
-    access tokens and rotated refresh tokens with reuse detection; login, refresh and logout with a
-    `__Secure-` cookie, CSRF checks and an auth rate limit; global deny-by-default guards (session,
-    then exactly one access policy per route); `example` scoped by organization; `GET /api/me` and
-    `PUT /api/me/password` with optimistic concurrency; super admin routes for organizations, users,
-    memberships and one-use password setup links; `POST /api/auth/password-reset`; the last active
-    super admin cannot be deactivated; `seed` and `password-link` commands with a double production
-    key ([admin commands guide](guides/admin-commands.md)).
-  - **Web (tasks 12–15, next):** real session (refresh, CSRF header, expiry, no retry across session
-    generations), session provider, sign in and role-protected routes, my account, password change and
-    reset by link; then docs, ADR 0010 and the OWASP review.
+- Nothing. Next: H7.
 
 ## Pending (deferred on purpose)
 
 - **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
   module that stores sensitive personal data (players' CURP). It must exist before any such field is
   persisted.
-- Web session work for H6 (`TODO(H6)` in `apps/web`, see [ADR 0007](decisions/0007-web-foundation.md)):
-  guard the admin routes with the session; make sign in call `accessTokenStore.set`; call the real
-  refresh endpoint and match it in `isRefreshRequest`; clear state and redirect on expiry; do not
-  retry a request across session generations (or retry only idempotent methods). CSRF protection on
-  the refresh request is also pending; it has no `TODO` in the code yet.
-- To record in ADR 0010 (H6 task 15): the CSRF check lets a request through when both `Origin` and
-  `Sec-Fetch-Site` are missing (non-browser clients) and rejects `Origin: null`; 403 for a route
-  organization the user is not a member of and 404 for another organization's resource; a super admin
-  passes every organization check, even for an organization id that does not exist, so domain
-  services must check that the organization exists before writing.
 - The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
   `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
   needs its text, with the first web form that creates memberships.
 - For H7: MongoDB indexes on Atlas (`autoIndex` or an explicit `syncIndexes` step), and `req.ip`
   behind the Cloudflare and Render proxies (trust proxy setting and the throttler tracker in
-  `resolveThrottleTracker`).
+  `resolveThrottleTracker`); the per-IP auth rate limit is in memory, for one instance (the account
+  lockout is stored in MongoDB).
+- `GET /api/me` returns memberships with the organization id only; the web will need the organization
+  names to show them.
+- Audit log read endpoint and screen (D14): entries are written and indexed by organization, but
+  nothing reads them yet.
+- A super admin passes every organization policy, even for an organization id that does not exist:
+  domain services must check that the organization exists before writing under it
+  ([ADR 0010](decisions/0010-authentication-and-organizations.md)).
+- `PasswordHasher.needsRehash` exists but the login does not call it yet; wire it before changing the
+  argon2id parameters.
+- Accepted: a password reset by link while another account's session is open in the browser signs out
+  every tab.
+- Deferred on purpose after H6: emails (invitations and resets by email), breached password checks
+  (HIBP), MFA, and a list of active sessions.
 - Baseball error codes: `AppError` is generic and cannot import `contracts/baseball`, so how a domain
   module throws its own codes is an open question (for example a code registry interface in core that
   the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).
-- The web does not translate validation constraint keys yet (`details.fields[].constraints`); forms
-  will need texts for them.
+- The web translates validation constraint keys (`details.fields[].constraints`) only for the password
+  fields; other forms will need texts for theirs.
 - `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
   `cross-spawn` to 7.1.2 (critical). Root `overrides` pin `glob` 14.0.7 and `minimatch` 11.0.10 (moderate),
   because Jest 30.5.2, `test-exclude` 7 and `@nestjs/cli` 12.0.15, the latest releases, still ask for older
@@ -117,7 +120,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 | Milestone | Content                                                                         |
 | --------- | ------------------------------------------------------------------------------- |
-| H6        | Auth, users, organizations and audit log                                        |
 | H7        | Demo deployed on Render, Cloudflare Pages and Atlas (build the contracts first) |
 
 ## Open questions with the league

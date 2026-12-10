@@ -150,6 +150,22 @@ class FakeCoverageController {
   }
 }
 
+/** Test-only controller with a class policy: a @Public handler inside it is public with a policy. */
+@Authenticated()
+@Controller('fake-class-policy')
+class FakeClassPolicyCoverageController {
+  @Get('inherited')
+  inherited(): void {
+    return undefined;
+  }
+
+  @Get('public-inside')
+  @Public()
+  publicInside(): void {
+    return undefined;
+  }
+}
+
 describe('Route access coverage', () => {
   it('finds the routes of the app, including the auth, account, administration, health and example controllers', async () => {
     const routes = await routeAccessOfApp();
@@ -188,5 +204,11 @@ describe('Route access coverage', () => {
     expect(misdeclared(routes).sort()).toEqual(
       ['forgotten', 'publicAndPolicy', 'two'].map((name) => `${FakeCoverageController.name}.${name}`),
     );
+  });
+
+  it('flags a @Public handler inside a controller with a class policy, and accepts the inherited one', async () => {
+    const routes = await routeAccessOf([FakeClassPolicyCoverageController]);
+
+    expect(misdeclared(routes)).toEqual([`${FakeClassPolicyCoverageController.name}.publicInside`]);
   });
 });
