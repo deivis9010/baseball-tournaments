@@ -81,4 +81,12 @@ describe('AppConfigService', () => {
 
     expect(config.corsOrigins).toEqual(['http://localhost:5173']);
   });
+
+  it('exposes the edge proxy secret, or undefined when it is not set', () => {
+    const secret = 'fake-edge-proxy-secret-xxxxxxxxxxxxxxxx';
+
+    const values = [buildAppConfig({ EDGE_PROXY_SECRET: secret }).edgeProxy, buildAppConfig().edgeProxy];
+
+    expect(values).toEqual([{ secret }, { secret: undefined }]);
+  });
 });

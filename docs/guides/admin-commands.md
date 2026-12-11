@@ -1,13 +1,14 @@
-# Admin commands (seed and password link)
+# Admin commands (seed, password link, index sync)
 
-Two command-line tools of the API, for what no HTTP endpoint can do: create the first super admin
-and get back in when no super admin can sign in. Code: `apps/api/src/core/cli` (generic) and the
-entry points `apps/api/src/seed.ts` and `apps/api/src/password-link.ts`.
+Three command-line tools of the API, for what no HTTP endpoint can do: create the first super admin,
+get back in when no super admin can sign in, and build the MongoDB indexes in production. Code:
+`apps/api/src/core/cli` (generic) and the entry points `apps/api/src/seed.ts`,
+`apps/api/src/password-link.ts` and `apps/api/src/sync-indexes.ts`.
 
-Both run on the built API (`dist`), with the same environment as the API (`MONGODB_URI`,
+All three run on the built API (`dist`), with the same environment as the API (`MONGODB_URI`,
 `JWT_ACCESS_SECRET`... are validated the same way), plus their own variables, which the API never
-reads. They print no logs: stdout carries only the result, stderr the reason of a failure. Neither
-ever prints a password, and no error shows a value of the environment.
+reads. They print no logs: stdout carries only the result, stderr the reason of a failure. None
+ever prints a password or the connection string, and no error shows a value of the environment.
 
 | Exit code | Meaning                                                    |
 | --------- | ---------------------------------------------------------- |
@@ -78,3 +79,58 @@ unknown email and an inactive account get the same message and exit `1`, and no 
 npm run password-link -w @baseball-tournaments/api -- --email admin@example.com
 # production: also CLI_ALLOW_PRODUCTION=true and --allow-production
 ```
+
+## `sync-indexes`: MongoDB indexes in production
+
+In production the API never builds indexes by itself (`autoIndex` is off, see
+`buildMongooseOptions`): a unique index that fails to build there would only emit an event and the
+API would keep serving without the rule, and the builds slow down cold starts. Nor does it sync them
+at startup, which would drop indexes the old instance still uses during a deploy. Development and
+tests keep `autoIndex` on, so this command is only needed against production.
+
+It loads the whole `AppModule` (without HTTP server), so it covers every model the API registers in
+that environment. Run it from your machine, on a checkout of **the commit that is deployed**: the
+indexes come from the schemas of that code.
+
+- Default (diff): compares, model by model, the indexes of the schemas with those in MongoDB and
+  prints what is missing (`to create`, with its keys) and what the schemas do not declare
+  (`to drop`, by name). Writes nothing: in this command the models are compiled without creating
+  collections or building indexes, so a missing collection stays missing. Exits `0` also when it finds differences: the last line says
+  whether `--apply` is needed.
+- `--apply`: makes MongoDB match the schemas: builds the missing indexes and **drops** the ones the
+  schemas do not declare (never `_id`); a missing collection is created with its indexes. Read the diff first; an index created by hand in Atlas is
+  dropped too.
+- A model that fails (for example a unique index that cannot be built because duplicated documents
+  are stored) is printed on stderr, the other models still run, and the command exits `1`. Fix the
+  data and run it again.
+
+Order in a deploy that adds or changes an index: deploy, run the diff, run `--apply`, run the diff
+again (it should say `All indexes in sync`). A new unique index is in force only after `--apply`.
+
+Set the variables only in the shell, never in a file of the repo. Use the Atlas connection string
+of a user with rights to create and drop indexes; `<...>` are placeholders:
+
+```bash
+npm ci && npm run build -w @baseball-tournaments/api
+read -rs MONGODB_URI && export MONGODB_URI   # paste the Atlas URI; nothing is shown
+export NODE_ENV=production CLI_ALLOW_PRODUCTION=true
+export JWT_ACCESS_SECRET=<any 32+ characters> CORS_ORIGINS=<https://app.example.com>
+npm run sync-indexes -w @baseball-tournaments/api -- --allow-production           # diff
+npm run sync-indexes -w @baseball-tournaments/api -- --allow-production --apply   # sync
+unset MONGODB_URI NODE_ENV CLI_ALLOW_PRODUCTION JWT_ACCESS_SECRET CORS_ORIGINS
+```
+
+```powershell
+npm ci; npm run build -w @baseball-tournaments/api
+$env:MONGODB_URI = Read-Host -MaskInput 'Atlas URI'   # PowerShell 7.1+; nothing is shown
+$env:NODE_ENV = 'production'; $env:CLI_ALLOW_PRODUCTION = 'true'
+$env:JWT_ACCESS_SECRET = '<any 32+ characters>'; $env:CORS_ORIGINS = '<https://app.example.com>'
+npm run sync-indexes -w @baseball-tournaments/api -- --allow-production           # diff
+npm run sync-indexes -w @baseball-tournaments/api -- --allow-production --apply   # sync
+Remove-Item Env:MONGODB_URI, Env:NODE_ENV, Env:CLI_ALLOW_PRODUCTION, Env:JWT_ACCESS_SECRET, Env:CORS_ORIGINS
+```
+
+The command validates the whole API environment, as the other commands do, so the other required
+variables must be set too; their values do not matter to the index sync (the secret is never used to
+sign anything here). Locally, against the Docker MongoDB, no key is needed:
+`npm run sync-indexes -w @baseball-tournaments/api`.

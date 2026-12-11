@@ -1,0 +1,44 @@
+# Render Blueprint of the API (https://render.com/docs/blueprint-spec).
+# No secrets in this file: the repo is public. Secret values live only in the Render dashboard
+# (`sync: false` asks for them when the Blueprint is created). See docs/guides/deploy.md.
+# Never add SEED_* or CLI_ALLOW_PRODUCTION here: the one-off commands get them only while they run.
+services:
+  - type: web
+    name: baseball-tournaments-api
+    runtime: node
+    plan: free
+    region: virginia # Close to MongoDB Atlas (AWS us-east-1).
+    branch: main
+    # Deploy a new commit of `main` only after its GitHub checks pass.
+    # Owner: confirm the field name and value against Render's current Blueprint docs
+    # (it replaced the older `autoDeploy: true|false`).
+    autoDeployTrigger: checksPass
+    # `--include=dev`: NODE_ENV=production is also set during the build, so without it npm would skip
+    # the devDependencies the build needs (@nestjs/cli, typescript).
+    # `--ignore-scripts`: no dependency install script runs (ADR 0009) and the root `prepare` (husky)
+    # is skipped, so the contracts package is built explicitly, as in CI.
+    buildCommand: npm ci --include=dev --ignore-scripts && npm run build:contracts && npm run build -w @baseball-tournaments/api
+    # Plain `node` (not `npm start`) so SIGTERM reaches the app and enableShutdownHooks closes it cleanly.
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/health
+    envVars:
+      # Matches .nvmrc and the `engines` field (Node >=24 <25).
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      # Render's load balancer is the one trusted proxy hop.
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: LOG_LEVEL
+        value: info
+      # Render generates a random base64 256-bit value (44 characters; the schema needs at least 32).
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Secrets and per-environment values: set them in the dashboard.
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: EDGE_PROXY_SECRET
+        sync: false

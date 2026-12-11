@@ -8,6 +8,7 @@
     "start": "node dist/main.js",
     "seed": "node dist/seed.js",
     "password-link": "node dist/password-link.js",
+    "sync-indexes": "node dist/sync-indexes.js",
     "dev": "nest start --watch",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/jest.mjs --coverage",

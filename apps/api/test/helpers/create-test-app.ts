@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/core/bootstrap/configure-app';
-import { AppConfigService, type RateLimitConfig } from '../../src/core/config/app-config.service';
+import { AppConfigService, type EdgeProxyConfig, type RateLimitConfig } from '../../src/core/config/app-config.service';
 import type { EnvSchema } from '../../src/core/config/env.schema';
 
 /**
@@ -14,6 +14,7 @@ import type { EnvSchema } from '../../src/core/config/env.schema';
 export interface ConfigOverrides {
   readonly rateLimit?: RateLimitConfig;
   readonly authRateLimit?: RateLimitConfig;
+  readonly edgeProxy?: EdgeProxyConfig;
 }
 
 /** A provider replaced by a fake value (for example a recording logger or a `FakeClock`). */
@@ -43,6 +44,10 @@ class OverriddenAppConfigService extends AppConfigService {
 
   override get authRateLimit(): RateLimitConfig {
     return this.overrides.authRateLimit ?? super.authRateLimit;
+  }
+
+  override get edgeProxy(): EdgeProxyConfig {
+    return this.overrides.edgeProxy ?? super.edgeProxy;
   }
 }
 

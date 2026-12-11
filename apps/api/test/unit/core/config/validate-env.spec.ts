@@ -370,4 +370,53 @@ describe('validateEnv', () => {
       expect([env.LOGIN_MAX_ATTEMPTS, env.AUTH_RATE_LIMIT_TTL_MS]).toEqual([3, 60000]);
     });
   });
+
+  describe('EDGE_PROXY_SECRET', () => {
+    const production = { NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' };
+
+    it('is optional, also in production', () => {
+      const env = validateEnv(buildRawEnv(production));
+
+      expect(env.EDGE_PROXY_SECRET).toBeUndefined();
+    });
+
+    it('treats an empty value as not set', () => {
+      const env = validateEnv(buildRawEnv({ ...production, EDGE_PROXY_SECRET: '' }));
+
+      expect(env.EDGE_PROXY_SECRET).toBeUndefined();
+    });
+
+    it('accepts a value of exactly 32 characters', () => {
+      const secret = 'y'.repeat(32);
+
+      const env = validateEnv(buildRawEnv({ ...production, EDGE_PROXY_SECRET: secret }));
+
+      expect(env.EDGE_PROXY_SECRET).toBe(secret);
+    });
+
+    it('rejects a value shorter than 32 characters without showing it', () => {
+      const raw = buildRawEnv({ EDGE_PROXY_SECRET: 'fake-short-edge-value' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/EDGE_PROXY_SECRET \(minLength\)/);
+      expect(act).not.toThrow(/fake-short-edge-value/);
+    });
+
+    it('rejects the placeholder value of .env.example in production', () => {
+      const raw = buildRawEnv({ ...production, EDGE_PROXY_SECRET: `${PLACEHOLDER_SECRET_PREFIX}-${'x'.repeat(32)}` });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/EDGE_PROXY_SECRET \(notPlaceholderInProduction\)/);
+    });
+
+    it('accepts the placeholder value outside production', () => {
+      const raw = buildRawEnv({ EDGE_PROXY_SECRET: `${PLACEHOLDER_SECRET_PREFIX}-${'x'.repeat(32)}` });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).not.toThrow();
+    });
+  });
 });

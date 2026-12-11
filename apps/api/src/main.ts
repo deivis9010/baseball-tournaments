@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { configureApp } from './core/bootstrap/configure-app';
+import { logStartupWarnings } from './core/bootstrap/startup-warnings';
 import { AppConfigService } from './core/config/app-config.service';
 
 async function bootstrap(): Promise<void> {
@@ -21,6 +22,7 @@ async function bootstrap(): Promise<void> {
   if (config.nodeEnv === 'development') {
     logger.log(`Swagger at http://localhost:${String(config.port)}/api/docs`, 'Bootstrap');
   }
+  logStartupWarnings(config, logger);
 }
 
 void bootstrap();

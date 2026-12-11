@@ -20,6 +20,9 @@ function crossFieldErrors(env: EnvSchema): string[] {
   if (isProduction && env.JWT_ACCESS_SECRET.startsWith(PLACEHOLDER_SECRET_PREFIX)) {
     errors.push('JWT_ACCESS_SECRET (notPlaceholderInProduction)');
   }
+  if (isProduction && env.EDGE_PROXY_SECRET?.startsWith(PLACEHOLDER_SECRET_PREFIX) === true) {
+    errors.push('EDGE_PROXY_SECRET (notPlaceholderInProduction)');
+  }
   if (env.REFRESH_TOKEN_IDLE_DAYS > env.REFRESH_TOKEN_MAX_DAYS) {
     errors.push('REFRESH_TOKEN_IDLE_DAYS (notAboveRefreshTokenMaxDays)');
   }

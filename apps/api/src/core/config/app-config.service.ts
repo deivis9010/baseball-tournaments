@@ -29,6 +29,11 @@ export interface LoginLockoutConfig {
   lockoutMinutes: number;
 }
 
+export interface EdgeProxyConfig {
+  /** Secret shared with the edge proxy; `undefined` when not configured. Never log it. */
+  secret: string | undefined;
+}
+
 /** Typed, validated access to the configuration. The only way the app reads it. */
 @Injectable()
 export class AppConfigService {
@@ -100,5 +105,10 @@ export class AppConfigService {
       ttlMs: this.config.get('AUTH_RATE_LIMIT_TTL_MS', { infer: true }),
       limit: this.config.get('AUTH_RATE_LIMIT_LIMIT', { infer: true }),
     };
+  }
+
+  /** The edge proxy in front of the API (see `createThrottleTracker`). */
+  get edgeProxy(): EdgeProxyConfig {
+    return { secret: this.config.get('EDGE_PROXY_SECRET', { infer: true }) };
   }
 }
