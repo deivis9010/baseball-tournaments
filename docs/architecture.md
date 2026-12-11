@@ -339,7 +339,8 @@ routes and nothing else.
   password is not checked while locked; unknown, locked or password-less accounts spend one argon2
   verification against a decoy (inactive ones against their own hash), so neither the answer nor its
   timing reveals them. IP rate
-  limit `AUTH_RATE_LIMIT_*` in memory; the tracker is `resolveThrottleTracker` (`common/security`).
+  limit `AUTH_RATE_LIMIT_*` in memory; the tracker is `createThrottleTracker` (`common/security`):
+  `req.ip`, or the `x-edge-client-ip` header only when `x-edge-proxy-secret` matches `EDGE_PROXY_SECRET`.
 - **Password change** (`PUT /api/me/password`, `core/auth/account.service.ts`): the new password
   follows the policy (12–128 code points in the DTO; `differsFromEmail` and `differsFromCurrent` in the
   service, all reported on `newPassword`). A wrong current password → `400 CURRENT_PASSWORD_INCORRECT`

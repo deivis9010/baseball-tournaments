@@ -7,6 +7,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -28,6 +29,9 @@ const MONGODB_URI_PATTERN = /^mongodb(\+srv)?:\/\/\S+$/;
 
 /** Minimum length of the HS256 signing secret: 32 characters, at least 256 bits for a random secret. */
 export const JWT_ACCESS_SECRET_MIN_LENGTH = 32;
+
+/** Minimum length of the secret shared with the edge proxy (same reasoning as the JWT secret). */
+export const EDGE_PROXY_SECRET_MIN_LENGTH = 32;
 
 /*
  * Environment variables arrive as strings. They are converted explicitly instead of with
@@ -56,6 +60,7 @@ function toList({ value }: { value: unknown }): unknown {
  * Environment variables of the API, validated at startup.
  *
  * - Required: NODE_ENV, MONGODB_URI and JWT_ACCESS_SECRET always; CORS_ORIGINS only in production.
+ * - Optional without a default: EDGE_PROXY_SECRET.
  * - Every other variable has a default (the field initializer).
  * - Checks that involve several variables live in `validateEnv` (cross-field rules).
  */
@@ -186,4 +191,15 @@ export class EnvSchema {
   @Min(1000)
   @Max(86_400_000)
   AUTH_RATE_LIMIT_TTL_MS = 900_000;
+
+  /**
+   * Optional. Secret the edge proxy (Cloudflare Pages Function) sends in `x-edge-proxy-secret`;
+   * only when it matches does the rate limit trust the client IP of `x-edge-client-ip`. Unset, those
+   * headers are ignored. Never log it.
+   */
+  @Expose()
+  @IsOptional()
+  @IsString()
+  @MinLength(EDGE_PROXY_SECRET_MIN_LENGTH)
+  EDGE_PROXY_SECRET?: string;
 }

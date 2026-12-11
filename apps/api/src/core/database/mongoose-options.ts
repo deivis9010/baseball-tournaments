@@ -18,7 +18,25 @@ export const CONNECT_RETRY_DELAY_MS = 1_000;
  */
 export const STRICT_QUERY_MODE = 'throw';
 
-type DatabaseConfig = Pick<AppConfigService, 'mongodbUri'>;
+type DatabaseConfig = Pick<AppConfigService, 'mongodbUri' | 'nodeEnv'>;
+
+/**
+ * Connection options a special context may change (see `MONGOOSE_CONNECTION_OVERRIDES`). Only these
+ * two: the protections of `buildMongooseOptions` can never be turned off this way.
+ */
+export interface MongooseConnectionOverrides {
+  /** Whether compiling a model creates its missing (empty) collection. */
+  readonly autoCreate?: boolean;
+  /** Whether compiling a model builds its schema indexes. */
+  readonly autoIndex?: boolean;
+}
+
+/**
+ * Optional provider of `MongooseConnectionOverrides`, read by `DatabaseModule`. The API never
+ * provides it; the `sync-indexes` command does (`IndexSyncModule`), so that compiling the models
+ * writes nothing and its diff mode is truly read-only.
+ */
+export const MONGOOSE_CONNECTION_OVERRIDES = Symbol('MONGOOSE_CONNECTION_OVERRIDES');
 
 /**
  * Options of the app's Mongoose connection (`MongooseModule.forRootAsync`). Both protections are
@@ -33,6 +51,16 @@ type DatabaseConfig = Pick<AppConfigService, 'mongodbUri'>;
  *   connection (`MongooseModule.forFeature`). A global `mongoose.set('strictQuery')` would only
  *   reach schemas created after it runs, which depends on the order modules are imported.
  *
+ * Indexes: `autoIndex` is off in production. With it on, every model builds its schema indexes when
+ * the app starts; a unique index that fails to build (duplicates already stored) only emits an
+ * `error` event and the app keeps serving without the rule, and the builds slow down cold starts.
+ * Nor does the app call `syncIndexes` at startup: during a deploy the old instance still serves, and
+ * the new one would drop indexes it still uses. In production the owner runs the explicit
+ * `sync-indexes` command instead (docs/guides/admin-commands.md), which shows the differences and
+ * applies them only with `--apply`, failing visibly. Development and tests keep `autoIndex` on.
+ * `overrides` (`MONGOOSE_CONNECTION_OVERRIDES`) can change `autoIndex` and `autoCreate` for a special
+ * context such as that command; the API passes none.
+ *
  * Startup: the first connection is awaited while the app initializes. With MongoDB unreachable,
  * each attempt fails after `SERVER_SELECTION_TIMEOUT_MS` and is retried `CONNECT_RETRY_ATTEMPTS`
  * times, `CONNECT_RETRY_DELAY_MS` apart (about 17 s in total); then `init`/`listen` rejects and the
@@ -41,10 +69,15 @@ type DatabaseConfig = Pick<AppConfigService, 'mongodbUri'>;
  * server selection timeout. The health endpoint reports the connection state, and
  * `logConnectionEvents` logs every change of it.
  */
-export function buildMongooseOptions(config: DatabaseConfig): MongooseModuleFactoryOptions {
+export function buildMongooseOptions(
+  config: DatabaseConfig,
+  overrides: MongooseConnectionOverrides = {},
+): MongooseModuleFactoryOptions {
   return {
     uri: config.mongodbUri,
     sanitizeFilter: true,
+    autoIndex: overrides.autoIndex ?? config.nodeEnv !== 'production',
+    ...(overrides.autoCreate === undefined ? {} : { autoCreate: overrides.autoCreate }),
     serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
     retryAttempts: CONNECT_RETRY_ATTEMPTS,
     retryDelay: CONNECT_RETRY_DELAY_MS,

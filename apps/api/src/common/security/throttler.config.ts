@@ -1,8 +1,11 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { type CustomDecorator, type DynamicModule, type ExecutionContext, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { normalizeIp, ThrottlerModule, type ThrottlerModuleOptions } from '@nestjs/throttler';
 import { AppConfigService } from '../../core/config/app-config.service';
 import { AppConfigModule } from '../../core/config/config.module';
+import { EDGE_CLIENT_IP_HEADER, EDGE_PROXY_SECRET_HEADER } from './edge-proxy-headers';
 
 /** Name of the stricter throttler of the credential routes (login, later password reset). */
 export const AUTH_THROTTLER_NAME = 'auth';
@@ -27,21 +30,51 @@ export function isAuthThrottled(context: ExecutionContext): boolean {
   );
 }
 
-/** The part of the request the tracker reads (Express sets `ip`). */
+/** The part of the request the tracker reads (Express sets `ip` and `headers`). */
 export interface TrackedRequest {
   readonly ip?: unknown;
+  readonly headers?: Readonly<Record<string, unknown>>;
+}
+
+/** Decides who a throttler counter belongs to. */
+export type ThrottleTracker = (req: TrackedRequest) => string;
+
+function sha256(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
+/** The header value when it is a single string (Node gives arrays only for a few headers). */
+function singleHeader(req: TrackedRequest, name: string): string | undefined {
+  const value = req.headers?.[name];
+  return typeof value === 'string' ? value : undefined;
 }
 
 /**
- * Who a counter belongs to: the client IP, as `req.ip` (IPv6 grouped by /64 subnet, the throttler's
- * default, so one host cannot rotate addresses inside its own subnet).
+ * Who a counter belongs to: the client IP, IPv6 grouped by /64 subnet (the throttler's default, so
+ * one host cannot rotate addresses inside its own subnet). The only place that decides the tracker.
  *
- * The only place that decides the tracker. `req.ip` honours `trust proxy` (one hop, see
- * `configureApp`); if the deployment (H7) puts the API behind a proxy that reports the client in
- * another header (for example `CF-Connecting-IP`), change it here and nowhere else.
+ * - By default, `req.ip`, which honours `trust proxy` (one hop, see `configureApp`).
+ * - Behind the edge proxy every request comes from its egress IPs, so `req.ip` would put all users in
+ *   one bucket. When `EDGE_PROXY_SECRET` is set and `x-edge-proxy-secret` matches it, the IP of
+ *   `x-edge-client-ip` is used instead, if it is a valid IP. Without the secret anybody could forge
+ *   that header to dodge the limit, so it is ignored.
+ *
+ * The secret is compared in constant time over SHA-256 digests, so the comparison neither leaks
+ * the length nor needs inputs of the same length.
  */
-export function resolveThrottleTracker(req: TrackedRequest): string {
-  return normalizeIp(typeof req.ip === 'string' ? req.ip : '');
+export function createThrottleTracker(config: Pick<AppConfigService, 'edgeProxy'>): ThrottleTracker {
+  const { secret } = config.edgeProxy;
+  const secretDigest = secret === undefined ? undefined : sha256(secret);
+
+  const edgeClientIp = (req: TrackedRequest): string | undefined => {
+    if (secretDigest === undefined) return undefined;
+    const sentSecret = singleHeader(req, EDGE_PROXY_SECRET_HEADER);
+    if (sentSecret === undefined || !timingSafeEqual(sha256(sentSecret), secretDigest)) return undefined;
+    const clientIp = singleHeader(req, EDGE_CLIENT_IP_HEADER);
+    return clientIp !== undefined && isIP(clientIp) !== 0 ? clientIp : undefined;
+  };
+
+  return (req: TrackedRequest): string => normalizeIp(edgeClientIp(req) ?? (typeof req.ip === 'string' ? req.ip : ''));
 }
 
 /**
@@ -49,15 +82,15 @@ export function resolveThrottleTracker(req: TrackedRequest): string {
  * - `default`: `rateLimit` on every route. The health check has a looser limit of its own
  *   (`HealthController`).
  * - `auth`: `authRateLimit`, only on routes marked with `@AuthThrottle()` (it is skipped elsewhere).
- * The tracker of both is `resolveThrottleTracker`.
+ * The tracker of both is `createThrottleTracker`.
  */
 export function buildThrottlerOptions(
-  config: Pick<AppConfigService, 'rateLimit' | 'authRateLimit'>,
+  config: Pick<AppConfigService, 'rateLimit' | 'authRateLimit' | 'edgeProxy'>,
 ): ThrottlerModuleOptions {
   const { ttlMs, limit } = config.rateLimit;
   const auth = config.authRateLimit;
   return {
-    getTracker: resolveThrottleTracker,
+    getTracker: createThrottleTracker(config),
     throttlers: [
       { ttl: ttlMs, limit },
       {
