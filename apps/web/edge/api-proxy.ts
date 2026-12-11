@@ -65,7 +65,8 @@ function jsonError(status: number, code: ErrorCode): Response {
   const body: ErrorResponse = { code };
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    // These responses come from the edge, so neither helmet nor `_headers` adds nosniff to them.
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   });
 }
 

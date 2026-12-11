@@ -47,6 +47,8 @@ function webRequest(path: string, init: RequestInit = {}): Request {
 async function expectErrorBody(response: Response, status: number, code: string): Promise<void> {
   expect(response.status).toBe(status);
   expect(response.headers.get('content-type')).toBe('application/json');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   expect(await response.json()).toEqual({ code });
 }
 
@@ -346,6 +348,14 @@ describe('proxyToApi', () => {
 
       expect(response.status).toBe(200);
       expect(response.body).toBeNull();
+    });
+
+    it('does not add nosniff to an upstream response, which the API already secures', async () => {
+      const upstream = fakeUpstream(() => new Response('ok', { headers: { 'content-type': 'text/plain' } }));
+
+      const response = await proxyToApi(webRequest('/api/x'), ENV, upstream.fetchFn);
+
+      expect(response.headers.get('x-content-type-options')).toBeNull();
     });
 
     it('does not leak the upstream error text in the 502 body', async () => {

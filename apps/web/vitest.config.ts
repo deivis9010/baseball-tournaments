@@ -15,7 +15,8 @@ export default mergeConfig(
         provider: 'v8',
         reporter: ['text', 'lcov'],
         // `edge/` is the Pages Function proxy; `functions/` only wires it to the Pages router.
-        include: ['src/**/*.{ts,tsx}', 'edge/**/*.ts'],
+        // `config/` holds the `_headers` parser shared by `vite preview` and the tests.
+        include: ['src/**/*.{ts,tsx}', 'edge/**/*.ts', 'config/**/*.ts'],
         exclude: [
           'src/main.tsx',
           '**/*.d.ts',
