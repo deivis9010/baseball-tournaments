@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const tscBin = require.resolve('typescript/bin/tsc');
 const webDir = path.resolve(import.meta.dirname, '..');
 
-const projects = ['tsconfig.app.json', 'tsconfig.node.json', 'tsconfig.test.json'];
+const projects = ['tsconfig.app.json', 'tsconfig.node.json', 'tsconfig.functions.json', 'tsconfig.test.json'];
 const failed = [];
 
 for (const project of projects) {
