@@ -71,7 +71,8 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## In progress
 
-- Nothing. Next: the first baseball module.
+- **B1 — Domain base**: baseball error codes, categories (per-league catalog), seasons, tournaments with
+  settings, venues and teams. Docs in [docs/domain](domain/).
 
 ## Pending (deferred on purpose)
 
@@ -105,9 +106,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   every tab.
 - Deferred on purpose after H6: emails (invitations and resets by email), breached password checks
   (HIBP), MFA, and a list of active sessions.
-- Baseball error codes: `AppError` is generic and cannot import `contracts/baseball`, so how a domain
-  module throws its own codes is an open question (for example a code registry interface in core that
-  the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).
 - The web translates validation constraint keys (`details.fields[].constraints`) only for the password
   fields; other forms will need texts for theirs.
 - `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
@@ -142,3 +140,4 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 - Tie-break criteria in standings.
 - Minimum inning for a rain-shortened game to count.
+- Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.

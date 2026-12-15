@@ -21,10 +21,10 @@ When a proposal is confirmed or changed during an iteration, update the marker h
 
 ## MVP scope
 
-**In** [D]: tournaments and categories, seasons [P], teams and rosters, umpires (catalog and assignment,
-no pay), venues, automatic schedule, games with manual capture and a photo of the score sheet, standings
-and leaders (computed from published games), public portal, visible rules, rulebook, printable lineup
-template, users and roles.
+**In** [D]: tournaments, categories (a catalog the board manages per league), annual seasons, teams and
+rosters, umpires (catalog and assignment, no pay), venues, automatic schedule, games with manual capture
+and a photo of the score sheet, standings and leaders (computed from published games), public portal,
+visible rules, rulebook, printable lineup template, users and roles.
 
 **Out:** AI reading of score sheets (planned, not built) [D], RAG [D], anything with money [D], live
 scoring and play-by-play [P], accounts for players (they are visitors) [D].
@@ -78,3 +78,4 @@ forfeit as a result type. Every change records who, when and why.
 
 1. Tie-break criteria in standings.
 2. Minimum inning for a rain-shortened game to count.
+3. Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.

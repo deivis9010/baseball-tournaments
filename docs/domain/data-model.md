@@ -7,7 +7,8 @@ MongoDB. Everything is **[P]** unless marked **[D]**. Collection, field and valu
 
 **League** → **Season** (2026) → **Tournament** (Aluminum 2026) → **TeamEntry** → **RosterEntry** and **Game**
 
-- The category is a field of the tournament.
+- **[D]** Categories (Aluminum, Wood, Infantil, 2da fuerza, 1ra fuerza…) are a catalog each league
+  manages, not a fixed list. A tournament references one category with `categoryId`.
 - **[D]** A CURP can be on only one team per tournament.
 - Playing two tournaments of the same season (Aluminum and Wood) is allowed for now. It is the optional
   rule `oneCategoryPerSeason`; when enabled, the service checks it on registration, because an index
@@ -17,6 +18,8 @@ MongoDB. Everything is **[P]** unless marked **[D]**. Collection, field and valu
 ```mermaid
 erDiagram
   LEAGUE ||--o{ SEASON : has
+  LEAGUE ||--o{ CATEGORY : defines
+  CATEGORY ||--o{ TOURNAMENT : classifies
   SEASON ||--o{ TOURNAMENT : contains
   TOURNAMENT ||--o{ SCHEDULE : generates
   TOURNAMENT ||--o{ TEAM_ENTRY : admits
@@ -41,35 +44,50 @@ erDiagram
 ## Collections
 
 All of them carry `leagueId` (except `leagues` and `users`), `createdAt` and `updatedAt`.
-In the generic base, the league is an `organization` and user roles are memberships
-`{ organizationId, role, scope? }` ([ADR 0004](../decisions/0004-generic-domain-boundary.md)).
+**[D]** Domain documents store the organization id as `leagueId`. In the generic base, the league is
+an `organization` and user roles are memberships `{ organizationId, role, scope? }` ([ADR 0004](../decisions/0004-generic-domain-boundary.md)).
 
 ### Organization
 
 | Collection    | Main fields                                                                                                                                        |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `leagues`     | name, slug, logo, timeZone                                                                                                                         |
-| `seasons`     | name, startsOn, endsOn, status                                                                                                                     |
-| `tournaments` | seasonId, name, category, sport, status, **settings**                                                                                              |
+| `categories`  | name, slug (optional), description (optional), active                                                                                              |
+| `seasons`     | name, year, status                                                                                                                                 |
+| `tournaments` | seasonId, categoryId, name, slug, sport, status, startsOn, endsOn, **settings**, changeHistory[]                                                   |
 | `schedules`   | tournamentId, format, rounds, groups[{name, teamEntryIds[]}], dates, slots[{venueId, weekday, times}], blackoutDates[], status (draft / published) |
 | `rulebooks`   | tournamentId (optional), title, version, effectiveFrom, content or fileId, published                                                               |
 
 `tournaments.settings`: `minAppearances` (5) · `oneCategoryPerSeason` (false) · `rainMinInnings` ·
 `innings` · `rosterDeadline` {days, time} · `transfersPerPlayer` (0) · `forfeitRuns` (9) · `forfeitCredit`
 (true) · `standingsTiebreakers[]` · `gameTiebreak` {method: extraInnings / coinToss /
-extraInningsThenCoin, maxExtraInnings} · `changeHistory[]`.
+extraInningsThenCoin, maxExtraInnings}.
+
+- `seasons` [D]: one per calendar year (for example "Season 2026"). `seasons.status`: `planned` →
+  `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
+- `tournaments.status` [D]: `draft` → `active` → `finished`, plus `cancelled` from `draft` or `active`.
+  No way back.
+- `tournaments.startsOn` and `endsOn` are dates `YYYY-MM-DD`. [D] A tournament belongs to the season of
+  the year it starts in; `endsOn` may fall in the next year. No tournament is created in, or moved to, a
+  `finished` season ([seasons and tournament dates](rules.md#seasons-and-tournament-dates-d)).
+- The "year has ended" alert for a season not yet `finished` is computed from `year` and today's date in
+  the league's time zone, not stored.
+- `tournaments.changeHistory[]`: `{at, actorId, field, from, to, reason}`, one item per settings change,
+  so the visible rules can show date, previous value and reason.
+- `categories`: deactivated (`active: false`) instead of deleted when a tournament references them.
 
 ### Teams and players
 
 | Collection         | Main fields                                                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `teams`            | name, slug, colors, logo                                                                                                                             |
+| `teams`            | name, slug, colors, active, logo                                                                                                                     |
 | `teamEntries`      | tournamentId, teamId, joinedOn, withdrawnOn, status (active / disqualified)                                                                          |
 | `players`          | firstName, lastName, normalizedName, bats, throws, photoId, photoConsent, mergedInto                                                                 |
 | `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt, exception {reason, by}                                                           |
 | `privacyNotices`   | version, text, effectiveFrom                                                                                                                         |
 | `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
 
+- `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP.
@@ -88,6 +106,7 @@ extraInningsThenCoin, maxExtraInnings} · `changeHistory[]`.
 | `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                            |
 | `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                              |
 
+- `venues.active`: a venue is deactivated, never deleted.
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
@@ -102,16 +121,21 @@ extraInningsThenCoin, maxExtraInnings} · `changeHistory[]`.
 
 ## Indexes that protect rules
 
-| Rule                         | Unique index                                                            |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| CURP unique in the league    | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists |
-| One team per tournament [D]  | `rosterEntries {tournamentId, playerId}`, partial `active: true`        |
-| Unique number in the team    | `rosterEntries {teamEntryId, number}`, partial `status: approved`       |
-| Team registered once         | `teamEntries {tournamentId, teamId}`                                    |
-| One line per player and game | `boxScoreLines {gameId, playerId}`                                      |
-| One appearance per game      | `appearances {gameId, playerId}`                                        |
-| Capture version              | `gameReports {gameId, version}`                                         |
-| Unique email                 | `users {email}`                                                         |
+| Rule                          | Unique index                                                            |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists |
+| One team per tournament [D]   | `rosterEntries {tournamentId, playerId}`, partial `active: true`        |
+| Unique number in the team     | `rosterEntries {teamEntryId, number}`, partial `status: approved`       |
+| Team registered once          | `teamEntries {tournamentId, teamId}`                                    |
+| One line per player and game  | `boxScoreLines {gameId, playerId}`                                      |
+| One appearance per game       | `appearances {gameId, playerId}`                                        |
+| Capture version               | `gameReports {gameId, version}`                                         |
+| Unique email                  | `users {email}`                                                         |
+| Category name in the league   | `categories {leagueId, name}`                                           |
+| Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists               |
+| Tournament slug in the league | `tournaments {leagueId, slug}`                                          |
+| Team slug in the league       | `teams {leagueId, slug}`                                                |
+| One season per year [D]       | `seasons {leagueId, year}`                                              |
 
 ## Computed, not stored
 
