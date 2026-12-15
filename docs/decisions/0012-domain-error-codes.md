@@ -44,12 +44,17 @@ which the API standard did not cover: it only said "dates as ISO 8601 strings in
 ### Web
 
 - The composition (`app/`) injects an `ErrorTextResolver` into core:
-  `(code: string) => TranslationKey | undefined`. It is the same pattern as `RoleLabelResolver`: core
-  looks up its own `errors.<CODE>` texts first, then asks the resolver, and falls back to its generic
-  text when both have none.
+  `(code: string) => TranslationKey | undefined`, the same shape as `RoleLabelResolver`. The lookup
+  order is: core's own `errors.<CODE>` text first, then the resolver, then the generic `errors.UNKNOWN`.
+- Unlike `RoleLabelResolver` (a page prop), it is delivered through React context: `ErrorTextProvider`
+  is mounted in `app/App.tsx`, and `useTranslateError` reads it in `ErrorAlert` and `SignInPage`.
+  `ErrorAlert` is used in many places, and a prop would have to be threaded through each of them.
+  Without the provider only core codes have texts; any other code shows `errors.UNKNOWN`.
+- `app/error-texts.ts` maps every `BaseballErrorCode` to `baseballErrors.<CODE>` with a `satisfies`
+  record, so a code without a text fails typecheck.
 - Domain texts live in their own message group (`baseballErrors`), because `mergeMessages`
   forbids an app group with the name of a core group, so the core `errors` group cannot be extended.
-- This part is built when the first domain screen shows a domain error.
+- This part was built in milestone B1.
 
 ### Dates
 
@@ -76,6 +81,6 @@ which the API standard did not cover: it only said "dates as ISO 8601 strings in
   reject such casts outside `defineErrorCodes`.
 - Uniqueness between two domain modules is not checked by `defineErrorCodes`; domain codes are
   prefixed by their area (`TEAM_`, `ROSTER_`) to avoid clashes.
-- The web needs the resolver (planned in milestone B1) before any domain code reaches a screen; until
-  then such an error shows the generic text.
+- The web resolver was built in milestone B1, so every baseball code has a text in `es` and `en`
+  before any domain screen shows it.
 - The open question of [ADR 0008](0008-contracts-package.md) is settled by this ADR.

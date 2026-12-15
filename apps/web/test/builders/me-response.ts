@@ -1,7 +1,21 @@
-import type { MeResponse } from '@baseball-tournaments/contracts/core';
+import type { MeMembership, MeResponse } from '@baseball-tournaments/contracts/core';
 
 /** Invented account id (ObjectId shape). */
 export const FAKE_USER_ID = '665f1c2a9b1e8a0012345678';
+
+/** Invented organization id (ObjectId shape). */
+export const FAKE_ORGANIZATION_ID = '665f1c2a9b1e8a0087654321';
+
+/** A membership of the invented league with the role `scorer`. Override only what the test cares about. */
+export function buildMembership(overrides: Partial<MeMembership> = {}): MeMembership {
+  return {
+    organizationId: FAKE_ORGANIZATION_ID,
+    organizationName: 'Fake League',
+    organizationSlug: 'fake-league',
+    role: 'scorer',
+    ...overrides,
+  };
+}
 
 /** A signed-in account with one organization role. Override only what the test cares about. */
 export function buildMe(overrides: Partial<MeResponse> = {}): MeResponse {
@@ -9,7 +23,7 @@ export function buildMe(overrides: Partial<MeResponse> = {}): MeResponse {
     id: FAKE_USER_ID,
     email: 'scorer@example.test',
     platformRoles: [],
-    memberships: [{ organizationId: '665f1c2a9b1e8a0087654321', role: 'scorer' }],
+    memberships: [buildMembership()],
     mustChangePassword: false,
     ...overrides,
   };

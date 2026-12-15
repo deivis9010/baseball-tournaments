@@ -1,5 +1,5 @@
 export { ACCOUNT_PATHS } from './account.js';
-export type { AccountPath, MeResponse } from './account.js';
+export type { AccountPath, MeMembership, MeResponse } from './account.js';
 export type { Membership, MembershipScope } from './membership.js';
 export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.js';
 export type { ChangePasswordRequest, PasswordResetRequest, PasswordSetupLinkResponse } from './password.js';

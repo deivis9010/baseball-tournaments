@@ -93,8 +93,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `not authorized`, nothing was written).
 - Rotating `JWT_ACCESS_SECRET` does not sign anyone out (refresh tokens are not signed with it), and
   there is no command to end every session at once.
-- `GET /api/me` returns memberships with the organization id only; the web will need the organization
-  names to show them.
 - Audit log read endpoint and screen (D14): entries are written and indexed by organization, but
   nothing reads them yet.
 - A super admin passes every organization policy, even for an organization id that does not exist:

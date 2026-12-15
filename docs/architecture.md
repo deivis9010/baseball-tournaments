@@ -123,21 +123,21 @@ before the request logger, so the filter logs them itself. The web shows transla
 
 ## Web folders (`apps/web/src`)
 
-| Folder               | Contains                                                                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                                               |
-| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                                         |
-| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                                      |
-| `core/auth`          | `createAuthApi` (login, refresh, logout, password reset without a session), `fetchMe`, `pages/SignInPage`                              |
-| `core/session`       | Token store, refresh, cross-tab lock and channel, session controller, `SessionProvider`, `RequireSession`, `safe-redirect`             |
-| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                                                 |
-| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                                                  |
-| `core/ui`            | Shared components, for example `ErrorAlert` and `LoadingStatus`                                                                        |
-| `core/pages`         | Generic pages: `NotFoundPage`, `ForbiddenPage`                                                                                         |
-| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                                        |
-| `app/`               | Composition: route tree, nav items, error boundary, app pages, `access.ts`, `session.ts` (`apiClient`, `authApi`, `sessionController`) |
-| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                                                    |
-| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                         |
+| Folder               | Contains                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                                             |
+| `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                                       |
+| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                                    |
+| `core/auth`          | `createAuthApi` (login, refresh, logout, password reset without a session), `fetchMe`, `pages/SignInPage`                            |
+| `core/session`       | Token store, refresh, cross-tab lock and channel, session controller, `SessionProvider`, `RequireSession`, `safe-redirect`           |
+| `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                                               |
+| `core/layout`        | Public and admin layouts, header, bottom nav, skip link, `layout.css` and `theme.css`                                                |
+| `core/ui`            | Shared components, for example `ErrorAlert`, `LoadingStatus` and `ErrorTextProvider`                                                 |
+| `core/pages`         | Generic pages: `NotFoundPage`, `ForbiddenPage`                                                                                       |
+| `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                                      |
+| `app/`               | Composition: route tree, nav items, error boundary, app pages, `access.ts`, `session.ts` (API, session), `error-texts.ts` (ADR 0012) |
+| `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                                                  |
+| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                       |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
 `app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md); the web
@@ -158,6 +158,8 @@ component ──▶ apiClient (app/session.ts, createApiClient) ──▶ create
           ◀── error ──▶ parseErrorResponse ──▶ ApiError { status, code, details?, requestId? }
                         (no response → NETWORK_ERROR, body not { code } → UNEXPECTED_RESPONSE)
           ──▶ translateError / ErrorAlert ──▶ errors.<CODE> text in the current language
+                                              else the app's ErrorTextResolver (baseballErrors.<CODE>)
+                                              else errors.UNKNOWN
 ```
 
 The server `message` is never kept or shown, and `details` is kept only when it is a plain object.

@@ -41,7 +41,6 @@ export const coreEn: CoreMessages = {
       noName: 'No name',
       platformRoles: 'Platform roles',
       organizations: 'Organizations',
-      organization: 'Organization {id}',
       noOrganizations: 'Your account has no roles in any organization.',
       unknownRole: 'Unrecognized role ({role})',
       changePassword: 'Change password',

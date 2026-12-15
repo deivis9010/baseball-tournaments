@@ -1,6 +1,6 @@
 import './auth-page.css';
 
-import type { Membership } from '@baseball-tournaments/contracts/core';
+import type { MeMembership } from '@baseball-tournaments/contracts/core';
 import { useEffect, useId, useState } from 'react';
 import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
@@ -23,15 +23,20 @@ export interface MyAccountPageProps {
   roleLabel: RoleLabelResolver;
 }
 
-/** Memberships grouped by organization, in the order the API returned them. */
-function groupByOrganization(memberships: readonly Membership<string>[]): Map<string, string[]> {
-  const groups = new Map<string, string[]>();
-  for (const { organizationId, role } of memberships) {
-    const roles = groups.get(organizationId) ?? [];
-    if (!roles.includes(role)) {
-      roles.push(role);
+interface OrganizationRoles {
+  readonly name: string;
+  readonly roles: string[];
+}
+
+/** Memberships grouped by organization id, with the organization's name, in the order the API returned them. */
+function groupByOrganization(memberships: readonly MeMembership[]): Map<string, OrganizationRoles> {
+  const groups = new Map<string, OrganizationRoles>();
+  for (const { organizationId, organizationName, role } of memberships) {
+    const group = groups.get(organizationId) ?? { name: organizationName, roles: [] };
+    if (!group.roles.includes(role)) {
+      group.roles.push(role);
     }
-    groups.set(organizationId, roles);
+    groups.set(organizationId, group);
   }
   return groups;
 }
@@ -101,9 +106,9 @@ export function MyAccountPage({ appNameKey, changePasswordPath, roleLabel }: MyA
         {organizations.length === 0 ? (
           <p>{t('auth.account.noOrganizations')}</p>
         ) : (
-          organizations.map(([organizationId, roles]) => (
+          organizations.map(([organizationId, { name, roles }]) => (
             <section key={organizationId}>
-              <h3 className="h6 text-break">{t('auth.account.organization', { id: organizationId })}</h3>
+              <h3 className="h6 text-break">{name}</h3>
               <ul>
                 {roles.map((role) => (
                   <li key={role}>{organizationRoleLabel(role, roleLabel, t)}</li>

@@ -7,11 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MyAccountPage } from '../../../../src/core/auth/pages/MyAccountPage';
 import type { RoleLabelResolver } from '../../../../src/core/auth/role-labels';
 import { renderAppRoute } from '../../../app/render-app-route';
-import { buildMe } from '../../../builders/me-response';
+import { buildMe, buildMembership } from '../../../builders/me-response';
 import { createFakeSession } from '../../../helpers/fake-session';
 import { renderWithProviders } from '../../../helpers/render-with-providers';
-
-const ORGANIZATION_ID = '665f1c2a9b1e8a0087654321';
 
 describe('MyAccountPage', () => {
   afterEach(() => {
@@ -24,8 +22,8 @@ describe('MyAccountPage', () => {
     const me = buildMe({
       displayName: 'Test Scorer',
       memberships: [
-        { organizationId: ORGANIZATION_ID, role: 'scorer' },
-        { organizationId: ORGANIZATION_ID, role: 'manager', scope: { type: 'team', id: 'team-1' } },
+        buildMembership({ role: 'scorer' }),
+        buildMembership({ role: 'manager', scope: { type: 'team', id: 'team-1' } }),
       ],
     });
     renderAppRoute('/account', 'es', createFakeSession({ me }).controller);
@@ -34,7 +32,7 @@ describe('MyAccountPage', () => {
 
     expect(screen.getByText('scorer@example.test')).toBeInTheDocument();
     expect(screen.getByText('Test Scorer')).toBeInTheDocument();
-    const organization = screen.getByRole('heading', { level: 3, name: `Organización ${ORGANIZATION_ID}` });
+    const organization = screen.getByRole('heading', { level: 3, name: 'Fake League' });
     const roles = within(organization.parentElement ?? document.body).getAllByRole('listitem');
     expect(roles.map((item) => item.textContent)).toEqual(['Anotador', 'Manager']);
     expect(document.title).toBe('Mi cuenta — Pokbol');
@@ -59,8 +57,8 @@ describe('MyAccountPage', () => {
     const resolver: RoleLabelResolver = (role) => (role === 'scorer' ? 'roles.board' : undefined);
     const me = buildMe({
       memberships: [
-        { organizationId: ORGANIZATION_ID, role: 'scorer' },
-        { organizationId: 'org-2', role: 'umpire' },
+        buildMembership({ role: 'scorer' }),
+        buildMembership({ organizationId: 'org-2', organizationName: 'Other Fake League', role: 'umpire' }),
       ],
     });
     const router = createMemoryRouter(

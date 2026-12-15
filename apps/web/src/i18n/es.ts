@@ -1,3 +1,5 @@
+import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball';
+
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 
@@ -36,6 +38,35 @@ export const es = mergeMessages(coreEs, {
     scorer: 'Anotador',
     manager: 'Manager',
   },
+  // Texts of the baseball error codes, read through `app/error-texts.ts` (ADR 0012). A code without a
+  // text fails typecheck. Core's `errors` group cannot be extended, hence a group of its own.
+  baseballErrors: {
+    CATEGORY_NOT_FOUND: 'No encontramos la categoría. Es posible que se haya eliminado.',
+    CATEGORY_NAME_TAKEN: 'Ya existe una categoría con ese nombre. Elige otro.',
+    CATEGORY_SLUG_TAKEN: 'Ya existe una categoría con ese identificador. Elige otro.',
+    CATEGORY_INACTIVE: 'La categoría está desactivada. Actívala o elige otra.',
+    CATEGORY_IN_USE: 'La categoría se usa en un torneo y no se puede eliminar. Puedes desactivarla.',
+    SEASON_NOT_FOUND: 'No encontramos la temporada. Es posible que se haya eliminado.',
+    SEASON_YEAR_TAKEN: 'Ya existe una temporada para ese año. Elige otro año.',
+    SEASON_FINISHED: 'La temporada ya terminó y no acepta torneos nuevos.',
+    SEASON_HAS_TOURNAMENTS: 'La temporada tiene torneos y no se puede eliminar.',
+    SEASON_STATUS_TRANSITION_INVALID: 'La temporada no puede pasar a ese estado. Recarga la página y revisa su estado.',
+    TOURNAMENT_NOT_FOUND: 'No encontramos el torneo. Es posible que se haya eliminado.',
+    TOURNAMENT_NAME_TAKEN: 'Ya existe un torneo con ese nombre. Elige otro.',
+    TOURNAMENT_SLUG_TAKEN: 'Ya existe un torneo con ese identificador. Elige otro.',
+    TOURNAMENT_DATES_INVALID: 'La fecha de fin no puede ser anterior a la de inicio.',
+    TOURNAMENT_START_OUTSIDE_SEASON_YEAR: 'El torneo debe empezar en el año de su temporada.',
+    TOURNAMENT_END_TOO_LATE:
+      'El torneo debe terminar a más tardar el 31 de diciembre del año siguiente a su temporada.',
+    TOURNAMENT_STATUS_TRANSITION_INVALID:
+      'El torneo no puede pasar a ese estado. Recarga la página y revisa su estado.',
+    TOURNAMENT_NOT_DRAFT: 'Este cambio solo se permite mientras el torneo es un borrador.',
+    VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
+    VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
+    TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
+    TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
+    TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
+  } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 
 export type Messages = typeof es;

@@ -20,6 +20,7 @@ export type {
   AuthPath,
   ChangePasswordRequest,
   LoginRequest,
+  MeMembership,
   MeResponse,
   Membership,
   MembershipScope,

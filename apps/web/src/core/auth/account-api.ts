@@ -2,8 +2,8 @@ import {
   type AccessTokenResponse,
   ACCOUNT_PATHS,
   type ChangePasswordRequest,
+  type MeMembership,
   type MeResponse,
-  type Membership,
   PLATFORM_ROLES,
   type PlatformRole,
 } from '@baseball-tournaments/contracts/core';
@@ -24,12 +24,17 @@ function isPlatformRole(value: unknown): value is PlatformRole {
   return typeof value === 'string' && KNOWN_PLATFORM_ROLES.includes(value);
 }
 
-function isMembership(value: unknown): value is Membership<string> {
+function isMembership(value: unknown): value is MeMembership {
   if (!isRecord(value)) {
     return false;
   }
-  const { organizationId, role, scope } = value;
-  if (typeof organizationId !== 'string' || typeof role !== 'string') {
+  const { organizationId, organizationName, organizationSlug, role, scope } = value;
+  if (
+    typeof organizationId !== 'string' ||
+    typeof organizationName !== 'string' ||
+    typeof organizationSlug !== 'string' ||
+    typeof role !== 'string'
+  ) {
     return false;
   }
   return scope === undefined || (isRecord(scope) && typeof scope.type === 'string' && typeof scope.id === 'string');

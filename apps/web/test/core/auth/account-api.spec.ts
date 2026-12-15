@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changePassword, fetchMe, isMeResponse, PASSWORD_CHANGE_TIMEOUT_MS } from '../../../src/core/auth/account-api';
 import { ApiError } from '../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient } from '../../../src/core/http/http-client';
-import { buildMe } from '../../builders/me-response';
+import { buildMe, buildMembership } from '../../builders/me-response';
 
 function clientReturning(body: unknown): { client: HttpClient; get: ReturnType<typeof vi.fn> } {
   const get = vi.fn(() => Promise.resolve(body));
@@ -16,7 +16,7 @@ describe('isMeResponse', () => {
     ['a super admin with a display name', buildMe({ platformRoles: ['superAdmin'], displayName: 'Test Admin' })],
     [
       'a scoped membership',
-      buildMe({ memberships: [{ organizationId: 'org', role: 'manager', scope: { type: 'team', id: 't1' } }] }),
+      buildMe({ memberships: [buildMembership({ role: 'manager', scope: { type: 'team', id: 't1' } })] }),
     ],
   ])('accepts %s', (_label, body) => {
     const valid = isMeResponse(body);
@@ -33,6 +33,14 @@ describe('isMeResponse', () => {
     ['an unknown platform role', { ...buildMe(), platformRoles: ['root'] }],
     ['memberships that are not a list', { ...buildMe(), memberships: {} }],
     ['a membership without a role', { ...buildMe(), memberships: [{ organizationId: 'org' }] }],
+    [
+      'a membership without the organization name',
+      { ...buildMe(), memberships: [{ organizationId: 'org', organizationSlug: 'org', role: 'manager' }] },
+    ],
+    [
+      'a membership without the organization slug',
+      { ...buildMe(), memberships: [{ organizationId: 'org', organizationName: 'Org', role: 'manager' }] },
+    ],
     ['a membership that is not an object', { ...buildMe(), memberships: ['org'] }],
     [
       'a malformed scope',

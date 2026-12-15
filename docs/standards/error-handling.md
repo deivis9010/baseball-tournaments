@@ -84,6 +84,9 @@ percent-encoding) and for `415`.
   `message`, and it keeps `details` only when it is a plain object.
 - `details` is narrowed with guards typed from the contracts before use, for example
   `isValidationErrorDetails`, which also rejects more than `MAX_FIELD_ERRORS` fields.
+- Domain codes have their texts in the `baseballErrors` group, mapped in `app/error-texts.ts` and
+  delivered to core by `ErrorTextProvider` ([ADR 0012](../decisions/0012-domain-error-codes.md)); a
+  code without a text fails typecheck.
 
 ## Validation results versus errors
 

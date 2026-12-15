@@ -140,7 +140,13 @@ describe('AccountService', () => {
       id: FAKE_ID,
       platformRoles: [],
       memberships: [
-        { organizationId: '665f1c2e8a1b2c3d4e5f6a70', role: 'fakeRole', scope: { type: 'team', id: FAKE_ID } },
+        {
+          organizationId: '665f1c2e8a1b2c3d4e5f6a70',
+          organizationName: 'Fake League',
+          organizationSlug: 'fake-league',
+          role: 'fakeRole',
+          scope: { type: 'team', id: FAKE_ID },
+        },
       ],
       mustChangePassword: false,
     };

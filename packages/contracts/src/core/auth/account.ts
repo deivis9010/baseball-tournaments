@@ -13,6 +13,16 @@ export const ACCOUNT_PATHS = {
 export type AccountPath = (typeof ACCOUNT_PATHS)[keyof typeof ACCOUNT_PATHS];
 
 /**
+ * A membership as `GET /api/me` returns it: the access fields plus the name and slug of its
+ * organization, so the web can show them without another request. Only organizations the account
+ * belongs to (and that are active) appear.
+ */
+export interface MeMembership extends Membership<string> {
+  readonly organizationName: string;
+  readonly organizationSlug: string;
+}
+
+/**
  * The signed-in account as `GET /api/me` returns it. Only what the web needs to decide what to
  * show; it never carries the password hash, token hashes or lockout counters.
  */
@@ -26,7 +36,7 @@ export interface MeResponse {
    * Organization roles are opaque strings here: the domain registers its own roles when the app is
    * composed, so generic code cannot narrow them.
    */
-  readonly memberships: readonly Membership<string>[];
+  readonly memberships: readonly MeMembership[];
   /** `true` until the account replaces a password it did not choose; other actions are blocked. */
   readonly mustChangePassword: boolean;
 }

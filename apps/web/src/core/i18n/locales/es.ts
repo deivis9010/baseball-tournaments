@@ -50,7 +50,6 @@ export const coreEs = {
       noName: 'Sin nombre',
       platformRoles: 'Roles de la plataforma',
       organizations: 'Organizaciones',
-      organization: 'Organización {id}',
       noOrganizations: 'Tu cuenta no tiene roles en ninguna organización.',
       unknownRole: 'Rol no reconocido ({role})',
       changePassword: 'Cambiar contraseña',

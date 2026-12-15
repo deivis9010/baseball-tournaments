@@ -103,9 +103,42 @@ describe('My account (e2e)', () => {
         email: user.email,
         displayName: user.displayName,
         platformRoles: [],
-        memberships: [{ organizationId: organization.id, role }],
+        memberships: [
+          {
+            organizationId: organization.id,
+            organizationName: organization.name,
+            organizationSlug: organization.slug,
+            role,
+          },
+        ],
         mustChangePassword: false,
       });
+    });
+
+    it('names only the organizations the account belongs to', async () => {
+      const user = await createUserWithPassword(app);
+      const other = await createUserWithPassword(app);
+      const organizations = app.get(OrganizationsService);
+      const [own, foreign] = await Promise.all([
+        organizations.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT),
+        organizations.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT),
+      ]);
+      const role = app.get(OrganizationRoles).allRoles()[0];
+      if (role === undefined) throw new Error('expected a registered role');
+      await organizations.addMembership(own.id, { userId: user.id, role }, SYSTEM_CONTEXT);
+      await organizations.addMembership(foreign.id, { userId: other.id, role }, SYSTEM_CONTEXT);
+      const { accessToken } = await loginAs(app, user);
+
+      const response = await getMe(accessToken);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        memberships: [{ organizationId: own.id, organizationName: own.name, organizationSlug: own.slug }],
+      });
+      const body = JSON.stringify(response.body);
+      expect(body).not.toContain(foreign.id);
+      expect(body).not.toContain(foreign.name);
+      expect(body).not.toContain(foreign.slug);
     });
 
     it('leaves out the display name when the account has none', async () => {

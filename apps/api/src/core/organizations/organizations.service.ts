@@ -18,6 +18,7 @@ import { MembershipsRepository } from './memberships.repository';
 import { ORGANIZATION_ROLE_CONSTRAINT, OrganizationRoles } from './organization-roles';
 import { OrganizationsRepository } from './organizations.repository';
 import type {
+  ActiveMembershipRecord,
   CreateMembershipInput,
   CreateOrganizationInput,
   MembershipRecord,
@@ -160,9 +161,9 @@ export class OrganizationsService {
   /**
    * The memberships of an account that grant access: only those of active organizations (an inactive
    * organization's members lose access at once). One indexed query; the session guard calls it on
-   * every request.
+   * every request. Each one carries the name and slug of its organization.
    */
-  findActiveMembershipsOfUser(userId: string): Promise<MembershipRecord[]> {
+  findActiveMembershipsOfUser(userId: string): Promise<ActiveMembershipRecord[]> {
     return this.memberships.findByUserInActiveOrganizations(userId);
   }
 
