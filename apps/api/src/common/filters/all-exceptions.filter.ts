@@ -5,12 +5,13 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { PinoLogger } from 'nestjs-pino';
 import { toMongooseValidationDetails } from '../database/mongoose-validation-details';
 import { AppError } from '../errors/app-error';
+import type { DomainErrorCode } from '../errors/domain-error-codes';
 import { withoutQuery } from '../logging/logger-params';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../logging/request-id';
 
 interface ErrorReply {
   readonly status: number;
-  readonly body: ErrorResponse;
+  readonly body: ErrorResponse<ErrorCode | DomainErrorCode>;
   /** True only for errors our code does not know (they are logged; expected 4xx are not). */
   readonly unexpected?: boolean;
 }

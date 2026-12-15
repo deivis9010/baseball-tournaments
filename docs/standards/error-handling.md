@@ -25,6 +25,9 @@ Every error response has the same body:
 
 - Services throw `AppError` (in `common/errors`) with a code and an HTTP status. They never throw Nest
   `HttpException` directly, so business logic does not depend on HTTP.
+- A domain module declares its codes with `defineErrorCodes` (`common/errors/domain-error-codes.ts`),
+  which checks them at startup and types them as `DomainErrorCode`; `AppError` accepts only those and
+  the core codes ([ADR 0012](../decisions/0012-domain-error-codes.md)).
 - A global exception filter (`common/filters/all-exceptions.filter.ts`) turns `AppError`, `HttpException`,
   validation errors and unknown errors into the shape above. Only an `AppError` keeps its `message`; the
   message of any other error is dropped.
