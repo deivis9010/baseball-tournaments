@@ -72,7 +72,12 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 ## In progress
 
 - **B1 — Domain base**: baseball error codes, categories (per-league catalog), seasons, tournaments with
-  settings, venues and teams. Docs in [docs/domain](domain/).
+  settings, venues and teams. Docs in [docs/domain](domain/). Three pull requests:
+  - PR1 (tasks 1–5, in review): domain docs, ADR 0012 and domain error codes, baseball contracts, the
+    API domain base (`BaseballModule`, `LeagueContextService`), web domain error texts and organization
+    names in `GET /api/me`.
+  - PR2 (tasks 6–11): API modules for categories, seasons, tournaments with settings, venues and teams.
+  - PR3 (tasks 12–16): admin screens.
 
 ## Pending (deferred on purpose)
 
@@ -97,7 +102,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   nothing reads them yet.
 - A super admin passes every organization policy, even for an organization id that does not exist:
   domain services must check that the organization exists before writing under it
-  ([ADR 0010](decisions/0010-authentication-and-organizations.md)).
+  ([ADR 0010](decisions/0010-authentication-and-organizations.md)). B1 adds
+  `LeagueContextService.assertLeagueExists` for that; every domain write must call it.
+- Three near-identical `toConflict` helpers (core organizations, the `example` module and
+  `modules/league`). Unify them in `common/` (accepting core and domain codes) in a separate cleanup.
+- `apps/web/test/core/auth/pages/ChangePasswordPage.spec.tsx` hit the 5 s test timeout once under a
+  full monorepo run (B1, 2026-12-15) and passed on every rerun. Watch it in CI; raise its timeout or
+  split it if it repeats.
 - `PasswordHasher.needsRehash` exists but the login does not call it yet; wire it before changing the
   argon2id parameters.
 - Accepted: a password reset by link while another account's session is open in the browser signs out
