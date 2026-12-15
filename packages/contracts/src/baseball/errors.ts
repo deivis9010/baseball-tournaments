@@ -1,0 +1,65 @@
+/**
+ * Error codes of the baseball domain, grouped by area. Stable and UPPER_SNAKE_CASE: the web translates
+ * them, so a code is never renamed once released. Every code starts with its area (`CATEGORY_`,
+ * `SEASON_`...) so it never clashes with a core code or another area (ADR 0012). The API passes these
+ * same objects to `defineErrorCodes`.
+ */
+
+/** Codes of the league's category catalog. `CATEGORY_IN_USE`: a tournament references it. */
+export const CATEGORY_ERROR_CODES = {
+  CATEGORY_NOT_FOUND: 'CATEGORY_NOT_FOUND',
+  CATEGORY_NAME_TAKEN: 'CATEGORY_NAME_TAKEN',
+  CATEGORY_SLUG_TAKEN: 'CATEGORY_SLUG_TAKEN',
+  CATEGORY_INACTIVE: 'CATEGORY_INACTIVE',
+  CATEGORY_IN_USE: 'CATEGORY_IN_USE',
+} as const;
+
+/** Codes of seasons. `SEASON_FINISHED`: a closed season accepts no new tournaments. */
+export const SEASON_ERROR_CODES = {
+  SEASON_NOT_FOUND: 'SEASON_NOT_FOUND',
+  SEASON_YEAR_TAKEN: 'SEASON_YEAR_TAKEN',
+  SEASON_FINISHED: 'SEASON_FINISHED',
+  SEASON_HAS_TOURNAMENTS: 'SEASON_HAS_TOURNAMENTS',
+  SEASON_STATUS_TRANSITION_INVALID: 'SEASON_STATUS_TRANSITION_INVALID',
+} as const;
+
+/**
+ * Codes of tournaments. The date codes come from `validateTournamentDates`:
+ * `TOURNAMENT_DATES_INVALID` (`endsOn` before `startsOn`), `TOURNAMENT_START_OUTSIDE_SEASON_YEAR`
+ * (`startsOn` not in the season's year) and `TOURNAMENT_END_TOO_LATE` (`endsOn` after December 31 of
+ * the following year). `TOURNAMENT_NOT_DRAFT`: the change is only allowed while the tournament is a draft.
+ */
+export const TOURNAMENT_ERROR_CODES = {
+  TOURNAMENT_NOT_FOUND: 'TOURNAMENT_NOT_FOUND',
+  TOURNAMENT_NAME_TAKEN: 'TOURNAMENT_NAME_TAKEN',
+  TOURNAMENT_SLUG_TAKEN: 'TOURNAMENT_SLUG_TAKEN',
+  TOURNAMENT_DATES_INVALID: 'TOURNAMENT_DATES_INVALID',
+  TOURNAMENT_START_OUTSIDE_SEASON_YEAR: 'TOURNAMENT_START_OUTSIDE_SEASON_YEAR',
+  TOURNAMENT_END_TOO_LATE: 'TOURNAMENT_END_TOO_LATE',
+  TOURNAMENT_STATUS_TRANSITION_INVALID: 'TOURNAMENT_STATUS_TRANSITION_INVALID',
+  TOURNAMENT_NOT_DRAFT: 'TOURNAMENT_NOT_DRAFT',
+} as const;
+
+/** Codes of venues. */
+export const VENUE_ERROR_CODES = {
+  VENUE_NOT_FOUND: 'VENUE_NOT_FOUND',
+  VENUE_NAME_TAKEN: 'VENUE_NAME_TAKEN',
+} as const;
+
+/** Codes of teams. */
+export const TEAM_ERROR_CODES = {
+  TEAM_NOT_FOUND: 'TEAM_NOT_FOUND',
+  TEAM_NAME_TAKEN: 'TEAM_NAME_TAKEN',
+  TEAM_SLUG_TAKEN: 'TEAM_SLUG_TAKEN',
+} as const;
+
+/** Every error code of the baseball domain, grouped by area above. */
+export const BASEBALL_ERROR_CODES = {
+  ...CATEGORY_ERROR_CODES,
+  ...SEASON_ERROR_CODES,
+  ...TOURNAMENT_ERROR_CODES,
+  ...VENUE_ERROR_CODES,
+  ...TEAM_ERROR_CODES,
+} as const;
+
+export type BaseballErrorCode = (typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES];

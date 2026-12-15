@@ -1,0 +1,74 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  BASEBALL_ERROR_CODES,
+  CATEGORY_ERROR_CODES,
+  SEASON_ERROR_CODES,
+  TEAM_ERROR_CODES,
+  TOURNAMENT_ERROR_CODES,
+  VENUE_ERROR_CODES,
+  type BaseballErrorCode,
+} from '../../src/baseball/index.js';
+import { ERROR_CODES, type ErrorCode } from '../../src/core/index.js';
+
+const CODE_FORMAT = /^(?=.{1,64}$)[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+
+const GROUPS = [
+  ['CATEGORY_', CATEGORY_ERROR_CODES],
+  ['SEASON_', SEASON_ERROR_CODES],
+  ['TOURNAMENT_', TOURNAMENT_ERROR_CODES],
+  ['VENUE_', VENUE_ERROR_CODES],
+  ['TEAM_', TEAM_ERROR_CODES],
+] as const;
+
+describe('BASEBALL_ERROR_CODES', () => {
+  it('uses each key as its own value', () => {
+    const entries = Object.entries(BASEBALL_ERROR_CODES);
+
+    for (const [key, value] of entries) {
+      expect(value).toBe(key);
+    }
+  });
+
+  it('only has UPPER_SNAKE_CASE codes of at most 64 characters', () => {
+    const values = Object.values(BASEBALL_ERROR_CODES);
+
+    for (const value of values) {
+      expect(value).toMatch(CODE_FORMAT);
+    }
+  });
+
+  it('prefixes every code with its area', () => {
+    for (const [prefix, group] of GROUPS) {
+      for (const value of Object.values(group)) {
+        expect(value.startsWith(prefix)).toBe(true);
+      }
+    }
+  });
+
+  it('combines every group without losing a code', () => {
+    const groupCount = GROUPS.reduce((count, [, group]) => count + Object.keys(group).length, 0);
+
+    const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
+
+    expect(combinedCount).toBe(groupCount);
+    expect(combinedCount).toBe(23);
+  });
+
+  it('does not repeat a core code', () => {
+    const coreValues: readonly string[] = Object.values(ERROR_CODES);
+
+    const repeated = Object.values(BASEBALL_ERROR_CODES).filter((value) => coreValues.includes(value));
+
+    expect(repeated).toEqual([]);
+  });
+
+  it('shares no code with the core codes at type level', () => {
+    expectTypeOf<Extract<BaseballErrorCode, ErrorCode>>().toBeNever();
+  });
+
+  it('types BaseballErrorCode as the union of the code values', () => {
+    expectTypeOf<BaseballErrorCode>().toEqualTypeOf<(typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES]>();
+    expectTypeOf<'TOURNAMENT_END_TOO_LATE'>().toExtend<BaseballErrorCode>();
+    expectTypeOf<'TOURNAMENT_END_TOO_SOON'>().not.toExtend<BaseballErrorCode>();
+  });
+});
