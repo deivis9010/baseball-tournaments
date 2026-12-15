@@ -131,11 +131,19 @@ extraInningsThenCoin, maxExtraInnings}.
 | One appearance per game       | `appearances {gameId, playerId}`                                        |
 | Capture version               | `gameReports {gameId, version}`                                         |
 | Unique email                  | `users {email}`                                                         |
-| Category name in the league   | `categories {leagueId, name}`                                           |
+| Category name in the league   | `categories {leagueId, name}`, name collation                           |
 | Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists               |
 | Tournament slug in the league | `tournaments {leagueId, slug}`                                          |
 | Team slug in the league       | `teams {leagueId, slug}`                                                |
+| Venue name in the league      | `venues {leagueId, name}`, name collation                               |
+| Team name in the league       | `teams {leagueId, name}`, name collation                                |
 | One season per year [D]       | `seasons {leagueId, year}`                                              |
+
+**Name collation.** Names of categories, venues and teams are unique per league ignoring case: their
+`{leagueId, name}` index uses the collation `{ locale: 'es', strength: 2 }` (`NAME_COLLATION` in
+`apps/api/src/modules/league/name-collation.ts`), so "Aluminio" and "ALUMINIO" clash while accents
+still count ("Alumínio" is another name). Lists sorted by name use the same collation. Slugs keep the
+binary comparison: `SLUG_PATTERN` only allows lowercase.
 
 ## Computed, not stored
 
