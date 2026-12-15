@@ -5,6 +5,7 @@ import {
   type ValidationErrorDetails,
 } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
@@ -85,8 +86,9 @@ export class OrganizationsService {
     return { items, total, page: request.page, limit: request.limit };
   }
 
-  async findById(id: string): Promise<OrganizationRecord> {
-    const found = await this.organizations.findById(id);
+  /** Pass `session` to read inside a transaction (a domain service checking the organization before a write). */
+  async findById(id: string, session?: ClientSession): Promise<OrganizationRecord> {
+    const found = await this.organizations.findById(id, session);
     if (found === null) throw organizationNotFound();
     return found;
   }

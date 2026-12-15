@@ -78,7 +78,7 @@ reference module that `/new-module` copies.
 | `common/decorators`           | `@Public()` (read by the session and access policy guards) and `@ApiPaginatedResponse()`                                                                                                                                                                                   |
 | `common/pipes`                | `ParseObjectIdPipe`                                                                                                                                                                                                                                                        |
 | `common/validation`           | `@IsOptionalButNotNull()`, `@Trim()`, `assertAtLeastOneField`                                                                                                                                                                                                              |
-| `modules/` (domain)           | Baseball modules, from the domain phase                                                                                                                                                                                                                                    |
+| `modules/` (domain)           | Baseball modules, aggregated by `BaseballModule`. `league/`: `LeagueContextService` (organization exists before a write), `BASEBALL_ERRORS`, `BASEBALL_AUDIT_ACTIONS`, `toConflict`                                                                                        |
 
 Decisions behind this base: [ADR 0006](decisions/0006-api-foundation.md); auth, organizations and audit
 log: [ADR 0010](decisions/0010-authentication-and-organizations.md).
