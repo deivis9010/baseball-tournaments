@@ -17,6 +17,7 @@ import { Organization } from '../../src/core/organizations/schemas/organization.
 import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
 import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { captureOutput } from '../helpers/cli-fixtures';
 
 /**
@@ -31,6 +32,7 @@ const PRODUCTION_MODELS = [
   PasswordSetupToken.name,
   PlatformLock.name,
   RefreshToken.name,
+  Season.name,
   User.name,
 ].sort((a, b) => a.localeCompare(b));
 

@@ -78,9 +78,10 @@ describe('entity shapes', () => {
     expectTypeOf<TeamResponse>().toExtend<LeagueRecord>();
   });
 
-  it('creates a season with a name and a year and only renames it', () => {
-    expectTypeOf<CreateSeasonRequest>().toEqualTypeOf<{ readonly name: string; readonly year: number }>();
-    expectTypeOf<UpdateSeasonRequest>().toEqualTypeOf<{ readonly name: string }>();
+  it('creates a season with a year and an optional name and only renames it', () => {
+    expectTypeOf<CreateSeasonRequest>().toEqualTypeOf<{ readonly name?: string; readonly year: number }>();
+    expectTypeOf<UpdateSeasonRequest>().toEqualTypeOf<{ readonly name?: string }>();
+    expectTypeOf<SeasonResponse['name']>().toEqualTypeOf<string | undefined>();
   });
 
   it('does not move a tournament to another season through an update', () => {

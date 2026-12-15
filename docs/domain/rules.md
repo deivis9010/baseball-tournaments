@@ -136,7 +136,8 @@ games behind. Tie-breakers: pending with the league.
 - When the calendar year has ended and the season is not `finished`, the admin shows an alert: the year
   has ended, close the season when its games are done. It is computed from the year and today's date in
   the league's time zone, not stored.
-- No tournament can be created in, or moved to, a `finished` season.
+- No tournament can be created in, or moved to, a `finished` season. Its optional name can still be
+  edited (it is only a label), so a typo can be fixed after closing.
 - Season states: `planned` → `active` → `finished`. Tournament states: `draft` → `active` → `finished`,
   or `cancelled` from `draft` or `active`. No way back in either.
 

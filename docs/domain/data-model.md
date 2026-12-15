@@ -53,7 +53,7 @@ an `organization` and user roles are memberships `{ organizationId, role, scope?
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `leagues`     | name, slug, logo, timeZone                                                                                                                         |
 | `categories`  | name, slug (optional), description (optional), active                                                                                              |
-| `seasons`     | name, year, status                                                                                                                                 |
+| `seasons`     | year, name (optional), status                                                                                                                      |
 | `tournaments` | seasonId, categoryId, name, slug, sport, status, startsOn, endsOn, **settings**, changeHistory[]                                                   |
 | `schedules`   | tournamentId, format, rounds, groups[{name, teamEntryIds[]}], dates, slots[{venueId, weekday, times}], blackoutDates[], status (draft / published) |
 | `rulebooks`   | tournamentId (optional), title, version, effectiveFrom, content or fileId, published                                                               |
@@ -63,8 +63,10 @@ an `organization` and user roles are memberships `{ organizationId, role, scope?
 (true) · `standingsTiebreakers[]` · `gameTiebreak` {method: extraInnings / coinToss /
 extraInningsThenCoin, maxExtraInnings}.
 
-- `seasons` [D]: one per calendar year (for example "Season 2026"). `seasons.status`: `planned` →
-  `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
+- `seasons` [D]: one per calendar year (for example "Season 2026"). The year identifies the season;
+  `name` is an optional label, not unique (for example "Temporada 2026 – Copa Gobernador"). Without one,
+  the web shows a translated default built from the year; the API never stores a generated name.
+  `seasons.status`: `planned` → `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
 - `tournaments.status` [D]: `draft` → `active` → `finished`, plus `cancelled` from `draft` or `active`.
   No way back.
 - `tournaments.startsOn` and `endsOn` are dates `YYYY-MM-DD`. [D] A tournament belongs to the season of

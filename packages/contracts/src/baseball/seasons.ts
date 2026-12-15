@@ -30,11 +30,16 @@ export const SEASON_LIMITS = {
   name: { minLength: 1, maxLength: 60 },
 } as const;
 
-/** A season (one calendar year of the league) as the API returns it, dates as ISO 8601 strings in UTC. */
+/**
+ * A season (one calendar year of the league) as the API returns it, dates as ISO 8601 strings in UTC.
+ * The year identifies the season; `name` is an optional label (not unique). Without one, the web shows
+ * a translated default built from the year ("Season 2026"); the API never stores a generated name.
+ */
 export interface SeasonResponse {
   readonly id: string;
   readonly leagueId: string;
-  readonly name: string;
+  /** Absent when the season has no label (never `''` or `null`). */
+  readonly name?: string;
   /** Unique in the league, inside `SEASON_YEAR_LIMITS`. */
   readonly year: number;
   readonly status: SeasonStatus;
@@ -42,13 +47,16 @@ export interface SeasonResponse {
   readonly updatedAt: string;
 }
 
-/** Body of the create season endpoint (board). New seasons start `planned`. */
+/** Body of the create season endpoint (board). New seasons start `planned`; an empty `name` means none. */
 export interface CreateSeasonRequest {
-  readonly name: string;
+  readonly name?: string;
   readonly year: number;
 }
 
-/** Body of the update season endpoint. The year is fixed once created; the status has its own endpoint. */
+/**
+ * Body of the update season endpoint. The year is fixed once created; the status has its own endpoint.
+ * An empty `name` (after trimming) removes the label.
+ */
 export interface UpdateSeasonRequest {
-  readonly name: string;
+  readonly name?: string;
 }
