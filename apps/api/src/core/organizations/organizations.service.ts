@@ -5,6 +5,7 @@ import {
   type ValidationErrorDetails,
 } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
@@ -17,6 +18,7 @@ import { MembershipsRepository } from './memberships.repository';
 import { ORGANIZATION_ROLE_CONSTRAINT, OrganizationRoles } from './organization-roles';
 import { OrganizationsRepository } from './organizations.repository';
 import type {
+  ActiveMembershipRecord,
   CreateMembershipInput,
   CreateOrganizationInput,
   MembershipRecord,
@@ -85,8 +87,9 @@ export class OrganizationsService {
     return { items, total, page: request.page, limit: request.limit };
   }
 
-  async findById(id: string): Promise<OrganizationRecord> {
-    const found = await this.organizations.findById(id);
+  /** Pass `session` to read inside a transaction (a domain service checking the organization before a write). */
+  async findById(id: string, session?: ClientSession): Promise<OrganizationRecord> {
+    const found = await this.organizations.findById(id, session);
     if (found === null) throw organizationNotFound();
     return found;
   }
@@ -158,9 +161,9 @@ export class OrganizationsService {
   /**
    * The memberships of an account that grant access: only those of active organizations (an inactive
    * organization's members lose access at once). One indexed query; the session guard calls it on
-   * every request.
+   * every request. Each one carries the name and slug of its organization.
    */
-  findActiveMembershipsOfUser(userId: string): Promise<MembershipRecord[]> {
+  findActiveMembershipsOfUser(userId: string): Promise<ActiveMembershipRecord[]> {
     return this.memberships.findByUserInActiveOrganizations(userId);
   }
 

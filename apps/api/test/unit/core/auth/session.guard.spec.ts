@@ -12,7 +12,7 @@ import {
 } from '../../../../src/core/auth/decorators/access-policy.decorators';
 import { SessionGuard } from '../../../../src/core/auth/guards/session.guard';
 import type { OrganizationsService } from '../../../../src/core/organizations/organizations.service';
-import type { MembershipRecord } from '../../../../src/core/organizations/organizations.types';
+import type { ActiveMembershipRecord } from '../../../../src/core/organizations/organizations.types';
 import type { UsersRepository } from '../../../../src/core/users/users.repository';
 import type { UserRecord } from '../../../../src/core/users/users.types';
 import { routeContext } from './guard-context';
@@ -67,10 +67,12 @@ function buildAccount(overrides: Partial<UserRecord> = {}): UserRecord {
   };
 }
 
-const MEMBERSHIP: MembershipRecord = {
+const MEMBERSHIP: ActiveMembershipRecord = {
   id: '665f1c2e8a1b2c3d4e5f6a71',
   userId: USER_ID,
   organizationId: ORGANIZATION_ID,
+  organizationName: 'Fake League',
+  organizationSlug: 'fake-league',
   role: 'roleA',
   scope: { type: 'team', id: 'fake-team' },
   createdAt: DATE,
@@ -79,7 +81,7 @@ const MEMBERSHIP: MembershipRecord = {
 interface Fakes {
   readonly verify: jest.Mock<(token: string) => Promise<AccessTokenClaims>>;
   readonly findById: jest.Mock<(id: string) => Promise<UserRecord | null>>;
-  readonly findActiveMembershipsOfUser: jest.Mock<(userId: string) => Promise<MembershipRecord[]>>;
+  readonly findActiveMembershipsOfUser: jest.Mock<(userId: string) => Promise<ActiveMembershipRecord[]>>;
 }
 
 function setUp(account: UserRecord | null = buildAccount(), claims: AccessTokenClaims = { sub: USER_ID, tv: 3 }) {
@@ -191,7 +193,15 @@ describe('SessionGuard', () => {
     expect(getAuthenticatedUser(request)).toStrictEqual({
       id: USER_ID,
       platformRoles: ['superAdmin'],
-      memberships: [{ organizationId: ORGANIZATION_ID, role: 'roleA', scope: { type: 'team', id: 'fake-team' } }],
+      memberships: [
+        {
+          organizationId: ORGANIZATION_ID,
+          organizationName: 'Fake League',
+          organizationSlug: 'fake-league',
+          role: 'roleA',
+          scope: { type: 'team', id: 'fake-team' },
+        },
+      ],
       mustChangePassword: false,
     });
   });

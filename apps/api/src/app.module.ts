@@ -19,6 +19,7 @@ import { HealthModule } from './core/health/health.module';
 import { OrganizationsModule } from './core/organizations/organizations.module';
 import { UserAdministrationModule } from './core/users/user-administration.module';
 import { UsersModule } from './core/users/users.module';
+import { BaseballModule } from './modules/baseball.module';
 import { ORGANIZATION_ROLES_OPTIONS } from './organization-roles';
 
 @Module({
@@ -38,6 +39,8 @@ import { ORGANIZATION_ROLES_OPTIONS } from './organization-roles';
     OrganizationsModule.forRoot(ORGANIZATION_ROLES_OPTIONS),
     // Reference module of the layered pattern: never served in production (allow-list of environments).
     importInNodeEnvs(ExampleModule, EXAMPLE_MODULE_NODE_ENVS),
+    // Composition: the baseball domain (modules/), registered after the core it depends on.
+    BaseballModule,
   ],
   providers: [
     // Registered as providers (not with useGlobal* in main.ts) so every app built from AppModule,

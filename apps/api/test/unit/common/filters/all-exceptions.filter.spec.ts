@@ -21,6 +21,7 @@ import { ValidationError } from 'class-validator';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Error as MongooseError, Mongoose } from 'mongoose';
 import { AppError } from '../../../../src/common/errors/app-error';
+import { defineErrorCodes } from '../../../../src/common/errors/domain-error-codes';
 import { validationExceptionFactory } from '../../../../src/common/errors/validation-exception.factory';
 import { AllExceptionsFilter, type FilterLogger } from '../../../../src/common/filters/all-exceptions.filter';
 
@@ -283,6 +284,15 @@ describe('AllExceptionsFilter', () => {
       status: 503,
       body: { code: 'SERVICE_UNAVAILABLE', message: 'fake reason', details: { retryAfterSeconds: 30 } },
     });
+  });
+
+  it('answers an AppError with a domain code with that code and its status', () => {
+    const codes = defineErrorCodes({ FAKE_DEADLINE_PASSED: 'FAKE_DEADLINE_PASSED' });
+
+    const reply = replyTo(new AppError(codes.FAKE_DEADLINE_PASSED, 409));
+
+    expect(reply).toEqual({ response: fakeResponse, status: 409, body: { code: 'FAKE_DEADLINE_PASSED' } });
+    expect(logger.errors).toEqual([]);
   });
 
   it('answers an AppError without message or details with the code only', () => {

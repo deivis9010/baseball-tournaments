@@ -4,12 +4,17 @@ import { InjectModel } from '@nestjs/mongoose';
 import { type ClientSession, type Model, Types } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { CreateMembershipData, MembershipRecord } from './organizations.types';
+import type { ActiveMembershipRecord, CreateMembershipData, MembershipRecord } from './organizations.types';
 import { Membership, type MembershipStored } from './schemas/membership.schema';
 import { ORGANIZATION_COLLECTION } from './schemas/organization.schema';
 
 /** Oldest first; `_id` breaks ties of the same millisecond, so pages never overlap or skip. */
 const DEFAULT_SORT = { createdAt: 1, _id: 1 } as const;
+
+/** A membership joined with the name and slug of its active organization. */
+interface ActiveMembershipStored extends MembershipStored {
+  readonly organization: { readonly name: string; readonly slug: string };
+}
 
 /**
  * Queries of the `memberships` collection. Ids arrive as valid ObjectId strings. It returns plain
@@ -61,31 +66,38 @@ export class MembershipsRepository {
   }
 
   /**
-   * The memberships of an account whose organization exists and is active, in one round trip: an
-   * aggregation that joins each membership with its organization by `_id` (index `{ userId: 1 }`, then
-   * the `_id` index of `organizations`) and drops the ones without an active organization. The session
-   * guard calls it on every request, so deactivating an organization takes effect at once.
+   * The memberships of an account whose organization exists and is active, with the name and slug of
+   * that organization, in one round trip: an aggregation that joins each membership with its
+   * organization by `_id` (index `{ userId: 1 }`, then the `_id` index of `organizations`) and drops the
+   * ones without an active organization. Only the account's own memberships are read, so it never
+   * names an organization the account does not belong to. The session guard calls it on every request,
+   * so deactivating an organization takes effect at once.
    * Aggregations are not cast by Mongoose, so the id is converted here.
    */
-  async findByUserInActiveOrganizations(userId: string): Promise<MembershipRecord[]> {
+  async findByUserInActiveOrganizations(userId: string): Promise<ActiveMembershipRecord[]> {
     const found = await this.membershipModel
-      .aggregate<MembershipStored>([
+      .aggregate<ActiveMembershipStored>([
         { $match: { userId: new Types.ObjectId(userId) } },
         {
           $lookup: {
             from: ORGANIZATION_COLLECTION,
             localField: 'organizationId',
             foreignField: '_id',
-            pipeline: [{ $match: { status: ORGANIZATION_STATUSES.ACTIVE } }, { $project: { _id: 1 } }],
+            pipeline: [
+              { $match: { status: ORGANIZATION_STATUSES.ACTIVE } },
+              { $project: { _id: 0, name: 1, slug: 1 } },
+            ],
             as: 'activeOrganization',
           },
         },
         { $match: { activeOrganization: { $ne: [] } } },
+        // `_id` is unique, so the join holds exactly one organization.
+        { $set: { organization: { $first: '$activeOrganization' } } },
         { $project: { activeOrganization: 0 } },
         { $sort: { _id: 1 } },
       ])
       .exec();
-    return found.map(toMembershipRecord);
+    return found.map(toActiveMembershipRecord);
   }
 
   async findPageByOrganization(organizationId: string, request: PageRequest): Promise<Page<MembershipRecord>> {
@@ -101,6 +113,15 @@ export class MembershipsRepository {
     ]);
     return { items: found.map(toMembershipRecord), total };
   }
+}
+
+/** A membership record plus the name and slug of its organization. */
+function toActiveMembershipRecord(stored: ActiveMembershipStored): ActiveMembershipRecord {
+  return {
+    ...toMembershipRecord(stored),
+    organizationName: stored.organization.name,
+    organizationSlug: stored.organization.slug,
+  };
 }
 
 /** Copies only the known fields, ids as strings, `scope` only when present. */

@@ -1,4 +1,4 @@
-import type { MeResponse, Membership, MembershipScope, PlatformRole } from '@baseball-tournaments/contracts/core';
+import type { MeMembership, MeResponse, MembershipScope, PlatformRole } from '@baseball-tournaments/contracts/core';
 import { PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { UserRecord } from '../../users/users.types';
@@ -13,9 +13,15 @@ export class MembershipScopeDto implements MembershipScope {
 }
 
 /** OpenAPI description of a membership of the account (the role is opaque to the core). */
-export class MeMembershipDto implements Membership<string> {
+export class MeMembershipDto implements MeMembership {
   @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a70' })
   readonly organizationId!: string;
+
+  @ApiProperty({ example: 'Example League' })
+  readonly organizationName!: string;
+
+  @ApiProperty({ example: 'example-league' })
+  readonly organizationSlug!: string;
 
   @ApiProperty({ description: 'A role registered by the domain.' })
   readonly role!: string;
@@ -42,7 +48,7 @@ export class MeResponseDto implements MeResponse {
   readonly platformRoles!: readonly PlatformRole[];
 
   @ApiProperty({ type: MeMembershipDto, isArray: true })
-  readonly memberships!: readonly Membership<string>[];
+  readonly memberships!: readonly MeMembership[];
 
   @ApiProperty({ description: 'While true, only this route and the password change are allowed.' })
   readonly mustChangePassword!: boolean;
@@ -52,7 +58,7 @@ export class MeResponseDto implements MeResponse {
  * Builds the response field by field (a whitelist), so a field added to the account, a secret
  * included, is not exposed until it is added here on purpose.
  */
-export function toMeResponse(user: UserRecord, memberships: readonly Membership<string>[]): MeResponse {
+export function toMeResponse(user: UserRecord, memberships: readonly MeMembership[]): MeResponse {
   return {
     id: user.id,
     email: user.email,
@@ -63,9 +69,11 @@ export function toMeResponse(user: UserRecord, memberships: readonly Membership<
   };
 }
 
-function toMembership(membership: Membership<string>): Membership<string> {
+function toMembership(membership: MeMembership): MeMembership {
   return {
     organizationId: membership.organizationId,
+    organizationName: membership.organizationName,
+    organizationSlug: membership.organizationSlug,
     role: membership.role,
     ...(membership.scope === undefined ? {} : { scope: { type: membership.scope.type, id: membership.scope.id } }),
   };

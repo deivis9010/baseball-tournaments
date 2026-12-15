@@ -1,15 +1,16 @@
-import type { Membership, PlatformRole } from '@baseball-tournaments/contracts/core';
+import type { MeMembership, PlatformRole } from '@baseball-tournaments/contracts/core';
 
 /**
  * The account behind the current request, as the session guard loaded it on this request: never
  * from the token alone, so a deactivation, a password change or a removed membership takes effect at
  * once. Memberships of inactive organizations are already left out. Organization roles are opaque
- * strings here; the domain registers them (`OrganizationsModule.forRoot`).
+ * strings here; the domain registers them (`OrganizationsModule.forRoot`). Each membership also
+ * carries the name and slug of its organization, read in the same query, for `GET /api/me`.
  */
 export interface AuthenticatedUser {
   readonly id: string;
   readonly platformRoles: readonly PlatformRole[];
-  readonly memberships: readonly Membership<string>[];
+  readonly memberships: readonly MeMembership[];
   readonly mustChangePassword: boolean;
 }
 

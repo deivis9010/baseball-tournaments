@@ -1,0 +1,41 @@
+import { BASEBALL_ERROR_CODES, type BaseballErrorCode } from '@baseball-tournaments/contracts/baseball';
+
+import type { ErrorTextResolver } from '../core/http/translate-error';
+import type { TranslationKey } from '../core/i18n/types';
+
+/** Text of each baseball error code (ADR 0012). A code without a text, or a key without a message, fails typecheck. */
+export const BASEBALL_ERROR_TEXTS = {
+  CATEGORY_NOT_FOUND: 'baseballErrors.CATEGORY_NOT_FOUND',
+  CATEGORY_NAME_TAKEN: 'baseballErrors.CATEGORY_NAME_TAKEN',
+  CATEGORY_SLUG_TAKEN: 'baseballErrors.CATEGORY_SLUG_TAKEN',
+  CATEGORY_INACTIVE: 'baseballErrors.CATEGORY_INACTIVE',
+  CATEGORY_IN_USE: 'baseballErrors.CATEGORY_IN_USE',
+  SEASON_NOT_FOUND: 'baseballErrors.SEASON_NOT_FOUND',
+  SEASON_YEAR_TAKEN: 'baseballErrors.SEASON_YEAR_TAKEN',
+  SEASON_FINISHED: 'baseballErrors.SEASON_FINISHED',
+  SEASON_HAS_TOURNAMENTS: 'baseballErrors.SEASON_HAS_TOURNAMENTS',
+  SEASON_STATUS_TRANSITION_INVALID: 'baseballErrors.SEASON_STATUS_TRANSITION_INVALID',
+  TOURNAMENT_NOT_FOUND: 'baseballErrors.TOURNAMENT_NOT_FOUND',
+  TOURNAMENT_NAME_TAKEN: 'baseballErrors.TOURNAMENT_NAME_TAKEN',
+  TOURNAMENT_SLUG_TAKEN: 'baseballErrors.TOURNAMENT_SLUG_TAKEN',
+  TOURNAMENT_DATES_INVALID: 'baseballErrors.TOURNAMENT_DATES_INVALID',
+  TOURNAMENT_START_OUTSIDE_SEASON_YEAR: 'baseballErrors.TOURNAMENT_START_OUTSIDE_SEASON_YEAR',
+  TOURNAMENT_END_TOO_LATE: 'baseballErrors.TOURNAMENT_END_TOO_LATE',
+  TOURNAMENT_STATUS_TRANSITION_INVALID: 'baseballErrors.TOURNAMENT_STATUS_TRANSITION_INVALID',
+  TOURNAMENT_NOT_DRAFT: 'baseballErrors.TOURNAMENT_NOT_DRAFT',
+  VENUE_NOT_FOUND: 'baseballErrors.VENUE_NOT_FOUND',
+  VENUE_NAME_TAKEN: 'baseballErrors.VENUE_NAME_TAKEN',
+  TEAM_NOT_FOUND: 'baseballErrors.TEAM_NOT_FOUND',
+  TEAM_NAME_TAKEN: 'baseballErrors.TEAM_NAME_TAKEN',
+  TEAM_SLUG_TAKEN: 'baseballErrors.TEAM_SLUG_TAKEN',
+} as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey>>;
+
+const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);
+
+function isBaseballErrorCode(code: string): code is BaseballErrorCode {
+  return KNOWN_BASEBALL_CODES.includes(code);
+}
+
+/** Gives core the texts of the baseball error codes; any other code gets core's generic text. */
+export const baseballErrorText: ErrorTextResolver = (code) =>
+  isBaseballErrorCode(code) ? BASEBALL_ERROR_TEXTS[code] : undefined;

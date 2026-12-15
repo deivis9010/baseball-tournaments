@@ -79,6 +79,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Deploy guide (`docs/guides/deploy.md`): variables, first deploy, verification, rotation, rollback
   and troubleshooting, checked on the first deploy.
 - ADR 0011: demo deployment.
+- Baseball domain base (B1, part 1): domain error codes declared with `defineErrorCodes` (a malformed,
+  repeated or core-clashing code stops the API at startup), baseball contracts (area-prefixed error
+  codes, season and tournament statuses with one-way transitions, tournament settings with defaults and
+  shared limits, text limits, request and response shapes, date helpers for annual seasons), the API
+  `BaseballModule` with `LeagueContextService.assertLeagueExists`, domain audit actions and `toConflict`,
+  and es/en texts for every baseball error code delivered to the web core by `ErrorTextProvider`.
+- ADR 0012: domain error codes.
 
 ### Changed
 
@@ -95,6 +102,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   by organization; `ExampleResponse` gains `organizationId`.
 - Pagination caps `page` at `MAX_PAGE` (1000).
 - Mongoose `autoIndex` is off in production; indexes are built with `sync-indexes`.
+- `GET /api/me` memberships carry `organizationName` and `organizationSlug`; My account shows the
+  organization name. `AppError` accepts core and domain codes, and `ErrorResponse` is generic over its
+  code.
+- Domain model: categories are a per-league catalog, seasons are annual and closed by hand, and
+  tournaments have their own dates, a slug and a change history.
 
 ### Security
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import type { MeMembership, MembershipScope } from '@baseball-tournaments/contracts/core';
 import { Controller, Get, HttpStatus, Param } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Public } from '../../../../src/common/decorators/public.decorator';
@@ -153,12 +154,23 @@ function errorOf(action: () => unknown): unknown {
   throw new Error('expected the guard to fail');
 }
 
-const MEMBER_A = buildUser({ memberships: [{ organizationId: ORGANIZATION_A, role: 'roleC' }] });
-const ADMIN_A = buildUser({ memberships: [{ organizationId: ORGANIZATION_A, role: 'roleA' }] });
+/** A membership as the session guard loads it; the organization's name and slug do not matter here. */
+function membership(organizationId: string, role: string, scope?: MembershipScope): MeMembership {
+  return {
+    organizationId,
+    organizationName: 'Fake Organization',
+    organizationSlug: 'fake-organization',
+    role,
+    ...(scope === undefined ? {} : { scope }),
+  };
+}
+
+const MEMBER_A = buildUser({ memberships: [membership(ORGANIZATION_A, 'roleC')] });
+const ADMIN_A = buildUser({ memberships: [membership(ORGANIZATION_A, 'roleA')] });
 const ROLE_B_SCOPED_A = buildUser({
-  memberships: [{ organizationId: ORGANIZATION_A, role: 'roleB', scope: { type: 'team', id: 'fake-team' } }],
+  memberships: [membership(ORGANIZATION_A, 'roleB', { type: 'team', id: 'fake-team' })],
 });
-const ADMIN_B = buildUser({ memberships: [{ organizationId: ORGANIZATION_B, role: 'roleA' }] });
+const ADMIN_B = buildUser({ memberships: [membership(ORGANIZATION_B, 'roleA')] });
 const SUPER_ADMIN = buildUser({ platformRoles: ['superAdmin'] });
 
 describe('AccessPolicyGuard', () => {

@@ -25,6 +25,9 @@ Every error response has the same body:
 
 - Services throw `AppError` (in `common/errors`) with a code and an HTTP status. They never throw Nest
   `HttpException` directly, so business logic does not depend on HTTP.
+- A domain module declares its codes with `defineErrorCodes` (`common/errors/domain-error-codes.ts`),
+  which checks them at startup and types them as `DomainErrorCode`; `AppError` accepts only those and
+  the core codes ([ADR 0012](../decisions/0012-domain-error-codes.md)).
 - A global exception filter (`common/filters/all-exceptions.filter.ts`) turns `AppError`, `HttpException`,
   validation errors and unknown errors into the shape above. Only an `AppError` keeps its `message`; the
   message of any other error is dropped.
@@ -81,6 +84,9 @@ percent-encoding) and for `415`.
   `message`, and it keeps `details` only when it is a plain object.
 - `details` is narrowed with guards typed from the contracts before use, for example
   `isValidationErrorDetails`, which also rejects more than `MAX_FIELD_ERRORS` fields.
+- Domain codes have their texts in the `baseballErrors` group, mapped in `app/error-texts.ts` and
+  delivered to core by `ErrorTextProvider` ([ADR 0012](../decisions/0012-domain-error-codes.md)); a
+  code without a text fails typecheck.
 
 ## Validation results versus errors
 

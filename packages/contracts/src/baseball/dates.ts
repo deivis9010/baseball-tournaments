@@ -1,0 +1,65 @@
+import { TOURNAMENT_ERROR_CODES } from './errors.js';
+
+/**
+ * A calendar date `YYYY-MM-DD` (zero-padded). It is a date in the league's calendar, not an instant:
+ * it is compared as a date and never converted to a time zone (ADR 0012).
+ */
+export const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Error codes `validateTournamentDates` can return. */
+export type TournamentDatesErrorCode =
+  | typeof TOURNAMENT_ERROR_CODES.TOURNAMENT_DATES_INVALID
+  | typeof TOURNAMENT_ERROR_CODES.TOURNAMENT_START_OUTSIDE_SEASON_YEAR
+  | typeof TOURNAMENT_ERROR_CODES.TOURNAMENT_END_TOO_LATE;
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return isLeapYear(year) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+/** Whether `value` is a `YYYY-MM-DD` date that exists (rejects `2026-02-30`, `2026-13-01`, `2026-1-5`). */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !CALENDAR_DATE_PATTERN.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+}
+
+/** Year of a calendar date `YYYY-MM-DD`. The caller checks the date with `isCalendarDate` first. */
+export function yearOf(date: string): number {
+  return Number(date.slice(0, 4));
+}
+
+/**
+ * Checks a tournament's dates against the year of its season, so the API and the web apply the same
+ * rule. A tournament belongs to the season of the year it starts in; it may end in the next year, but
+ * no later than December 31 of that year. Returns `null` when the dates are valid, or the code of the
+ * first broken rule: `TOURNAMENT_DATES_INVALID` (a date is not a calendar date, or `endsOn` is before
+ * `startsOn`), `TOURNAMENT_START_OUTSIDE_SEASON_YEAR`, `TOURNAMENT_END_TOO_LATE`.
+ */
+export function validateTournamentDates(
+  seasonYear: number,
+  startsOn: string,
+  endsOn: string,
+): TournamentDatesErrorCode | null {
+  // Zero-padded YYYY-MM-DD strings sort as dates, so a string comparison is a date comparison.
+  if (!isCalendarDate(startsOn) || !isCalendarDate(endsOn) || endsOn < startsOn) {
+    return TOURNAMENT_ERROR_CODES.TOURNAMENT_DATES_INVALID;
+  }
+  if (yearOf(startsOn) !== seasonYear) return TOURNAMENT_ERROR_CODES.TOURNAMENT_START_OUTSIDE_SEASON_YEAR;
+  if (yearOf(endsOn) > seasonYear + 1) return TOURNAMENT_ERROR_CODES.TOURNAMENT_END_TOO_LATE;
+  return null;
+}
+
+/**
+ * Whether the calendar year of a season has ended, for the season closing alert. `today` is a calendar
+ * date `YYYY-MM-DD` in the league's time zone; the caller picks the time zone.
+ */
+export function isSeasonYearEnded(year: number, today: string): boolean {
+  return yearOf(today) > year;
+}

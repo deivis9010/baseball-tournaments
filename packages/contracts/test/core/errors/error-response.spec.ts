@@ -31,4 +31,10 @@ describe('error response contract', () => {
       readonly details?: ErrorDetails;
     }>();
   });
+
+  it('lets a consumer widen the code of the error body', () => {
+    type FakeDomainCode = 'FAKE_DOMAIN_CODE';
+
+    expectTypeOf<ErrorResponse<ErrorCode | FakeDomainCode>['code']>().toEqualTypeOf<ErrorCode | FakeDomainCode>();
+  });
 });

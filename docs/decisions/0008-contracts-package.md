@@ -75,7 +75,6 @@ web bundle, which is public.
 - The deployment (H7) must build the contracts before the API, as the root `build` script does.
 - Everything in the package reaches the public web bundle, so nothing internal or secret goes in it.
 - The generic/domain boundary holds inside the package as well as between packages.
-- **Open question:** `AppError` is generic and types its code as the core `ErrorCode`, so it cannot
-  accept baseball codes without importing `contracts/baseball`. One option is a code registry
-  interface in core that the domain augments. Not decided; it is settled with the first domain module
-  that throws its own codes ([status](../status.md)).
+- **Open question (resolved):** `AppError` is generic and types its code as the core `ErrorCode`, so it
+  cannot accept baseball codes without importing `contracts/baseball`. Settled by
+  [ADR 0012](0012-domain-error-codes.md): domain modules declare branded codes with `defineErrorCodes`.

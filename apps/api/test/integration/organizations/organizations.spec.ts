@@ -444,12 +444,13 @@ describe('Organizations and memberships (integration)', () => {
       expect(found.every((record) => Object.getPrototypeOf(record) === Object.prototype)).toBe(true);
     });
 
-    it('finds only the memberships of active organizations, with their scope, as plain records', async () => {
-      const [activeId, inactiveId, userId] = await Promise.all([
-        createOrganizationId(),
+    it('finds only the memberships of active organizations, with their scope and organization, as plain records', async () => {
+      const [active, inactiveId, userId] = await Promise.all([
+        service.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT),
         createOrganizationId(),
         createUserId(),
       ]);
+      const activeId = active.id;
       await service.addMembership(activeId, buildMembershipInput(userId, { scope: TEAM_SCOPE }), SYSTEM_CONTEXT);
       await service.addMembership(inactiveId, buildMembershipInput(userId), SYSTEM_CONTEXT);
       await organizationModel.updateOne({ _id: inactiveId }, { $set: { status: 'inactive' } }).exec();
@@ -461,6 +462,8 @@ describe('Organizations and memberships (integration)', () => {
           id: expect.stringMatching(/^[0-9a-f]{24}$/) as unknown,
           userId,
           organizationId: activeId,
+          organizationName: active.name,
+          organizationSlug: active.slug,
           role: 'roleA',
           scope: TEAM_SCOPE,
           createdAt: expect.any(Date) as unknown,

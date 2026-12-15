@@ -124,6 +124,22 @@ game is kept but adds no stats or appearances.
 Teams may end with a different number of games: order by winning percentage (PCT) and show GP, W, L and
 games behind. Tie-breakers: pending with the league.
 
+## Seasons and tournament dates [D]
+
+- Seasons are annual: one per calendar year, for example "Season 2026".
+- A tournament belongs to the season of the year it **starts** in: its `startsOn` falls inside the
+  season's year, and its `endsOn` may go into the next year. A tournament from December 2026 to January
+  2027 belongs to season 2026.
+- [P] `endsOn` is no later than the end of the following year, a guard against typos.
+- The board closes a season by hand (`active` → `finished`); nothing closes it on its own. Until then,
+  games can still be replayed or made up after December 31 (rain, postponed).
+- When the calendar year has ended and the season is not `finished`, the admin shows an alert: the year
+  has ended, close the season when its games are done. It is computed from the year and today's date in
+  the league's time zone, not stored.
+- No tournament can be created in, or moved to, a `finished` season.
+- Season states: `planned` → `active` → `finished`. Tournament states: `draft` → `active` → `finished`,
+  or `cancelled` from `draft` or `active`. No way back in either.
+
 ## Schedule generation
 
 **[D]** The system generates the games: at least round robin with a number of rounds, and by groups.

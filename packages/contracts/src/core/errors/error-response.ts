@@ -9,9 +9,13 @@ export const INVALID_FIELD_PLACEHOLDER = '<invalid-field>';
 /** Data the UI needs to react to an error. It must be JSON-serializable and never echo secrets. */
 export type ErrorDetails = Readonly<Record<string, unknown>>;
 
-/** Body of every error response of the API. No other key is ever sent (never `stack`). */
-export interface ErrorResponse {
-  readonly code: ErrorCode;
+/**
+ * Body of every error response of the API. No other key is ever sent (never `stack`). `TCode`
+ * defaults to the core codes; the API widens it with the codes its domain modules declare
+ * (ADR 0012).
+ */
+export interface ErrorResponse<TCode extends string = ErrorCode> {
+  readonly code: TCode;
   /** For developers only; users never see it and it never echoes user input. */
   readonly message?: string;
   readonly details?: ErrorDetails;

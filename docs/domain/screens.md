@@ -46,22 +46,23 @@ never shows the score sheet photo; the board, the scorer and the game's managers
 
 ### Board
 
-| #   | Screen                  | Content                                                                                                                |
-| --- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| D1  | Pending work            | Games to review, additions to approve, possibly ineligible players, deadlines, reported mistakes                       |
-| D2  | Seasons and tournaments | Create tournament, category, state                                                                                     |
-| D3  | Tournament settings     | Minimum appearances, roster deadline, rain inning, forfeit, game and standings tie-breakers; each change with a reason |
-| D4  | Teams and entries       | Register, assign manager, withdraw with disqualification                                                               |
-| D5  | Rosters to approve      | Proposed and provisional players with deadline; approve or reject with a reason                                        |
-| D6  | Player (admin)          | Profile, roster entries in the league, CURP search [D], merge duplicates, exceptions                                   |
-| D7  | Schedule generator [D]  | Wizard: format, rounds, groups, dates and slots → draft → adjust → publish                                             |
-| D8  | Games                   | List; schedule, reschedule, assign venue, umpires and scorer                                                           |
-| D9  | Game review [D]         | Score sheet photo next to the capture, validations, approve and publish or return with a comment                       |
-| D10 | Game decisions          | Forfeit, double forfeit, rain, coin toss; always with a reason                                                         |
-| D11 | Venues and umpires      | Catalogs [D]                                                                                                           |
-| D12 | Users                   | Create scorers and managers; assign roles                                                                              |
-| D13 | Rulebook                | Upload or write, version and effective date                                                                            |
-| D14 | Audit log               | Who changed what and why, with filters                                                                                 |
+| #   | Screen                  | Content                                                                                                                                                         |
+| --- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Pending work            | Games to review, additions to approve, possibly ineligible players, deadlines, reported mistakes                                                                |
+| D2  | Seasons and tournaments | Create annual seasons and close them by hand, with the alert when the year has ended; create tournaments; the tournament picks an active category (D15); status |
+| D3  | Tournament settings     | Minimum appearances, roster deadline, rain inning, forfeit, game and standings tie-breakers; each change with a reason                                          |
+| D4  | Teams and entries       | Register, assign manager, withdraw with disqualification                                                                                                        |
+| D5  | Rosters to approve      | Proposed and provisional players with deadline; approve or reject with a reason                                                                                 |
+| D6  | Player (admin)          | Profile, roster entries in the league, CURP search [D], merge duplicates, exceptions                                                                            |
+| D7  | Schedule generator [D]  | Wizard: format, rounds, groups, dates and slots → draft → adjust → publish                                                                                      |
+| D8  | Games                   | List; schedule, reschedule, assign venue, umpires and scorer                                                                                                    |
+| D9  | Game review [D]         | Score sheet photo next to the capture, validations, approve and publish or return with a comment                                                                |
+| D10 | Game decisions          | Forfeit, double forfeit, rain, coin toss; always with a reason                                                                                                  |
+| D11 | Venues and umpires      | Catalogs [D]                                                                                                                                                    |
+| D12 | Users                   | Create scorers and managers; assign roles                                                                                                                       |
+| D13 | Rulebook                | Upload or write, version and effective date                                                                                                                     |
+| D14 | Audit log               | Who changed what and why, with filters                                                                                                                          |
+| D15 | Categories              | League catalog [D]: list, create and edit, deactivate and reactivate; delete only when no tournament uses it                                                    |
 
 ### Scorer
 
@@ -95,7 +96,7 @@ Count: portal 10 in the MVP + 1 later; admin 26.
 1. **Sunday after the game:** scorer N1 → N2 → quick capture + photo → submit. Board D1 → D9 → publish. Portal P3 and P4 update.
 2. **Occasional player:** added as provisional in N2 → M1 warns "complete before Tuesday" → M2 adds the CURP → D5 approves.
 3. **Deadline passed:** D1 flags a possibly ineligible player → D10 forfeit, extension or exception.
-4. **Tournament start:** D2 → D3 → D4 → D7 → publish schedule → P2.
+4. **Tournament start:** D15 → D2 → D3 → D4 → D7 → publish schedule → P2.
 
 ## Phone-first consequences
 

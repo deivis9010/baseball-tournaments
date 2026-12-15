@@ -4,7 +4,7 @@ import { type CanActivate, type ExecutionContext, HttpStatus, Injectable } from 
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator';
 import { AppError } from '../../../common/errors/app-error';
-import type { MembershipRecord } from '../../organizations/organizations.types';
+import type { ActiveMembershipRecord } from '../../organizations/organizations.types';
 import { OrganizationsService } from '../../organizations/organizations.service';
 import { UsersRepository } from '../../users/users.repository';
 import { AccessTokenService } from '../access-token.service';
@@ -24,7 +24,8 @@ const BEARER_PATTERN = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)
  * 1. the token must verify (signature, algorithm, `iss`, `aud`, expiry);
  * 2. the account is loaded on every request and must exist, be active and still have the token's
  *    `tokenVersion` (a password change or a deactivation kills older tokens at once);
- * 3. its memberships are loaded too, leaving out those of inactive organizations;
+ * 3. its memberships are loaded too, leaving out those of inactive organizations, with the name and
+ *    slug of each organization (for `GET /api/me`);
  * 4. the result is attached to the request (`setAuthenticatedUser`) for the access policy guard and
  *    `@CurrentUser()`.
  *
@@ -80,10 +81,12 @@ function bearerTokenOf(headers: IncomingHttpHeaders): string {
   return token;
 }
 
-/** Only what an access decision needs: organization, role and scope. */
-function toMembership(record: MembershipRecord): AuthenticatedUser['memberships'][number] {
+/** What an access decision needs (organization, role and scope), plus the organization's name and slug. */
+function toMembership(record: ActiveMembershipRecord): AuthenticatedUser['memberships'][number] {
   return {
     organizationId: record.organizationId,
+    organizationName: record.organizationName,
+    organizationSlug: record.organizationSlug,
     role: record.role,
     ...(record.scope === undefined ? {} : { scope: { type: record.scope.type, id: record.scope.id } }),
   };

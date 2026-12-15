@@ -8,7 +8,6 @@ import Form from 'react-bootstrap/Form';
 import { Navigate, useSearchParams } from 'react-router';
 
 import type { TranslationKey } from '../../i18n/types';
-import { translateError } from '../../http/translate-error';
 import { useTranslation } from '../../i18n/use-translation';
 import { useDocumentTitle } from '../../routing/use-document-title';
 import { SIGN_IN_PARAMS } from '../../session/RequireSession';
@@ -17,6 +16,7 @@ import { useSession } from '../../session/use-session';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { Notice } from '../../ui/Notice';
 import { LoadingStatus } from '../../ui/LoadingStatus';
+import { useTranslateError } from '../../ui/use-translate-error';
 
 export interface SignInPageProps {
   /** Translation key of the app name, used in the tab title. */
@@ -39,6 +39,7 @@ const NO_FIELD_ERRORS: FieldErrors = { email: false, password: false };
  */
 export function SignInPage({ appNameKey, defaultRedirect }: SignInPageProps) {
   const { t } = useTranslation();
+  const translateError = useTranslateError();
   const { state, signIn } = useSession();
   const [searchParams] = useSearchParams();
   useDocumentTitle(t('auth.signIn.title'), t(appNameKey));
@@ -73,7 +74,7 @@ export function SignInPage({ appNameKey, defaultRedirect }: SignInPageProps) {
     : passwordReset
       ? t('auth.signIn.passwordReset')
       : signOutError
-        ? translateError(signOutError, t)
+        ? translateError(signOutError)
         : undefined;
   const showNotice = notice !== undefined && state.status !== 'unknown';
   // A notice shown with the form describes the heading, which gets the focus after the redirect

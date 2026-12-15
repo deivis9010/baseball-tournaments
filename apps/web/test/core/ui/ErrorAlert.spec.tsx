@@ -1,9 +1,12 @@
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../../src/core/http/api-error';
 import { parseErrorResponse } from '../../../src/core/http/is-error-response';
 import { ErrorAlert } from '../../../src/core/ui/ErrorAlert';
+import { ErrorTextProvider } from '../../../src/core/ui/ErrorTextProvider';
+import { I18nProvider } from '../../../src/core/i18n/i18n-context';
+import { messages } from '../../../src/i18n/messages';
 import { renderWithProviders } from '../../helpers/render-with-providers';
 
 const sensitiveMessage = 'MongoServerError at db-internal-host:27017 <img src=x onerror=alert(1)>';
@@ -85,5 +88,60 @@ describe('ErrorAlert', () => {
 
     expect(alert).toHaveTextContent('Ocurrió un error inesperado. Inténtalo de nuevo.');
     expect(alert).not.toHaveTextContent(/ROSTER_DEADLINE_PASSED|db-internal-host/);
+  });
+
+  it('shows the text of a domain code in Spanish through the app resolver', () => {
+    renderWithProviders(<ErrorAlert error={new ApiError({ status: 409, code: 'TEAM_SLUG_TAKEN' })} />, {
+      locale: 'es',
+    });
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(messages.es.baseballErrors.TEAM_SLUG_TAKEN);
+  });
+
+  it('shows the text of a domain code in English through the app resolver', () => {
+    renderWithProviders(<ErrorAlert error={new ApiError({ status: 409, code: 'TEAM_SLUG_TAKEN' })} />, {
+      locale: 'en',
+    });
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(messages.en.baseballErrors.TEAM_SLUG_TAKEN);
+  });
+
+  it('uses the resolver given by the provider', () => {
+    const error = new ApiError({ status: 404, code: 'SOMETHING_ELSE' });
+    renderWithProviders(<ErrorAlert error={error} />, { errorTexts: () => 'baseballErrors.VENUE_NOT_FOUND' });
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(messages.es.baseballErrors.VENUE_NOT_FOUND);
+  });
+
+  it('shows the generic text for a domain code without an ErrorTextProvider', () => {
+    render(
+      <I18nProvider messages={messages} initialLocale="es">
+        <ErrorAlert error={new ApiError({ status: 409, code: 'TEAM_SLUG_TAKEN' })} />
+      </I18nProvider>,
+    );
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(messages.es.errors.UNKNOWN);
+  });
+
+  it('shows the domain text when the provider is given directly', () => {
+    render(
+      <I18nProvider messages={messages} initialLocale="en">
+        <ErrorTextProvider resolve={() => 'baseballErrors.TEAM_NOT_FOUND'}>
+          <ErrorAlert error={new ApiError({ status: 404, code: 'TEAM_NOT_FOUND' })} />
+        </ErrorTextProvider>
+      </I18nProvider>,
+    );
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(messages.en.baseballErrors.TEAM_NOT_FOUND);
   });
 });

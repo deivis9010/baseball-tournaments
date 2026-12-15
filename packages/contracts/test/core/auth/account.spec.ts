@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   ACCOUNT_PATHS,
   type AccountPath,
+  type MeMembership,
   type MeResponse,
   type Membership,
   type PlatformRole,
@@ -14,7 +15,16 @@ describe('account contract', () => {
   });
 
   it('keeps organization roles opaque in the memberships', () => {
-    expectTypeOf<MeResponse['memberships']>().toEqualTypeOf<readonly Membership<string>[]>();
+    expectTypeOf<MeResponse['memberships']>().toEqualTypeOf<readonly MeMembership[]>();
+    expectTypeOf<MeMembership>().toExtend<Membership<string>>();
+  });
+
+  it('names the organization of each membership', () => {
+    expectTypeOf<keyof MeMembership>().toEqualTypeOf<
+      'organizationId' | 'role' | 'scope' | 'organizationName' | 'organizationSlug'
+    >();
+    expectTypeOf<MeMembership['organizationName']>().toEqualTypeOf<string>();
+    expectTypeOf<MeMembership['organizationSlug']>().toEqualTypeOf<string>();
   });
 
   it('lists the platform roles', () => {

@@ -27,6 +27,15 @@ export interface MembershipRecord {
   readonly createdAt: Date;
 }
 
+/**
+ * A membership that grants access (its organization exists and is active), with the name and slug of
+ * that organization, read in the same query, so "my account" can show them without another request.
+ */
+export interface ActiveMembershipRecord extends MembershipRecord {
+  readonly organizationName: string;
+  readonly organizationSlug: string;
+}
+
 /** Fields of a new organization; it starts active. The slug is stored trimmed and lowercase. */
 export interface CreateOrganizationInput {
   readonly name: string;

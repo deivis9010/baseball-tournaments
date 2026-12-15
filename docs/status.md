@@ -71,7 +71,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## In progress
 
-- Nothing. Next: the first baseball module.
+- **B1 — Domain base**: baseball error codes, categories (per-league catalog), seasons, tournaments with
+  settings, venues and teams. Docs in [docs/domain](domain/). Three pull requests:
+  - PR1 (tasks 1–5, in review): domain docs, ADR 0012 and domain error codes, baseball contracts, the
+    API domain base (`BaseballModule`, `LeagueContextService`), web domain error texts and organization
+    names in `GET /api/me`.
+  - PR2 (tasks 6–11): API modules for categories, seasons, tournaments with settings, venues and teams.
+  - PR3 (tasks 12–16): admin screens.
 
 ## Pending (deferred on purpose)
 
@@ -92,22 +98,23 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `not authorized`, nothing was written).
 - Rotating `JWT_ACCESS_SECRET` does not sign anyone out (refresh tokens are not signed with it), and
   there is no command to end every session at once.
-- `GET /api/me` returns memberships with the organization id only; the web will need the organization
-  names to show them.
 - Audit log read endpoint and screen (D14): entries are written and indexed by organization, but
   nothing reads them yet.
 - A super admin passes every organization policy, even for an organization id that does not exist:
   domain services must check that the organization exists before writing under it
-  ([ADR 0010](decisions/0010-authentication-and-organizations.md)).
+  ([ADR 0010](decisions/0010-authentication-and-organizations.md)). B1 adds
+  `LeagueContextService.assertLeagueExists` for that; every domain write must call it.
+- Three near-identical `toConflict` helpers (core organizations, the `example` module and
+  `modules/league`). Unify them in `common/` (accepting core and domain codes) in a separate cleanup.
+- `apps/web/test/core/auth/pages/ChangePasswordPage.spec.tsx` hit the 5 s test timeout once under a
+  full monorepo run (B1, 2026-12-15) and passed on every rerun. Watch it in CI; raise its timeout or
+  split it if it repeats.
 - `PasswordHasher.needsRehash` exists but the login does not call it yet; wire it before changing the
   argon2id parameters.
 - Accepted: a password reset by link while another account's session is open in the browser signs out
   every tab.
 - Deferred on purpose after H6: emails (invitations and resets by email), breached password checks
   (HIBP), MFA, and a list of active sessions.
-- Baseball error codes: `AppError` is generic and cannot import `contracts/baseball`, so how a domain
-  module throws its own codes is an open question (for example a code registry interface in core that
-  the domain augments). To decide with the first domain module ([ADR 0008](decisions/0008-contracts-package.md)).
 - The web translates validation constraint keys (`details.fields[].constraints`) only for the password
   fields; other forms will need texts for theirs.
 - `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
@@ -142,3 +149,4 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 - Tie-break criteria in standings.
 - Minimum inning for a rain-shortened game to count.
+- Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.
