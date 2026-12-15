@@ -13,7 +13,7 @@ import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-l
 import { TransactionRunner } from '../../../../src/core/database/transaction-runner';
 import { BASEBALL_AUDIT_ACTIONS } from '../../../../src/modules/league/baseball-audit-actions';
 import { LeagueContextService } from '../../../../src/modules/league/league-context.service';
-import { NoSeasonUsage, SEASON_USAGE, type SeasonUsage } from '../../../../src/modules/seasons/season-usage';
+import { SEASON_USAGE, type SeasonUsage } from '../../../../src/modules/seasons/season-usage';
 import { SeasonsRepository } from '../../../../src/modules/seasons/seasons.repository';
 import { SeasonsService } from '../../../../src/modules/seasons/seasons.service';
 import type {
@@ -195,6 +195,12 @@ describe('SeasonsService', () => {
 
     it('returns the season found by id', async () => {
       expect(await service.findById(LEAGUE_ID, SEASON_ID)).toEqual(buildRecord());
+    });
+
+    it("reads with the caller's session when given one", async () => {
+      await service.findById(LEAGUE_ID, SEASON_ID, FAKE_SESSION);
+
+      expect(repository.findById).toHaveBeenCalledWith(LEAGUE_ID, SEASON_ID, FAKE_SESSION);
     });
 
     it('answers 404 SEASON_NOT_FOUND when findById finds nothing', async () => {
@@ -403,11 +409,5 @@ describe('SeasonsService', () => {
       expect(error).toMatchObject({ code: 'SEASON_NOT_FOUND', status: 404 });
       expect(repository.bumpRevision).not.toHaveBeenCalled();
     });
-  });
-});
-
-describe('NoSeasonUsage', () => {
-  it('never reports tournaments in a season', async () => {
-    await expect(new NoSeasonUsage().hasTournaments(LEAGUE_ID, SEASON_ID, FAKE_SESSION)).resolves.toBe(false);
   });
 });

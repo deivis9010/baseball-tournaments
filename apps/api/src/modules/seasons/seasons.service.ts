@@ -82,8 +82,9 @@ export class SeasonsService {
     return { items, total, page: request.page, limit: request.limit };
   }
 
-  async findById(leagueId: string, id: string): Promise<SeasonRecord> {
-    const found = await this.repository.findById(leagueId, id);
+  /** The season, read with `session` when given (a caller's transaction). */
+  async findById(leagueId: string, id: string, session?: ClientSession): Promise<SeasonRecord> {
+    const found = await this.repository.findById(leagueId, id, session);
     if (found === null) throw seasonNotFound();
     return found;
   }

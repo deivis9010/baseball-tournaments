@@ -138,6 +138,9 @@ games behind. Tie-breakers: pending with the league.
   the league's time zone, not stored.
 - No tournament can be created in, or moved to, a `finished` season. Its optional name can still be
   edited (it is only a label), so a typo can be fixed after closing.
+- A tournament that already belongs to a `finished` season can still be edited (name, slug, category,
+  dates, with the same date rules): only creating into the season is blocked, and the season of a
+  tournament never changes.
 - Season states: `planned` → `active` → `finished`. Tournament states: `draft` → `active` → `finished`,
   or `cancelled` from `draft` or `active`. No way back in either.
 

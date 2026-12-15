@@ -140,15 +140,18 @@ export class CategoriesService {
   }
 
   /**
-   * For the modules that use a category (tournaments): resolves when `categoryId` is an active category
-   * of `leagueId`, read with `session`. An invalid id, a missing category or one of another league →
-   * 404 CATEGORY_NOT_FOUND; an inactive one → 409 CATEGORY_INACTIVE.
+   * For the modules that write a reference to a category (tournaments), inside their transaction:
+   * increases the category's `revision` with `session`, so a concurrent delete or deactivation of the
+   * category conflicts with the caller instead of both committing, and returns the category. An invalid
+   * id, a missing category or one of another league → 404 CATEGORY_NOT_FOUND; an inactive one → 409
+   * CATEGORY_INACTIVE (the caller's transaction aborts, so the increase is not kept).
    */
-  async assertActiveInLeague(leagueId: string, categoryId: string, session?: ClientSession): Promise<void> {
+  async lockActiveCategory(leagueId: string, categoryId: string, session: ClientSession): Promise<CategoryRecord> {
     if (!OBJECT_ID_PATTERN.test(categoryId)) throw categoryNotFound();
-    const found = await this.repository.findById(leagueId, categoryId, session);
-    if (found === null) throw categoryNotFound();
-    if (!found.active) throw new AppError(BASEBALL_ERRORS.CATEGORY_INACTIVE, HttpStatus.CONFLICT);
+    const locked = await this.repository.bumpRevision(leagueId, categoryId, session);
+    if (locked === null) throw categoryNotFound();
+    if (!locked.active) throw new AppError(BASEBALL_ERRORS.CATEGORY_INACTIVE, HttpStatus.CONFLICT);
+    return locked;
   }
 
   private async record(

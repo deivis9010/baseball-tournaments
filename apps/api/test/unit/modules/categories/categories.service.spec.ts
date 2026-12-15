@@ -18,7 +18,7 @@ import type {
   CreateCategoryData,
   UpdateCategoryInput,
 } from '../../../../src/modules/categories/categories.types';
-import { CATEGORY_USAGE, type CategoryUsage, NoCategoryUsage } from '../../../../src/modules/categories/category-usage';
+import { CATEGORY_USAGE, type CategoryUsage } from '../../../../src/modules/categories/category-usage';
 import { BASEBALL_AUDIT_ACTIONS } from '../../../../src/modules/league/baseball-audit-actions';
 import { LeagueContextService } from '../../../../src/modules/league/league-context.service';
 import { buildCategoryInput } from '../../../builders/category.builder';
@@ -30,7 +30,10 @@ const CREATED_AT = new Date('2026-01-15T10:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
-type RepositoryPort = Pick<CategoriesRepository, 'create' | 'findById' | 'findPage' | 'update' | 'delete'>;
+type RepositoryPort = Pick<
+  CategoriesRepository,
+  'create' | 'findById' | 'findPage' | 'update' | 'bumpRevision' | 'delete'
+>;
 
 function buildRecord(overrides: Partial<CategoryRecord> = {}): CategoryRecord {
   return {
@@ -64,6 +67,9 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
           ...(patch.active === undefined ? {} : { active: patch.active }),
         }),
       ),
+    ),
+    bumpRevision: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) =>
+      Promise.resolve<CategoryRecord | null>(buildRecord()),
     ),
     delete: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) => Promise.resolve(true)),
   };
@@ -348,40 +354,35 @@ describe('CategoriesService', () => {
     });
   });
 
-  describe('assertActiveInLeague', () => {
-    it('resolves for an active category of the league, reading with the session', async () => {
-      await expect(service.assertActiveInLeague(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION)).resolves.toBeUndefined();
+  describe('lockActiveCategory', () => {
+    it('increases the revision with the session and returns an active category of the league', async () => {
+      const locked = await service.lockActiveCategory(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION);
 
-      expect(repository.findById).toHaveBeenCalledWith(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION);
+      expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION);
+      expect(locked).toEqual(buildRecord());
     });
 
     it('answers 409 CATEGORY_INACTIVE for an inactive category', async () => {
-      repository.findById.mockResolvedValue(buildRecord({ active: false }));
+      repository.bumpRevision.mockResolvedValue(buildRecord({ active: false }));
 
-      const error = await errorOf(service.assertActiveInLeague(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION));
+      const error = await errorOf(service.lockActiveCategory(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION));
 
       expect(error).toMatchObject({ code: 'CATEGORY_INACTIVE', status: 409 });
     });
 
     it('answers 404 CATEGORY_NOT_FOUND for a missing category or one of another league', async () => {
-      repository.findById.mockResolvedValue(null);
+      repository.bumpRevision.mockResolvedValue(null);
 
-      const error = await errorOf(service.assertActiveInLeague(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION));
+      const error = await errorOf(service.lockActiveCategory(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION));
 
       expect(error).toMatchObject({ code: 'CATEGORY_NOT_FOUND', status: 404 });
     });
 
     it('answers 404 CATEGORY_NOT_FOUND for an invalid id without querying', async () => {
-      const error = await errorOf(service.assertActiveInLeague(LEAGUE_ID, 'fake-id', FAKE_SESSION));
+      const error = await errorOf(service.lockActiveCategory(LEAGUE_ID, 'fake-id', FAKE_SESSION));
 
       expect(error).toMatchObject({ code: 'CATEGORY_NOT_FOUND', status: 404 });
-      expect(repository.findById).not.toHaveBeenCalled();
+      expect(repository.bumpRevision).not.toHaveBeenCalled();
     });
-  });
-});
-
-describe('NoCategoryUsage', () => {
-  it('never reports a category as in use', async () => {
-    await expect(new NoCategoryUsage().isInUse(LEAGUE_ID, CATEGORY_ID, FAKE_SESSION)).resolves.toBe(false);
   });
 });

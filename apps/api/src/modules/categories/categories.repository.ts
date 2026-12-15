@@ -95,6 +95,18 @@ export class CategoriesRepository {
     }
   }
 
+  /**
+   * Only increases `revision` and returns the category, so the caller's transaction conflicts with any
+   * other transaction that writes this category (a lock for the rest of the transaction).
+   */
+  async bumpRevision(leagueId: string, id: string, session?: ClientSession): Promise<CategoryRecord | null> {
+    const updated = await this.categoryModel
+      .findOneAndUpdate({ _id: id, leagueId }, { $inc: { revision: 1 } }, { returnDocument: 'after', session })
+      .lean<CategoryStored>()
+      .exec();
+    return updated === null ? null : toCategoryRecord(updated);
+  }
+
   /** True when the category existed in the league and was deleted. */
   async delete(leagueId: string, id: string, session?: ClientSession): Promise<boolean> {
     const { deletedCount } = await this.categoryModel.deleteOne({ _id: id, leagueId }, { session }).exec();
