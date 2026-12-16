@@ -178,6 +178,13 @@ cancelled; a postponed game stays pending for rescheduling.
   minimum appearances and what counts, roster deadline, rain minimum inning, forfeits, game and standings
   tie-breakers, schedule format and rounds, allowed team changes.
 - [P] Below it, the league's written rulebook. Each change shows date, previous value and reason.
+- **[D]** The board changes the settings of a tournament with a required reason (1–500 characters).
+  Every setting that really changes is kept in the tournament's history with the date, who changed it,
+  the previous value, the new value and the reason; a setting sent with its current value is not
+  recorded, and a change that changes nothing is rejected. Optional settings (rain minimum inning,
+  regulation innings) can be removed again.
+- **[D]** Only `draft` and `active` tournaments change settings. A `finished` or `cancelled` tournament
+  keeps them as they were (`TOURNAMENT_CLOSED`); the status of the season does not matter.
 
 ## CURP privacy
 

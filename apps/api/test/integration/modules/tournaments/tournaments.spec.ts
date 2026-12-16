@@ -38,6 +38,9 @@ import { buildTournamentInput, type TournamentReferences } from '../../../builde
 /** Fake roles: the module must not depend on the league's real roles. */
 const FAKE_ROLES = { roles: ['roleA'], adminRoles: ['roleA'] };
 const SYSTEM_CONTEXT: AuditContext = { actor: { type: 'system' } };
+const ACTOR_ID = new Types.ObjectId().toHexString();
+const USER_CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID } };
+const REASON = 'Fake reason: agreed by the board';
 const LEAGUE_B = new Types.ObjectId().toHexString();
 
 async function errorOf(promise: Promise<unknown>): Promise<unknown> {
@@ -67,6 +70,7 @@ describe('Tournaments (integration)', () => {
   let moduleRef: TestingModule;
   let connection: Connection;
   let tournamentModel: Model<Tournament>;
+  let auditLogModel: Model<AuditLog>;
   let seasonModel: Model<Season>;
   let categoryModel: Model<Category>;
   let repository: TournamentsRepository;
@@ -113,6 +117,7 @@ describe('Tournaments (integration)', () => {
     }).compile();
     connection = moduleRef.get<Connection>(getConnectionToken());
     tournamentModel = moduleRef.get<Model<Tournament>>(getModelToken(Tournament.name));
+    auditLogModel = moduleRef.get<Model<AuditLog>>(getModelToken(AuditLog.name));
     seasonModel = moduleRef.get<Model<Season>>(getModelToken(Season.name));
     categoryModel = moduleRef.get<Model<Category>>(getModelToken(Category.name));
     repository = moduleRef.get(TournamentsRepository);
@@ -563,6 +568,219 @@ describe('Tournaments (integration)', () => {
     });
   });
 
+  describe('settings changes', () => {
+    async function storedOf(id: string): Promise<Record<string, unknown> | null> {
+      return tournamentModel.collection.findOne({ _id: new Types.ObjectId(id) });
+    }
+
+    it('stores the new values and one history item per changed setting with the same instant, without _id', async () => {
+      const created = await repository.create(buildData());
+
+      const updated = await service.changeSettings(
+        leagueA,
+        created.id,
+        {
+          changes: {
+            minAppearances: 4,
+            forfeitRuns: 9,
+            rosterDeadline: { days: 1, time: '20:00' },
+            gameTiebreak: { method: 'extraInnings', maxExtraInnings: 2 },
+          },
+          reason: REASON,
+        },
+        USER_CONTEXT,
+      );
+
+      const stored = await storedOf(created.id);
+      expect(stored?.settings).toEqual({
+        minAppearances: 4,
+        oneCategoryPerSeason: false,
+        rosterDeadline: { days: 1, time: '20:00' },
+        transfersPerPlayer: 0,
+        forfeitRuns: 9,
+        forfeitCredit: true,
+        gameTiebreak: { method: 'extraInnings', maxExtraInnings: 2 },
+        standingsTiebreakers: [],
+      });
+      const history = stored?.changeHistory;
+      if (!Array.isArray(history)) throw new Error('expected a stored history');
+      const [first] = history as Record<string, unknown>[];
+      expect(history).toEqual([
+        {
+          at: first?.at,
+          actorId: new Types.ObjectId(ACTOR_ID),
+          field: 'minAppearances',
+          from: 5,
+          to: 4,
+          reason: REASON,
+        },
+        {
+          at: first?.at,
+          actorId: new Types.ObjectId(ACTOR_ID),
+          field: 'rosterDeadline',
+          from: { days: 2, time: '23:59' },
+          to: { days: 1, time: '20:00' },
+          reason: REASON,
+        },
+        {
+          at: first?.at,
+          actorId: new Types.ObjectId(ACTOR_ID),
+          field: 'gameTiebreak',
+          from: { method: 'extraInningsThenCoin' },
+          to: { method: 'extraInnings', maxExtraInnings: 2 },
+          reason: REASON,
+        },
+      ]);
+      expect(first?.at).toBeInstanceOf(Date);
+      expect(updated.changeHistory.map((change) => change.field)).toEqual([
+        'minAppearances',
+        'rosterDeadline',
+        'gameTiebreak',
+      ]);
+      expect(updated.settings.minAppearances).toBe(4);
+    });
+
+    it('records the audit entry with the setting names and the reason code, never values or the free text', async () => {
+      const created = await repository.create(buildData());
+
+      await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { minAppearances: 4 }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      const entries = await auditLogModel.find({ entityId: created.id }).lean<Record<string, unknown>[]>().exec();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        action: 'tournament.settingsChanged',
+        changedFields: ['minAppearances'],
+        reason: 'settingsChange',
+      });
+      expect(JSON.stringify(entries[0])).not.toContain('Fake reason');
+    });
+
+    it('stores an audit entry whose only keys are the generic ones, so no value can travel in it', async () => {
+      const created = await repository.create(buildData());
+
+      await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { forfeitRuns: 7, rosterDeadline: { days: 1, time: '20:00' } }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      const [entry] = await auditLogModel.find({ entityId: created.id }).lean<Record<string, unknown>[]>().exec();
+      expect(Object.keys(entry ?? {}).sort()).toEqual(
+        [
+          '_id',
+          'action',
+          'actorId',
+          'actorType',
+          'at',
+          'changedFields',
+          'entityId',
+          'entityType',
+          'organizationId',
+          'reason',
+        ].sort(),
+      );
+      expect(entry?.changedFields).toEqual(['rosterDeadline', 'forfeitRuns']);
+      expect(JSON.stringify(entry)).not.toContain('20:00');
+    });
+
+    it('removes innings with null without storing a null value', async () => {
+      const created = await repository.create(buildData());
+      await service.changeSettings(leagueA, created.id, { changes: { innings: 7 }, reason: REASON }, USER_CONTEXT);
+
+      const removed = await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { innings: null }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      const stored = await storedOf(created.id);
+      expect(stored?.settings).not.toHaveProperty('innings');
+      expect(removed.changeHistory.at(-1)).toMatchObject({ field: 'innings', from: 7, to: null });
+    });
+
+    it('sets an optional setting, then removes it with null ($unset), recording from and to', async () => {
+      const created = await repository.create(buildData());
+
+      await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { rainMinInnings: 6 }, reason: REASON },
+        USER_CONTEXT,
+      );
+      const removed = await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { rainMinInnings: null }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      const stored = await storedOf(created.id);
+      expect(stored?.settings).not.toHaveProperty('rainMinInnings');
+      expect(removed.settings).not.toHaveProperty('rainMinInnings');
+      expect(removed.changeHistory.map(({ field, from, to }) => ({ field, from, to }))).toEqual([
+        { field: 'rainMinInnings', from: null, to: 6 },
+        { field: 'rainMinInnings', from: 6, to: null },
+      ]);
+    });
+
+    it('removes the extra innings cap when the whole gameTiebreak comes without it', async () => {
+      const created = await repository.create(buildData());
+      await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { gameTiebreak: { method: 'extraInningsThenCoin', maxExtraInnings: 3 } }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      const updated = await service.changeSettings(
+        leagueA,
+        created.id,
+        { changes: { gameTiebreak: { method: 'extraInningsThenCoin' } }, reason: REASON },
+        USER_CONTEXT,
+      );
+
+      expect((await storedOf(created.id))?.settings).toMatchObject({
+        gameTiebreak: { method: 'extraInningsThenCoin' },
+      });
+      expect(updated.settings.gameTiebreak).toStrictEqual({ method: 'extraInningsThenCoin' });
+      expect(updated.changeHistory.at(-1)).toMatchObject({
+        from: { method: 'extraInningsThenCoin', maxExtraInnings: 3 },
+        to: { method: 'extraInningsThenCoin' },
+      });
+    });
+
+    it('rejects a value out of the limits in the repository with a Mongoose ValidationError', async () => {
+      const created = await repository.create(buildData());
+
+      const error = await errorOf(
+        repository.applySettingsChanges(leagueA, created.id, [
+          { at: new Date(), actorId: ACTOR_ID, field: 'forfeitRuns', from: 9, to: 12, reason: REASON },
+        ]),
+      );
+
+      expect(error).toMatchObject({ name: 'ValidationError' });
+      expect((await storedOf(created.id))?.changeHistory).toEqual([]);
+    });
+
+    it('does not change the settings of a tournament of another league', async () => {
+      const ofB = await repository.create(buildData({}, LEAGUE_B, await createReferences(LEAGUE_B)));
+
+      const error = await errorOf(
+        service.changeSettings(leagueA, ofB.id, { changes: { minAppearances: 4 }, reason: REASON }, USER_CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
+      expect(await repository.findById(LEAGUE_B, ofB.id)).toEqual(ofB);
+    });
+  });
+
   /**
    * Two real overlapping transactions. The first one runs until it has written the shared document
    * (a season or category, through a lock, a status change or a delete) and is held open there. The
@@ -781,6 +999,51 @@ describe('Tournaments (integration)', () => {
       // Created while the season was still open, then closed: a consistent history.
       expect(await tournamentModel.countDocuments({ seasonId: references.seasonId }).exec()).toBe(1);
       expect((await seasonsRepository.findById(leagueA, references.seasonId))?.status).toBe('finished');
+    });
+    it('settings change vs settings change: the second retries and records the value the first wrote as from', async () => {
+      const created = await repository.create(buildData());
+      const current = race();
+      const originalApply = repository.applySettingsChanges.bind(repository);
+      jest.spyOn(repository, 'applySettingsChanges').mockImplementationOnce(async (leagueId, id, changes, session) => {
+        const updated = await originalApply(leagueId, id, changes, session);
+        current.firstWrote.resolve();
+        await current.releaseFirst.promise;
+        return updated;
+      });
+      const originalFind = repository.findById.bind(repository);
+
+      const [first, second] = await runRace(
+        current,
+        () =>
+          service.changeSettings(
+            leagueA,
+            created.id,
+            { changes: { minAppearances: 4 }, reason: 'Fake first' },
+            USER_CONTEXT,
+          ),
+        () => {
+          jest.spyOn(repository, 'findById').mockImplementation((leagueId, id, session) => {
+            current.attemptOfSecond();
+            return originalFind(leagueId, id, session);
+          });
+          return service.changeSettings(
+            leagueA,
+            created.id,
+            { changes: { minAppearances: 3 }, reason: 'Fake second' },
+            USER_CONTEXT,
+          );
+        },
+      );
+
+      expect(first.status).toBe('fulfilled');
+      expect(second.status).toBe('fulfilled');
+      expect(current.attempts()).toBeGreaterThanOrEqual(2);
+      const stored = await originalFind(leagueA, created.id);
+      expect(stored?.settings.minAppearances).toBe(3);
+      expect(stored?.changeHistory.map(({ from, to, reason }) => ({ from, to, reason }))).toEqual([
+        { from: 5, to: 4, reason: 'Fake first' },
+        { from: 4, to: 3, reason: 'Fake second' },
+      ]);
     });
   });
 });

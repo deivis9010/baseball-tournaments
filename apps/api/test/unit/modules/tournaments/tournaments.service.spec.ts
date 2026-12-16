@@ -12,6 +12,7 @@ import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key
 import type { Page, PageRequest } from '../../../../src/common/database/page';
 import { AppError } from '../../../../src/common/errors/app-error';
 import type { AuditContext } from '../../../../src/core/audit-log/audit-actor';
+import { Clock } from '../../../../src/common/time/clock';
 import { AuditLogService } from '../../../../src/core/audit-log/audit-log.service';
 import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-log/audit-log.types';
 import { TransactionRunner } from '../../../../src/core/database/transaction-runner';
@@ -26,11 +27,13 @@ import { TournamentsRepository } from '../../../../src/modules/tournaments/tourn
 import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
 import type {
   CreateTournamentData,
+  SettingsChangeRecord,
   TournamentListFilter,
   TournamentRecord,
   UpdateTournamentInput,
 } from '../../../../src/modules/tournaments/tournaments.types';
 import { buildTournamentInput } from '../../../builders/tournament.builder';
+import { FakeClock } from '../../../helpers/fake-clock';
 
 const TOURNAMENT_ID = '665f1c2e8a1b2c3d4e5f6a7b';
 const LEAGUE_ID = '665f1c2e8a1b2c3d4e5f6a70';
@@ -46,7 +49,7 @@ const STATUSES = Object.values(TOURNAMENT_STATUSES);
 
 type RepositoryPort = Pick<
   TournamentsRepository,
-  'create' | 'findById' | 'findPage' | 'update' | 'setStatus' | 'delete'
+  'create' | 'findById' | 'findPage' | 'update' | 'setStatus' | 'applySettingsChanges' | 'delete'
 >;
 
 function buildRecord(overrides: Partial<TournamentRecord> = {}): TournamentRecord {
@@ -110,6 +113,10 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
     setStatus: jest.fn((_leagueId: string, _id: string, status: TournamentStatus, _session?: ClientSession) =>
       Promise.resolve<TournamentRecord | null>(buildRecord({ status })),
     ),
+    applySettingsChanges: jest.fn(
+      (_leagueId: string, _id: string, changes: readonly SettingsChangeRecord[], _session?: ClientSession) =>
+        Promise.resolve<TournamentRecord | null>(buildRecord({ changeHistory: changes })),
+    ),
     delete: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) => Promise.resolve(true)),
   };
 }
@@ -130,6 +137,7 @@ describe('TournamentsService', () => {
   let categories: jest.Mocked<Pick<CategoriesService, 'lockActiveCategory'>>;
   let auditLog: jest.Mocked<Pick<AuditLogService, 'record'>>;
   let service: TournamentsService;
+  let clock: FakeClock;
 
   /** The entries recorded so far, without the session argument. */
   function recorded(): AuditLogEntry[] {
@@ -138,6 +146,7 @@ describe('TournamentsService', () => {
 
   beforeEach(async () => {
     repository = fakeRepository();
+    clock = new FakeClock();
     leagueContext = { assertLeagueExists: jest.fn(() => Promise.resolve()) };
     seasons = {
       lockOpenSeason: jest.fn((_leagueId: string, _id: string, _session: ClientSession) =>
@@ -167,6 +176,7 @@ describe('TournamentsService', () => {
         { provide: CategoriesService, useValue: categories },
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
+        { provide: Clock, useValue: clock },
       ],
     }).compile();
     service = moduleRef.get(TournamentsService);
@@ -467,6 +477,116 @@ describe('TournamentsService', () => {
 
       expect(missing).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
       expect(gone).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
+    });
+  });
+
+  describe('changeSettings', () => {
+    const REASON = 'Fake reason: agreed by the board';
+
+    it('applies the changes with one instant, the actor and the reason, and records names and a reason code only', async () => {
+      const at = new Date('2026-04-01T18:00:00.000Z');
+      clock.set(at);
+
+      const result = await service.changeSettings(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        { changes: { minAppearances: 4, forfeitRuns: 7, forfeitCredit: true }, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(leagueContext.assertLeagueExists).toHaveBeenCalledWith(LEAGUE_ID, FAKE_SESSION);
+      expect(repository.findById).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+      const changes: SettingsChangeRecord[] = [
+        { field: 'minAppearances', from: 5, to: 4, at, actorId: ACTOR_ID, reason: REASON },
+        { field: 'forfeitRuns', from: 9, to: 7, at, actorId: ACTOR_ID, reason: REASON },
+      ];
+      // Compared as `unknown[]`: the matcher types of `toHaveBeenCalledWith` recurse too deep into `JsonValue`.
+      const calls: unknown[][] = repository.applySettingsChanges.mock.calls;
+      expect(calls).toEqual([[LEAGUE_ID, TOURNAMENT_ID, changes, FAKE_SESSION]]);
+      expect(result.changeHistory).toEqual(changes);
+      expect(recorded()).toEqual([
+        {
+          action: BASEBALL_AUDIT_ACTIONS.TOURNAMENT_SETTINGS_CHANGED,
+          actorType: 'user',
+          actorId: ACTOR_ID,
+          requestId: 'fake-request-1',
+          organizationId: LEAGUE_ID,
+          entityType: 'tournament',
+          entityId: TOURNAMENT_ID,
+          changedFields: ['minAppearances', 'forfeitRuns'],
+          reason: 'settingsChange',
+        },
+      ]);
+    });
+
+    it.each(['draft', 'active'] as const)('changes the settings of a %s tournament', async (status) => {
+      repository.findById.mockResolvedValue(buildRecord({ status }));
+
+      await service.changeSettings(LEAGUE_ID, TOURNAMENT_ID, { changes: { innings: 7 }, reason: REASON }, CONTEXT);
+
+      expect(repository.applySettingsChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['finished', 'cancelled'] as const)('answers 409 TOURNAMENT_CLOSED for a %s tournament', async (status) => {
+      repository.findById.mockResolvedValue(buildRecord({ status }));
+
+      const error = await errorOf(
+        service.changeSettings(LEAGUE_ID, TOURNAMENT_ID, { changes: { innings: 7 }, reason: REASON }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED', status: HttpStatus.CONFLICT });
+      expect(repository.applySettingsChanges).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 VALIDATION_FAILED with atLeastOneField when nothing really changes', async () => {
+      const error = await errorOf(
+        service.changeSettings(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          { changes: { minAppearances: 5, rosterDeadline: { time: '23:59', days: 2 } }, reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        code: ERROR_CODES.VALIDATION_FAILED,
+        status: HttpStatus.BAD_REQUEST,
+        details: {
+          fields: expect.arrayContaining([
+            { field: 'changes.minAppearances', constraints: ['atLeastOneField'] },
+          ]) as unknown,
+        },
+      });
+      expect(repository.applySettingsChanges).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 TOURNAMENT_NOT_FOUND when the tournament is missing or disappears', async () => {
+      const input = { changes: { innings: 7 }, reason: REASON };
+      repository.findById.mockResolvedValueOnce(null);
+      const missing = await errorOf(service.changeSettings(LEAGUE_ID, TOURNAMENT_ID, input, CONTEXT));
+      repository.applySettingsChanges.mockResolvedValueOnce(null);
+
+      const gone = await errorOf(service.changeSettings(LEAGUE_ID, TOURNAMENT_ID, input, CONTEXT));
+
+      expect(missing).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND', status: 404 });
+      expect(gone).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND', status: 404 });
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('refuses a system actor: the history needs a person', async () => {
+      const error = await errorOf(
+        service.changeSettings(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          { changes: { innings: 7 }, reason: REASON },
+          { actor: { type: 'system' } },
+        ),
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(repository.findById).not.toHaveBeenCalled();
     });
   });
 

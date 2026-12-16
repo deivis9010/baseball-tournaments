@@ -28,6 +28,7 @@ export const SEASON_ERROR_CODES = {
  * `TOURNAMENT_DATES_INVALID` (`endsOn` before `startsOn`), `TOURNAMENT_START_OUTSIDE_SEASON_YEAR`
  * (`startsOn` not in the season's year) and `TOURNAMENT_END_TOO_LATE` (`endsOn` after December 31 of
  * the following year). `TOURNAMENT_NOT_DRAFT`: the change is only allowed while the tournament is a draft.
+ * `TOURNAMENT_CLOSED`: the tournament is `finished` or `cancelled`, so its settings no longer change.
  */
 export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_NOT_FOUND: 'TOURNAMENT_NOT_FOUND',
@@ -38,6 +39,7 @@ export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_END_TOO_LATE: 'TOURNAMENT_END_TOO_LATE',
   TOURNAMENT_STATUS_TRANSITION_INVALID: 'TOURNAMENT_STATUS_TRANSITION_INVALID',
   TOURNAMENT_NOT_DRAFT: 'TOURNAMENT_NOT_DRAFT',
+  TOURNAMENT_CLOSED: 'TOURNAMENT_CLOSED',
 } as const;
 
 /** Codes of venues. */

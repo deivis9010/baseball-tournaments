@@ -207,6 +207,7 @@ describe('Tournaments (e2e)', () => {
       ['POST', 'list'],
       ['PATCH', 'one'],
       ['PATCH', 'status'],
+      ['PATCH', 'settings'],
       ['DELETE', 'one'],
     ] as const;
 
@@ -214,12 +215,13 @@ describe('Tournaments (e2e)', () => {
 
     function targetOf(kind: Kind, base = route, id = MISSING_ID): string {
       if (kind === 'list') return base;
-      return kind === 'one' ? `${base}/${id}` : `${base}/${id}/status`;
+      return kind === 'one' ? `${base}/${id}` : `${base}/${id}/${kind}`;
     }
 
-    /** A valid body: a new tournament for the list, a rename for one, a status for its status. */
+    /** A valid body: a new tournament for the list, a rename for one, a status or a settings change. */
     function bodyFor(kind: Kind): object {
       if (kind === 'list') return buildTournamentInput(references);
+      if (kind === 'settings') return { changes: { minAppearances: 4 }, reason: 'Fake reason' };
       return kind === 'status' ? { status: 'active' } : { name: 'Fake renamed' };
     }
 
@@ -255,6 +257,7 @@ describe('Tournaments (e2e)', () => {
       ['POST', 'list'],
       ['PATCH', 'one'],
       ['PATCH', 'status'],
+      ['PATCH', 'settings'],
       ['DELETE', 'one'],
     ] as const)('answers 403 FORBIDDEN to %s %s by a scorer', async (method, kind) => {
       const created = await createTournament();
@@ -281,6 +284,7 @@ describe('Tournaments (e2e)', () => {
       ['GET', 'one'],
       ['PATCH', 'one'],
       ['PATCH', 'status'],
+      ['PATCH', 'settings'],
       ['DELETE', 'one'],
     ] as const)(
       "answers 404 TOURNAMENT_NOT_FOUND to %s %s of another league's tournament through this league's route",
@@ -309,6 +313,7 @@ describe('Tournaments (e2e)', () => {
       ['POST', 'list'],
       ['PATCH', 'one'],
       ['PATCH', 'status'],
+      ['PATCH', 'settings'],
       ['DELETE', 'one'],
     ] as const)(
       'answers 404 ORGANIZATION_NOT_FOUND to %s %s by a super admin under an organization that does not exist',
@@ -796,6 +801,238 @@ describe('Tournaments (e2e)', () => {
 
       expect(response.status).toBe(404);
       expect(response.body).toStrictEqual({ code: 'TOURNAMENT_NOT_FOUND' });
+    });
+  });
+
+  describe('PATCH /api/organizations/:organizationId/tournaments/:id/settings', () => {
+    const REASON = 'Fake reason: agreed by the board';
+
+    function settingsOf(id: string): string {
+      return `${route}/${id}/settings`;
+    }
+
+    async function setStatus(id: string, ...statuses: string[]): Promise<void> {
+      for (const status of statuses) {
+        await asBoard().patch(`${route}/${id}/status`).send({ status }).expect(200);
+      }
+    }
+
+    it('answers 200 with the new settings and history, and records names only in the audit log', async () => {
+      const created = await createTournament();
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { minAppearances: 4 }, reason: `  ${REASON} ` });
+
+      expect(response.status).toBe(200);
+      const body = bodyOf(response.body as unknown);
+      expect(body.settings).toStrictEqual({ ...DEFAULT_TOURNAMENT_SETTINGS, minAppearances: 4 });
+      expect(body.changeHistory).toStrictEqual([
+        {
+          at: expect.stringMatching(ISO_DATE) as unknown,
+          actorId: expect.any(String) as unknown,
+          field: 'minAppearances',
+          from: 5,
+          to: 4,
+          reason: REASON,
+        },
+      ]);
+      expect(await readOne(created.id)).toStrictEqual(body);
+      const entries = await auditEntriesOf(created.id);
+      expect(entries[1]).toMatchObject({
+        action: 'tournament.settingsChanged',
+        changedFields: ['minAppearances'],
+        reason: 'settingsChange',
+      });
+      expect(JSON.stringify(entries[1])).not.toContain('Fake reason');
+      expect(entries[1]).not.toHaveProperty('from');
+    });
+
+    it('records the board member as actorId', async () => {
+      const created = await createTournament();
+      const me = await asBoard().get('/api/me');
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { innings: 7 }, reason: REASON });
+
+      const { changeHistory } = bodyOf(response.body as unknown);
+      expect(changeHistory).toMatchObject([{ actorId: bodyOf(me.body as unknown).id }]);
+    });
+
+    it('records several settings with the same instant and leaves out the unchanged ones', async () => {
+      const created = await createTournament();
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({
+          changes: {
+            forfeitRuns: 9,
+            rosterDeadline: { time: '20:00', days: 1 },
+            gameTiebreak: { method: 'coinToss' },
+            standingsTiebreakers: [' headToHead ', 'runDifferential'],
+          },
+          reason: REASON,
+        });
+
+      expect(response.status).toBe(200);
+      const body = bodyOf(response.body as unknown);
+      const history = body.changeHistory as { at: string; field: string; from: unknown; to: unknown }[];
+      expect(history.map(({ field, from, to }) => ({ field, from, to }))).toStrictEqual([
+        { field: 'rosterDeadline', from: { days: 2, time: '23:59' }, to: { days: 1, time: '20:00' } },
+        { field: 'gameTiebreak', from: { method: 'extraInningsThenCoin' }, to: { method: 'coinToss' } },
+        { field: 'standingsTiebreakers', from: [], to: ['headToHead', 'runDifferential'] },
+      ]);
+      expect(new Set(history.map((change) => change.at)).size).toBe(1);
+      expect((await auditEntriesOf(created.id))[1]).toMatchObject({
+        changedFields: ['rosterDeadline', 'gameTiebreak', 'standingsTiebreakers'],
+      });
+    });
+
+    it('sets rainMinInnings, then removes it with null', async () => {
+      const created = await createTournament();
+      await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { rainMinInnings: 6 }, reason: REASON })
+        .expect(200);
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { rainMinInnings: null }, reason: REASON });
+
+      expect(response.status).toBe(200);
+      const body = bodyOf(response.body as unknown);
+      expect(body.settings).not.toHaveProperty('rainMinInnings');
+      expect(body.changeHistory).toMatchObject([
+        { field: 'rainMinInnings', from: null, to: 6 },
+        { field: 'rainMinInnings', from: 6, to: null },
+      ]);
+    });
+
+    it('removes the extra innings cap when gameTiebreak comes without it', async () => {
+      const created = await createTournament();
+      await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { gameTiebreak: { method: 'extraInnings', maxExtraInnings: 3 } }, reason: REASON })
+        .expect(200);
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { gameTiebreak: { method: 'extraInnings' } }, reason: REASON });
+
+      const body = bodyOf(response.body as unknown);
+      expect(body.settings).toMatchObject({ gameTiebreak: { method: 'extraInnings' } });
+      expect((body.settings as { gameTiebreak: object }).gameTiebreak).not.toHaveProperty('maxExtraInnings');
+    });
+
+    it.each([
+      [{ changes: { forfeitRuns: 12 }, reason: REASON }, 'changes.forfeitRuns'],
+      [{ changes: { rosterDeadline: { days: 2, time: '24:00' } }, reason: REASON }, 'changes.rosterDeadline.time'],
+      [
+        { changes: { standingsTiebreakers: Array.from({ length: 11 }, (_, i) => `fake${String(i)}`) }, reason: REASON },
+        'changes.standingsTiebreakers',
+      ],
+      [{ changes: { minAppearances: null }, reason: REASON }, 'changes.minAppearances'],
+      [{ changes: { gameTiebreak: null }, reason: REASON }, 'changes.gameTiebreak'],
+      [{ changes: { fakeSetting: 1 }, reason: REASON }, 'changes.fakeSetting'],
+      [
+        { changes: { rosterDeadline: { days: 2, time: '23:59', fakeKey: 1 } }, reason: REASON },
+        'changes.rosterDeadline.fakeKey',
+      ],
+      [
+        { changes: { gameTiebreak: { method: 'coinToss', fakeKey: 1 } }, reason: REASON },
+        'changes.gameTiebreak.fakeKey',
+      ],
+      [{ changes: { innings: 7 } }, 'reason'],
+      [{ changes: { innings: 7 }, reason: '   ' }, 'reason'],
+      [{ changes: { innings: 7 }, reason: 'x'.repeat(501) }, 'reason'],
+      [{ reason: REASON }, 'changes'],
+      [{ changes: { innings: 7 }, reason: REASON, changeHistory: [] }, 'changeHistory'],
+      [{ changes: { innings: 7 }, reason: REASON, settings: {} }, 'settings'],
+      [{ changes: { innings: 7, changeHistory: [] }, reason: REASON }, 'changes.changeHistory'],
+      [{ changes: { innings: 7, actorId: MISSING_ID }, reason: REASON }, 'changes.actorId'],
+      [{ changes: { innings: 7, at: '2020-01-01T00:00:00.000Z' }, reason: REASON }, 'changes.at'],
+      [{ changes: { innings: 7, settings: { forfeitRuns: 99 } }, reason: REASON }, 'changes.settings'],
+      [{ changes: { forfeitRuns: null }, reason: REASON }, 'changes.forfeitRuns'],
+    ])('answers 400 VALIDATION_FAILED for %j on %s', async (sent, field) => {
+      const created = await createTournament();
+
+      const response = await asBoard().patch(settingsOf(created.id)).send(sent);
+
+      expect(response.status).toBe(400);
+      const { details } = expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+      expect(details).toMatchObject({
+        fields: expect.arrayContaining([expect.objectContaining({ field })]) as unknown,
+      });
+      expect(await readOne(created.id)).toStrictEqual(created);
+    });
+
+    it.each([[{}], [{ minAppearances: 5, rosterDeadline: { time: '23:59', days: 2 } }]])(
+      'answers 400 VALIDATION_FAILED with atLeastOneField when %j changes nothing',
+      async (changes) => {
+        const created = await createTournament();
+
+        const response = await asBoard().patch(settingsOf(created.id)).send({ changes, reason: REASON });
+
+        expect(response.status).toBe(400);
+        const { details } = expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+        expect(details).toMatchObject({
+          fields: expect.arrayContaining([
+            { field: 'changes.minAppearances', constraints: ['atLeastOneField'] },
+          ]) as unknown,
+        });
+        expect(await auditEntriesOf(created.id)).toHaveLength(1);
+      },
+    );
+
+    it.each([[[]], [['active']]])('answers 200 after %j (draft or active)', async (steps) => {
+      const created = await createTournament();
+      await setStatus(created.id, ...steps);
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { innings: 7 }, reason: REASON });
+
+      expect(response.status).toBe(200);
+    });
+
+    it.each([[['active', 'finished']], [['cancelled']]])('answers 409 TOURNAMENT_CLOSED after %j', async (steps) => {
+      const created = await createTournament();
+      await setStatus(created.id, ...steps);
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { innings: 7 }, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'TOURNAMENT_CLOSED' });
+      expect((await auditEntriesOf(created.id)).map((entry) => entry.action)).not.toContain(
+        'tournament.settingsChanged',
+      );
+    });
+
+    it('changes the settings of an active tournament of a finished season', async () => {
+      const created = await createTournament();
+      await setStatus(created.id, 'active');
+      await setSeasonStatus(references.seasonId, 'active', 'finished');
+
+      const response = await asBoard()
+        .patch(settingsOf(created.id))
+        .send({ changes: { innings: 7 }, reason: REASON });
+
+      expect(response.status).toBe(200);
+    });
+
+    it('answers 400 VALIDATION_FAILED for an invalid id and 404 TOURNAMENT_NOT_FOUND for a missing one', async () => {
+      const sent = { changes: { innings: 7 }, reason: REASON };
+
+      const invalid = await asBoard().patch(settingsOf(INVALID_ID)).send(sent);
+      const missing = await asBoard().patch(settingsOf(MISSING_ID)).send(sent);
+
+      expect(invalid.status).toBe(400);
+      expectErrorBody(invalid.body as unknown, 'VALIDATION_FAILED');
+      expect(missing.status).toBe(404);
+      expect(missing.body).toStrictEqual({ code: 'TOURNAMENT_NOT_FOUND' });
     });
   });
 

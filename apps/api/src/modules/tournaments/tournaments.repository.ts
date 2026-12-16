@@ -1,12 +1,13 @@
 import type { JsonValue, TournamentSettings, TournamentStatus } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, UpdateQuery } from 'mongoose';
+import { type ClientSession, type Model, Types, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
 import type { SettingsChangeFields } from './schemas/tournament-settings.schema';
 import { Tournament, type TournamentStored } from './schemas/tournament.schema';
+import { SETTINGS_KEYS } from './tournament-settings-diff';
 import type {
   CreateTournamentData,
   SettingsChangeRecord,
@@ -20,20 +21,6 @@ import type {
  * breaks ties, so pages never overlap or skip.
  */
 const DEFAULT_SORT = { startsOn: -1, name: 1, _id: 1 } as const;
-
-/** Every key of `TournamentSettings`, to narrow the `field` of a stored settings change. */
-const SETTINGS_KEYS = [
-  'minAppearances',
-  'oneCategoryPerSeason',
-  'rosterDeadline',
-  'transfersPerPlayer',
-  'forfeitRuns',
-  'forfeitCredit',
-  'rainMinInnings',
-  'innings',
-  'gameTiebreak',
-  'standingsTiebreakers',
-] as const satisfies readonly (keyof TournamentSettings)[];
 
 /**
  * Queries of the `tournaments` collection. Ids arrive as valid ObjectId strings. It returns plain
@@ -124,6 +111,36 @@ export class TournamentsRepository {
     session?: ClientSession,
   ): Promise<TournamentRecord | null> {
     return this.updateOne(leagueId, id, { $set: { status } }, session);
+  }
+
+  /**
+   * Applies settings changes in one update: `$set` of each new value, `$unset` of each removed one
+   * (`to: null`) and `$push` of the changes to `changeHistory`. The schema validators run on the new
+   * values, so a value out of `SETTINGS_LIMITS` is a Mongoose `ValidationError`.
+   */
+  async applySettingsChanges(
+    leagueId: string,
+    id: string,
+    changes: readonly SettingsChangeRecord[],
+    session?: ClientSession,
+  ): Promise<TournamentRecord | null> {
+    const set: Record<string, JsonValue> = {};
+    const unset: Record<string, ''> = {};
+    for (const change of changes) {
+      if (change.to === null) unset[`settings.${change.field}`] = '';
+      else set[`settings.${change.field}`] = change.to;
+    }
+    const history = changes.map((change) => ({ ...change, actorId: new Types.ObjectId(change.actorId) }));
+    return this.updateOne(
+      leagueId,
+      id,
+      {
+        ...(Object.keys(set).length === 0 ? {} : { $set: set }),
+        ...(Object.keys(unset).length === 0 ? {} : { $unset: unset }),
+        $push: { changeHistory: { $each: history } },
+      },
+      session,
+    );
   }
 
   /** True when the tournament existed in the league and was deleted. */

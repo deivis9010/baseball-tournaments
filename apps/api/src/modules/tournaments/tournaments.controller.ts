@@ -24,6 +24,7 @@ import { CreateTournamentDto, toCreateTournamentInput } from './dto/create-tourn
 import { ListTournamentsQueryDto, toTournamentListFilter } from './dto/list-tournaments-query.dto';
 import { TournamentResponseDto, toTournamentResponse } from './dto/tournament-response.dto';
 import { toUpdateTournamentInput, UpdateTournamentDto } from './dto/update-tournament.dto';
+import { toChangeSettingsInput, UpdateTournamentSettingsDto } from './dto/update-tournament-settings.dto';
 import { UpdateTournamentStatusDto } from './dto/update-tournament-status.dto';
 import { TournamentsService } from './tournaments.service';
 
@@ -158,6 +159,34 @@ export class TournamentsController {
     @Req() req: AuthRequest,
   ): Promise<TournamentResponse> {
     const updated = await this.tournaments.changeStatus(organizationId, id, dto.status, auditContextOf(user, req));
+    return toTournamentResponse(updated);
+  }
+
+  @Patch(':id/settings')
+  @OrganizationAdmin()
+  @ApiParam(ID_PARAM)
+  @ApiOkResponse({ type: TournamentResponseDto, description: 'With the new settings and the changes appended.' })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} A setting out of its limits, \`null\` for a required setting, an unknown key, ` +
+      'a missing or empty reason, or `changes` that change nothing (`atLeastOneField`).',
+  })
+  @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
+  @ApiNotFoundResponse({ description: WRITE_NOT_FOUND })
+  @ApiConflictResponse({ description: 'TOURNAMENT_CLOSED: a finished or cancelled tournament keeps its settings.' })
+  async changeSettings(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: UpdateTournamentSettingsDto,
+    @Req() req: AuthRequest,
+  ): Promise<TournamentResponse> {
+    const updated = await this.tournaments.changeSettings(
+      organizationId,
+      id,
+      toChangeSettingsInput(dto),
+      auditContextOf(user, req),
+    );
     return toTournamentResponse(updated);
   }
 

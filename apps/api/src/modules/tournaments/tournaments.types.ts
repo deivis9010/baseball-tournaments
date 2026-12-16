@@ -1,4 +1,10 @@
-import type { JsonValue, Sport, TournamentSettings, TournamentStatus } from '@baseball-tournaments/contracts/baseball';
+import type {
+  JsonValue,
+  Sport,
+  TournamentSettings,
+  TournamentSettingsChanges,
+  TournamentStatus,
+} from '@baseball-tournaments/contracts/baseball';
 
 /*
  * Plain types shared by the layers of the `tournaments` module. They live apart from the repository so
@@ -67,4 +73,10 @@ export interface TournamentListFilter {
   readonly seasonId?: string;
   readonly categoryId?: string;
   readonly status?: TournamentStatus;
+}
+
+/** A settings change request: the settings to change, each one whole, and why (free text). */
+export interface ChangeSettingsInput {
+  readonly changes: TournamentSettingsChanges;
+  readonly reason: string;
 }

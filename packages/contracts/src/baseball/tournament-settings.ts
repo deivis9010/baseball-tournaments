@@ -99,8 +99,22 @@ export interface SettingsChange {
   readonly reason: string;
 }
 
-/** Body of the change settings endpoint: the settings to change (at least one) and why. */
+/** Settings that are optional: `null` in `TournamentSettingsChanges` removes them. */
+export type OptionalSettingKey = 'rainMinInnings' | 'innings';
+
+/**
+ * The settings a change request sends, each one whole (`rosterDeadline` and `gameTiebreak` as complete
+ * objects). `null` removes an optional setting (`rainMinInnings`, `innings`); no other setting accepts it.
+ */
+export type TournamentSettingsChanges = Partial<Omit<TournamentSettings, OptionalSettingKey>> & {
+  readonly [K in OptionalSettingKey]?: TournamentSettings[K] | null;
+};
+
+/**
+ * Body of the change settings endpoint: the settings to change (at least one that really changes) and
+ * why. The reason is trimmed and has 1 to `SETTINGS_CHANGE_REASON_MAX_LENGTH` characters.
+ */
 export interface UpdateTournamentSettingsRequest {
-  readonly changes: Partial<TournamentSettings>;
+  readonly changes: TournamentSettingsChanges;
   readonly reason: string;
 }

@@ -75,7 +75,11 @@ extraInningsThenCoin, maxExtraInnings}.
 - The "year has ended" alert for a season not yet `finished` is computed from `year` and today's date in
   the league's time zone, not stored.
 - `tournaments.changeHistory[]`: `{at, actorId, field, from, to, reason}`, one item per settings change,
-  so the visible rules can show date, previous value and reason.
+  so the visible rules can show date, previous value and reason. `field` is a top-level setting name
+  (`minAppearances`, `rosterDeadline`...); `from` and `to` hold its whole value (an object for
+  `rosterDeadline` and `gameTiebreak`), `null` when the setting was absent or is removed. All items of
+  one request share `at`. The audit log entry (`tournament.settingsChanged`) only names the settings
+  and never holds values or the reason text.
 - `categories`: deactivated (`active: false`) instead of deleted when a tournament references them.
 
 ### Teams and players

@@ -11,6 +11,7 @@ import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
+import { Clock } from '../../common/time/clock';
 import type { DomainAuditAction } from '../../core/audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
@@ -21,8 +22,10 @@ import { BASEBALL_ERRORS } from '../league/baseball-errors';
 import { LeagueContextService } from '../league/league-context.service';
 import { toConflict } from '../league/to-conflict';
 import { SeasonsService } from '../seasons/seasons.service';
+import { diffSettings, noSettingChanges } from './tournament-settings-diff';
 import { TournamentsRepository } from './tournaments.repository';
 import type {
+  ChangeSettingsInput,
   CreateTournamentInput,
   TournamentListFilter,
   TournamentRecord,
@@ -48,6 +51,12 @@ const CREATED_FIELDS = [
 /** Fields a PATCH may change, in the order `changedFields` lists them. */
 const UPDATABLE_FIELDS = ['name', 'slug', 'categoryId', 'startsOn', 'endsOn'] as const;
 
+/** `reason` of the audit entry of a settings change: a code; the free-text reason stays in `changeHistory`. */
+export const SETTINGS_CHANGE_AUDIT_REASON = 'settingsChange';
+
+/** Statuses whose settings no longer change. */
+const CLOSED_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.FINISHED, TOURNAMENT_STATUSES.CANCELLED];
+
 /**
  * Business rules of the league's tournaments (one category in one season). It takes plain inputs,
  * string ids and the caller's `AuditContext`, returns plain records and throws `AppError` with a code.
@@ -70,7 +79,9 @@ const UPDATABLE_FIELDS = ['name', 'slug', 'categoryId', 'startsOn', 'endsOn'] as
  * inactive category → 409 CATEGORY_INACTIVE; dates → 400 with the code of `validateTournamentDates`;
  * duplicate slug in the league → 409 TOURNAMENT_SLUG_TAKEN; duplicate name in the season → 409
  * TOURNAMENT_NAME_TAKEN; a transition the table does not allow → 409 TOURNAMENT_STATUS_TRANSITION_INVALID;
- * deleting a tournament that is not a draft → 409 TOURNAMENT_NOT_DRAFT.
+ * deleting a tournament that is not a draft → 409 TOURNAMENT_NOT_DRAFT; changing the settings of a
+ * `finished` or `cancelled` tournament → 409 TOURNAMENT_CLOSED; a settings change that changes nothing →
+ * 400 VALIDATION_FAILED (`atLeastOneField`).
  */
 @Injectable()
 export class TournamentsService {
@@ -81,6 +92,7 @@ export class TournamentsService {
     private readonly categories: CategoriesService,
     private readonly auditLog: AuditLogService,
     private readonly transactions: TransactionRunner,
+    private readonly clock: Clock,
   ) {}
 
   /** Creates a `draft` with the default settings in an open season and records `tournament.created`. */
@@ -196,6 +208,46 @@ export class TournamentsService {
   }
 
   /**
+   * Changes the settings of a `draft` or `active` tournament (409 TOURNAMENT_CLOSED otherwise, whatever
+   * the season's status) and keeps one `changeHistory` item per setting that really changes, all with
+   * the same instant, the caller as `actorId` and the given reason. Records `tournament.settingsChanged`
+   * with the names of those settings and the `settingsChange` reason code, never values or the free
+   * text. A request that changes nothing → 400 VALIDATION_FAILED (`atLeastOneField`).
+   *
+   * The read and the update of the tournament run in one transaction, so two concurrent changes write
+   * the same document, one conflicts and is retried, and `from` is always the value it replaced.
+   */
+  async changeSettings(
+    leagueId: string,
+    id: string,
+    input: ChangeSettingsInput,
+    context: AuditContext,
+  ): Promise<TournamentRecord> {
+    const { actor } = context;
+    // The history names a person; only the HTTP route (a signed-in user) changes settings.
+    if (actor.type !== 'user') throw new Error('A settings change needs a user actor');
+    return this.transactions.run(async (session) => {
+      await this.leagueContext.assertLeagueExists(leagueId, session);
+      const current = await this.repository.findById(leagueId, id, session);
+      if (current === null) throw tournamentNotFound();
+      if (CLOSED_STATUSES.includes(current.status)) {
+        throw new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT);
+      }
+      const drafts = diffSettings(current.settings, input.changes);
+      if (drafts.length === 0) throw noSettingChanges();
+      const at = this.clock.now();
+      const changes = drafts.map((draft) => ({ ...draft, at, actorId: actor.id, reason: input.reason }));
+      const updated = await this.repository.applySettingsChanges(leagueId, current.id, changes, session);
+      if (updated === null) throw tournamentNotFound();
+      await this.record(BASEBALL_AUDIT_ACTIONS.TOURNAMENT_SETTINGS_CHANGED, leagueId, updated.id, context, session, {
+        changedFields: drafts.map((draft) => draft.field),
+        reason: SETTINGS_CHANGE_AUDIT_REASON,
+      });
+      return updated;
+    });
+  }
+
+  /**
    * Deletes a `draft` tournament and records `tournament.deleted`; any other status → 409
    * TOURNAMENT_NOT_DRAFT (cancel it instead). The status check and the delete run in one transaction,
    * and a concurrent status change writes the same document, so one of the two conflicts.
@@ -219,7 +271,7 @@ export class TournamentsService {
     tournamentId: string,
     context: AuditContext,
     session: ClientSession,
-    extra: { readonly changedFields?: readonly string[] } = {},
+    extra: { readonly changedFields?: readonly string[]; readonly reason?: string } = {},
   ): Promise<void> {
     await this.auditLog.record(
       {

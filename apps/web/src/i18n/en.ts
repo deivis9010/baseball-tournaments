@@ -54,6 +54,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TOURNAMENT_STATUS_TRANSITION_INVALID:
       'The tournament cannot move to that status. Reload the page and check its status.',
     TOURNAMENT_NOT_DRAFT: 'This change is only allowed while the tournament is a draft.',
+    TOURNAMENT_CLOSED: 'The tournament is finished or cancelled; its rules can no longer change.',
     VENUE_NOT_FOUND: 'We could not find the venue. It may have been deleted.',
     VENUE_NAME_TAKEN: 'A venue with that name already exists. Choose another one.',
     TEAM_NOT_FOUND: 'We could not find the team. It may have been deleted.',
