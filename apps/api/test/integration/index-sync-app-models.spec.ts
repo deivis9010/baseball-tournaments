@@ -1,32 +1,45 @@
 // Must stay the first import: AppModule decides which modules to import when it is loaded.
-import '../../../helpers/set-production-env';
+import '../helpers/set-production-env';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import type { INestApplicationContext } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
-import { AppModule } from '../../../../src/app.module';
-import { CommandContexts } from '../../../../src/core/cli/cli-command';
-import { runSyncIndexes } from '../../../../src/core/cli/sync-indexes.command';
-import { IndexSyncModule } from '../../../../src/core/database/index-sync.module';
-import { IndexSyncService } from '../../../../src/core/database/index-sync.service';
-import { AuditLog } from '../../../../src/core/audit-log/schemas/audit-log.schema';
-import { PasswordSetupToken } from '../../../../src/core/auth/schemas/password-setup-token.schema';
-import { RefreshToken } from '../../../../src/core/auth/schemas/refresh-token.schema';
-import { Membership } from '../../../../src/core/organizations/schemas/membership.schema';
-import { Organization } from '../../../../src/core/organizations/schemas/organization.schema';
-import { PlatformLock } from '../../../../src/core/users/schemas/platform-lock.schema';
-import { User } from '../../../../src/core/users/schemas/user.schema';
-import { captureOutput } from '../../../helpers/cli-fixtures';
+import { AppModule } from '../../src/app.module';
+import { CommandContexts } from '../../src/core/cli/cli-command';
+import { runSyncIndexes } from '../../src/core/cli/sync-indexes.command';
+import { IndexSyncModule } from '../../src/core/database/index-sync.module';
+import { IndexSyncService } from '../../src/core/database/index-sync.service';
+import { AuditLog } from '../../src/core/audit-log/schemas/audit-log.schema';
+import { PasswordSetupToken } from '../../src/core/auth/schemas/password-setup-token.schema';
+import { RefreshToken } from '../../src/core/auth/schemas/refresh-token.schema';
+import { Membership } from '../../src/core/organizations/schemas/membership.schema';
+import { Organization } from '../../src/core/organizations/schemas/organization.schema';
+import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
+import { User } from '../../src/core/users/schemas/user.schema';
+import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { Season } from '../../src/modules/seasons/schemas/season.schema';
+import { Team } from '../../src/modules/teams/schemas/team.schema';
+import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
+import { Venue } from '../../src/modules/venues/schemas/venue.schema';
+import { captureOutput } from '../helpers/cli-fixtures';
 
-/** The models AppModule registers in production (no ExampleModule there). Add new ones here. */
+/**
+ * The models AppModule registers in production (no ExampleModule there), core and domain. Add new ones
+ * here. This spec lives outside `core/` because, like `src/sync-indexes.ts`, it loads the whole app.
+ */
 const PRODUCTION_MODELS = [
   AuditLog.name,
+  Category.name,
   Membership.name,
   Organization.name,
   PasswordSetupToken.name,
   PlatformLock.name,
   RefreshToken.name,
+  Season.name,
+  Team.name,
+  Tournament.name,
   User.name,
+  Venue.name,
 ].sort((a, b) => a.localeCompare(b));
 
 /** The context the `sync-indexes` entry point opens, in production, on the test database. */

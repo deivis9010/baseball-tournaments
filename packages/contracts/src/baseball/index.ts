@@ -33,9 +33,11 @@ export type {
   GameTiebreak,
   GameTiebreakMethod,
   JsonValue,
+  OptionalSettingKey,
   RosterDeadline,
   SettingsChange,
   TournamentSettings,
+  TournamentSettingsChanges,
   UpdateTournamentSettingsRequest,
 } from './tournament-settings.js';
 export { SPORTS, TOURNAMENT_LIMITS, TOURNAMENT_STATUS_TRANSITIONS, TOURNAMENT_STATUSES } from './tournaments.js';

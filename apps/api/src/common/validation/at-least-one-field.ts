@@ -16,8 +16,16 @@ export const AT_LEAST_ONE_FIELD = 'atLeastOneField';
  */
 export function assertAtLeastOneField<T extends object>(dto: T, fields: readonly (keyof T & string)[]): void {
   if (fields.some((field) => dto[field] !== undefined)) return;
+  throw atLeastOneFieldError(fields);
+}
+
+/**
+ * The 400 VALIDATION_FAILED of `assertAtLeastOneField`, for a check that needs more than the DTO (for
+ * example a change that turns out to change nothing). `fields` are the reported paths (`changes.name`).
+ */
+export function atLeastOneFieldError(fields: readonly string[]): AppError {
   const details: ValidationErrorDetails = {
     fields: fields.map((field) => ({ field, constraints: [AT_LEAST_ONE_FIELD] })),
   };
-  throw new AppError(ERROR_CODES.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, details);
+  return new AppError(ERROR_CODES.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, details);
 }

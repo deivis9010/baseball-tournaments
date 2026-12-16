@@ -8,6 +8,7 @@ import {
   type JsonValue,
   type SettingsChange,
   type TournamentSettings,
+  type TournamentSettingsChanges,
   type UpdateTournamentSettingsRequest,
 } from '../../src/baseball/index.js';
 
@@ -105,7 +106,14 @@ describe('settings changes', () => {
   });
 
   it('types a settings update as some settings plus a reason', () => {
-    expectTypeOf<UpdateTournamentSettingsRequest['changes']>().toEqualTypeOf<Partial<TournamentSettings>>();
+    expectTypeOf<UpdateTournamentSettingsRequest['changes']>().toEqualTypeOf<TournamentSettingsChanges>();
     expectTypeOf<UpdateTournamentSettingsRequest['reason']>().toEqualTypeOf<string>();
+    expectTypeOf<Partial<TournamentSettings>>().toExtend<TournamentSettingsChanges>();
+  });
+
+  it('accepts null only to remove the optional settings', () => {
+    expectTypeOf<{ rainMinInnings: null; innings: null }>().toExtend<TournamentSettingsChanges>();
+    expectTypeOf<{ minAppearances: null }>().not.toExtend<TournamentSettingsChanges>();
+    expectTypeOf<{ gameTiebreak: null }>().not.toExtend<TournamentSettingsChanges>();
   });
 });

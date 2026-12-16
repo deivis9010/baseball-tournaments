@@ -53,7 +53,7 @@ an `organization` and user roles are memberships `{ organizationId, role, scope?
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `leagues`     | name, slug, logo, timeZone                                                                                                                         |
 | `categories`  | name, slug (optional), description (optional), active                                                                                              |
-| `seasons`     | name, year, status                                                                                                                                 |
+| `seasons`     | year, name (optional), status                                                                                                                      |
 | `tournaments` | seasonId, categoryId, name, slug, sport, status, startsOn, endsOn, **settings**, changeHistory[]                                                   |
 | `schedules`   | tournamentId, format, rounds, groups[{name, teamEntryIds[]}], dates, slots[{venueId, weekday, times}], blackoutDates[], status (draft / published) |
 | `rulebooks`   | tournamentId (optional), title, version, effectiveFrom, content or fileId, published                                                               |
@@ -63,8 +63,10 @@ an `organization` and user roles are memberships `{ organizationId, role, scope?
 (true) · `standingsTiebreakers[]` · `gameTiebreak` {method: extraInnings / coinToss /
 extraInningsThenCoin, maxExtraInnings}.
 
-- `seasons` [D]: one per calendar year (for example "Season 2026"). `seasons.status`: `planned` →
-  `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
+- `seasons` [D]: one per calendar year (for example "Season 2026"). The year identifies the season;
+  `name` is an optional label, not unique (for example "Temporada 2026 – Copa Gobernador"). Without one,
+  the web shows a translated default built from the year; the API never stores a generated name.
+  `seasons.status`: `planned` → `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
 - `tournaments.status` [D]: `draft` → `active` → `finished`, plus `cancelled` from `draft` or `active`.
   No way back.
 - `tournaments.startsOn` and `endsOn` are dates `YYYY-MM-DD`. [D] A tournament belongs to the season of
@@ -73,7 +75,11 @@ extraInningsThenCoin, maxExtraInnings}.
 - The "year has ended" alert for a season not yet `finished` is computed from `year` and today's date in
   the league's time zone, not stored.
 - `tournaments.changeHistory[]`: `{at, actorId, field, from, to, reason}`, one item per settings change,
-  so the visible rules can show date, previous value and reason.
+  so the visible rules can show date, previous value and reason. `field` is a top-level setting name
+  (`minAppearances`, `rosterDeadline`...); `from` and `to` hold its whole value (an object for
+  `rosterDeadline` and `gameTiebreak`), `null` when the setting was absent or is removed. All items of
+  one request share `at`. The audit log entry (`tournament.settingsChanged`) only names the settings
+  and never holds values or the reason text.
 - `categories`: deactivated (`active: false`) instead of deleted when a tournament references them.
 
 ### Teams and players
@@ -88,6 +94,9 @@ extraInningsThenCoin, maxExtraInnings}.
 | `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
+- `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
+- `teams.colors`: `{ primary, secondary? }`, each `#rrggbb` stored in lowercase, so `#AABBCC` and
+  `#aabbcc` are the same value. An update sends the whole object: colors without `secondary` remove it.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP.
@@ -131,11 +140,24 @@ extraInningsThenCoin, maxExtraInnings}.
 | One appearance per game       | `appearances {gameId, playerId}`                                        |
 | Capture version               | `gameReports {gameId, version}`                                         |
 | Unique email                  | `users {email}`                                                         |
-| Category name in the league   | `categories {leagueId, name}`                                           |
+| Category name in the league   | `categories {leagueId, name}`, name collation                           |
 | Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists               |
 | Tournament slug in the league | `tournaments {leagueId, slug}`                                          |
+| Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                |
 | Team slug in the league       | `teams {leagueId, slug}`                                                |
+| Venue name in the league      | `venues {leagueId, name}`, name collation                               |
+| Team name in the league       | `teams {leagueId, name}`, name collation                                |
 | One season per year [D]       | `seasons {leagueId, year}`                                              |
+
+Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
+list filtered by category. The "season has tournaments" check and the list filtered by season use the
+`{leagueId, seasonId}` prefix of the name index, so there is no separate index for them.
+
+**Name collation.** Names of categories, venues and teams are unique per league ignoring case (tournament
+names per season): their `{leagueId, name}` index uses the collation `{ locale: 'es', strength: 2 }` (`NAME_COLLATION` in
+`apps/api/src/modules/league/name-collation.ts`), so "Aluminio" and "ALUMINIO" clash while accents
+still count ("Alumínio" is another name). Lists sorted by name use the same collation. Slugs keep the
+binary comparison: `SLUG_PATTERN` only allows lowercase.
 
 ## Computed, not stored
 

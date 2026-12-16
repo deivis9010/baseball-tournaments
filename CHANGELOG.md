@@ -86,6 +86,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `BaseballModule` with `LeagueContextService.assertLeagueExists`, domain audit actions and `toConflict`,
   and es/en texts for every baseball error code delivered to the web core by `ErrorTextProvider`.
 - ADR 0012: domain error codes.
+- Baseball domain API modules (B1, part 2), all under `/api/organizations/:organizationId/...`, scoped
+  by league, audited without values and with names unique per league ignoring case: categories (a
+  per-league catalog with an optional slug; delete only when unused), seasons (one per year, closed by
+  hand), tournaments (dates inside the season year, status transitions, settings with a change history
+  that keeps who, when, why and the values), venues (address and location, deactivated instead of
+  deleted) and teams (slug given by the board, lowercase `#rrggbb` colors, deactivated instead of
+  deleted). New indexes: run `sync-indexes --apply` on deploy.
 
 ### Changed
 

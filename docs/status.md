@@ -76,7 +76,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - PR1 (tasks 1–5, in review): domain docs, ADR 0012 and domain error codes, baseball contracts, the
     API domain base (`BaseballModule`, `LeagueContextService`), web domain error texts and organization
     names in `GET /api/me`.
-  - PR2 (tasks 6–11): API modules for categories, seasons, tournaments with settings, venues and teams.
+  - PR2 (tasks 6–11, done): API modules for categories, seasons, tournaments with settings, venues and
+    teams, with an OWASP review of the five modules. The team logo is deferred until there is file
+    storage. The new collections and indexes need `sync-indexes --apply` on deploy after PR2 is merged
+    (production runs with `autoIndex` off).
   - PR3 (tasks 12–16): admin screens.
 
 ## Pending (deferred on purpose)

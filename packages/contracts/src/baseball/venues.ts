@@ -38,5 +38,14 @@ export interface CreateVenueRequest {
   readonly location?: GeoLocation;
 }
 
-/** Body of the update venue endpoint: any field of the create body plus `active`, at least one present. */
-export type UpdateVenueRequest = Partial<CreateVenueRequest & { readonly active: boolean }>;
+/**
+ * Body of the update venue endpoint: any field of the create body plus `active`, at least one present.
+ * An empty `address` removes it, and so does `location: null` (both coordinates go together); `null`
+ * is rejected for every other field.
+ */
+export interface UpdateVenueRequest {
+  readonly name?: string;
+  readonly address?: string;
+  readonly location?: GeoLocation | null;
+  readonly active?: boolean;
+}

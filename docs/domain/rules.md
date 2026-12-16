@@ -136,7 +136,11 @@ games behind. Tie-breakers: pending with the league.
 - When the calendar year has ended and the season is not `finished`, the admin shows an alert: the year
   has ended, close the season when its games are done. It is computed from the year and today's date in
   the league's time zone, not stored.
-- No tournament can be created in, or moved to, a `finished` season.
+- No tournament can be created in, or moved to, a `finished` season. Its optional name can still be
+  edited (it is only a label), so a typo can be fixed after closing.
+- A tournament that already belongs to a `finished` season can still be edited (name, slug, category,
+  dates, with the same date rules): only creating into the season is blocked, and the season of a
+  tournament never changes.
 - Season states: `planned` → `active` → `finished`. Tournament states: `draft` → `active` → `finished`,
   or `cancelled` from `draft` or `active`. No way back in either.
 
@@ -174,6 +178,13 @@ cancelled; a postponed game stays pending for rescheduling.
   minimum appearances and what counts, roster deadline, rain minimum inning, forfeits, game and standings
   tie-breakers, schedule format and rounds, allowed team changes.
 - [P] Below it, the league's written rulebook. Each change shows date, previous value and reason.
+- **[D]** The board changes the settings of a tournament with a required reason (1–500 characters).
+  Every setting that really changes is kept in the tournament's history with the date, who changed it,
+  the previous value, the new value and the reason; a setting sent with its current value is not
+  recorded, and a change that changes nothing is rejected. Optional settings (rain minimum inning,
+  regulation innings) can be removed again.
+- **[D]** Only `draft` and `active` tournaments change settings. A `finished` or `cancelled` tournament
+  keeps them as they were (`TOURNAMENT_CLOSED`); the status of the season does not matter.
 
 ## CURP privacy
 

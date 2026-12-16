@@ -10,6 +10,8 @@ import {
   type CategoryResponse,
   type CreateSeasonRequest,
   type CreateTournamentRequest,
+  type CreateVenueRequest,
+  type GeoLocation,
   type SeasonResponse,
   type Sport,
   type TeamResponse,
@@ -78,9 +80,10 @@ describe('entity shapes', () => {
     expectTypeOf<TeamResponse>().toExtend<LeagueRecord>();
   });
 
-  it('creates a season with a name and a year and only renames it', () => {
-    expectTypeOf<CreateSeasonRequest>().toEqualTypeOf<{ readonly name: string; readonly year: number }>();
-    expectTypeOf<UpdateSeasonRequest>().toEqualTypeOf<{ readonly name: string }>();
+  it('creates a season with a year and an optional name and only renames it', () => {
+    expectTypeOf<CreateSeasonRequest>().toEqualTypeOf<{ readonly name?: string; readonly year: number }>();
+    expectTypeOf<UpdateSeasonRequest>().toEqualTypeOf<{ readonly name?: string }>();
+    expectTypeOf<SeasonResponse['name']>().toEqualTypeOf<string | undefined>();
   });
 
   it('does not move a tournament to another season through an update', () => {
@@ -93,5 +96,12 @@ describe('entity shapes', () => {
     expectTypeOf<UpdateCategoryRequest['active']>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<UpdateVenueRequest['active']>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<UpdateTeamRequest['active']>().toEqualTypeOf<boolean | undefined>();
+  });
+
+  it('removes the location of a venue with null on update, never on create', () => {
+    expectTypeOf<UpdateVenueRequest['location']>().toEqualTypeOf<GeoLocation | null | undefined>();
+    expectTypeOf<CreateVenueRequest['location']>().toEqualTypeOf<GeoLocation | undefined>();
+    expectTypeOf<UpdateVenueRequest['address']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<GeoLocation>().toEqualTypeOf<{ readonly latitude: number; readonly longitude: number }>();
   });
 });

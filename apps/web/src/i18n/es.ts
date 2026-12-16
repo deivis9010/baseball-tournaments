@@ -61,6 +61,7 @@ export const es = mergeMessages(coreEs, {
     TOURNAMENT_STATUS_TRANSITION_INVALID:
       'El torneo no puede pasar a ese estado. Recarga la página y revisa su estado.',
     TOURNAMENT_NOT_DRAFT: 'Este cambio solo se permite mientras el torneo es un borrador.',
+    TOURNAMENT_CLOSED: 'El torneo está terminado o cancelado; sus reglas ya no se pueden cambiar.',
     VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
     VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
