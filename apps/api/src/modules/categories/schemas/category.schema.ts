@@ -1,6 +1,7 @@
 import { CATEGORY_LIMITS, SLUG_PATTERN } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import { NAME_COLLATION } from '../../league/name-collation';
 
 export const CATEGORY_COLLECTION = 'categories';
@@ -28,8 +29,7 @@ export class Category {
     type: String,
     required: true,
     trim: true,
-    minlength: CATEGORY_LIMITS.name.minLength,
-    maxlength: CATEGORY_LIMITS.name.maxLength,
+    validate: textLengthValidators({ min: CATEGORY_LIMITS.name.minLength, max: CATEGORY_LIMITS.name.maxLength }),
   })
   name!: string;
 
@@ -37,8 +37,8 @@ export class Category {
   @Prop({ type: String, match: SLUG_PATTERN })
   slug?: string;
 
-  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
-  @Prop({ type: String, minlength: 1, maxlength: CATEGORY_LIMITS.description.maxLength })
+  /** Absent when there is none; `textLengthValidators({ min: 1 })` keeps an empty string out of the database. */
+  @Prop({ type: String, validate: textLengthValidators({ min: 1, max: CATEGORY_LIMITS.description.maxLength }) })
   description?: string;
 
   @Prop({ type: Boolean, required: true, default: true })

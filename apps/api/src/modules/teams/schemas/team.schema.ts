@@ -1,6 +1,7 @@
 import { HEX_COLOR_PATTERN, SLUG_PATTERN, TEAM_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import { NAME_COLLATION } from '../../league/name-collation';
 
 export const TEAM_COLLECTION = 'teams';
@@ -39,8 +40,7 @@ export class Team {
     type: String,
     required: true,
     trim: true,
-    minlength: TEAM_LIMITS.name.minLength,
-    maxlength: TEAM_LIMITS.name.maxLength,
+    validate: textLengthValidators({ min: TEAM_LIMITS.name.minLength, max: TEAM_LIMITS.name.maxLength }),
   })
   name!: string;
 

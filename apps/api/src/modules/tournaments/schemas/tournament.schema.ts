@@ -11,6 +11,7 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import { NAME_COLLATION } from '../../league/name-collation';
 import {
   type SettingsChangeFields,
@@ -60,8 +61,7 @@ export class Tournament {
     type: String,
     required: true,
     trim: true,
-    minlength: TOURNAMENT_LIMITS.name.minLength,
-    maxlength: TOURNAMENT_LIMITS.name.maxLength,
+    validate: textLengthValidators({ min: TOURNAMENT_LIMITS.name.minLength, max: TOURNAMENT_LIMITS.name.maxLength }),
   })
   name!: string;
 

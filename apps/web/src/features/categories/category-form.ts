@@ -5,6 +5,7 @@ import {
   SLUG_PATTERN,
   type UpdateCategoryRequest,
 } from '@baseball-tournaments/contracts/baseball';
+import { textLength } from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../../core/http/api-error';
 import { WEB_ERROR_CODES } from '../../core/http/error-codes';
@@ -36,11 +37,6 @@ export const CATEGORY_FIELDS = ['name', 'slug', 'description'] as const;
 
 export type CategoryField = (typeof CATEGORY_FIELDS)[number];
 
-/** Length in Unicode code points, as the API counts it, so the form and the API agree on the limits. */
-function countCharacters(text: string): number {
-  return Array.from(text).length;
-}
-
 /** The values of an existing category, to edit them. A missing slug or description is an empty field. */
 export function categoryFormValuesOf(category: CategoryResponse): CategoryFormValues {
   return { name: category.name, slug: category.slug ?? '', description: category.description ?? '' };
@@ -48,24 +44,23 @@ export function categoryFormValuesOf(category: CategoryResponse): CategoryFormVa
 
 /**
  * Checks the limits of the contracts before sending (`CATEGORY_LIMITS`, `SLUG_PATTERN`), on the trimmed
- * values as the API does. Only a convenience: the API checks everything again.
+ * values and counted with `textLength`, as the API does. Only a convenience: the API checks everything
+ * again.
  */
 export function checkCategoryForm(values: CategoryFormValues): CategoryFormProblems {
   const name = values.name.trim();
   const slug = values.slug.trim();
   const description = values.description.trim();
   let nameProblem: NameProblem | undefined;
-  if (countCharacters(name) < CATEGORY_LIMITS.name.minLength) {
+  if (textLength(name) < CATEGORY_LIMITS.name.minLength) {
     nameProblem = 'required';
-  } else if (countCharacters(name) > CATEGORY_LIMITS.name.maxLength) {
+  } else if (textLength(name) > CATEGORY_LIMITS.name.maxLength) {
     nameProblem = 'maxLength';
   }
   return {
     ...(nameProblem === undefined ? {} : { name: nameProblem }),
     ...(slug === '' || SLUG_PATTERN.test(slug) ? {} : { slug: 'pattern' as const }),
-    ...(countCharacters(description) > CATEGORY_LIMITS.description.maxLength
-      ? { description: 'maxLength' as const }
-      : {}),
+    ...(textLength(description) > CATEGORY_LIMITS.description.maxLength ? { description: 'maxLength' as const } : {}),
   };
 }
 
@@ -106,12 +101,13 @@ export function toUpdateCategoryRequest(
 
 /**
  * The problem of one field from the class-validator constraint names the API reports on it
- * (`isNotEmpty`, `maxLength`, `matches`); none for a field or rule the form does not know.
+ * (`isNotEmpty`, `minLength`, `maxLength`, `matches`; the database reports the same length keys);
+ * none for a field or rule the form does not know.
  */
 function apiProblems(field: string, constraints: readonly string[]): CategoryFormProblems {
   switch (field) {
     case 'name':
-      if (constraints.includes('isNotEmpty')) {
+      if (constraints.includes('isNotEmpty') || constraints.includes('minLength')) {
         return { name: 'required' };
       }
       return constraints.includes('maxLength') ? { name: 'maxLength' } : {};

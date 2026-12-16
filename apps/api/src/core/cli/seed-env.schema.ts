@@ -1,5 +1,6 @@
 import { Expose, plainToInstance, Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsNotEmpty, IsString, MaxLength, validateSync } from 'class-validator';
+import { IsBoolean, IsEmail, IsNotEmpty, IsString, validateSync } from 'class-validator';
+import { MaxTextLength } from '../../common/validation/text-length.decorator';
 import { toBoolean } from '../config/env.schema';
 import { passwordPolicyViolations } from '../users/password-policy';
 import { USER_EMAIL_MAX_LENGTH } from '../users/schemas/user.schema';
@@ -27,7 +28,7 @@ export class SeedEnvSchema extends CommandGuardEnvSchema {
   @IsString()
   @IsNotEmpty()
   @IsEmail()
-  @MaxLength(USER_EMAIL_MAX_LENGTH)
+  @MaxTextLength(USER_EMAIL_MAX_LENGTH)
   SEED_ADMIN_EMAIL = '';
 
   @Expose()

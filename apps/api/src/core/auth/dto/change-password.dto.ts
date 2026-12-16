@@ -4,7 +4,8 @@ import {
   PASSWORD_MIN_LENGTH,
 } from '@baseball-tournaments/contracts/core';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsString } from 'class-validator';
+import { MaxTextLength, MinTextLength } from '../../../common/validation/text-length.decorator';
 import type { ChangePasswordInput } from '../auth.types';
 
 /**
@@ -13,19 +14,20 @@ import type { ChangePasswordInput } from '../auth.types';
  * - `currentPassword` is only bounded (like the login): an older, shorter password must still be
  *   accepted as the current one.
  * - `newPassword` follows the length policy here (`minLength` / `maxLength`, counted in code points
- *   by class-validator, as `password-policy.ts` does); the rules that need the account (differs from
+ *   with `textLength`, as `password-policy.ts` does); the rules that need the account (differs from
  *   the email, differs from the current one) are checked by the service with the same field name.
  */
 export class ChangePasswordDto implements ChangePasswordRequest {
   @ApiProperty({ minLength: 1, maxLength: PASSWORD_MAX_LENGTH, format: 'password' })
   @IsString()
-  @Length(1, PASSWORD_MAX_LENGTH)
+  @MinTextLength(1)
+  @MaxTextLength(PASSWORD_MAX_LENGTH)
   readonly currentPassword!: string;
 
   @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, format: 'password' })
   @IsString()
-  @MinLength(PASSWORD_MIN_LENGTH)
-  @MaxLength(PASSWORD_MAX_LENGTH)
+  @MinTextLength(PASSWORD_MIN_LENGTH)
+  @MaxTextLength(PASSWORD_MAX_LENGTH)
   readonly newPassword!: string;
 }
 

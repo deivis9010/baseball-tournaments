@@ -5,7 +5,8 @@ import {
   TOURNAMENT_LIMITS,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsMongoId, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
+import { IsMongoId, IsNotEmpty, IsString, Matches } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateTournamentInput } from '../tournaments.types';
 
@@ -34,7 +35,7 @@ export class CreateTournamentDto implements CreateTournamentRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(TOURNAMENT_LIMITS.name.maxLength)
+  @MaxTextLength(TOURNAMENT_LIMITS.name.maxLength)
   readonly name!: string;
 
   @ApiProperty({ pattern: SLUG_PATTERN.source, example: 'fake-aluminum-2026' })

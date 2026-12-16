@@ -36,6 +36,14 @@ describe('category form', () => {
       expect(overLimit).toEqual({ name: 'maxLength' });
     });
 
+    it('counts code points as the API does: 60 astral emoji pass, a heart with its variation selector is 2', () => {
+      const astral = checkCategoryForm({ name: '\u{1F600}'.repeat(60), slug: '', description: '' });
+      const hearts = checkCategoryForm({ name: `${'\u2764\uFE0F'.repeat(30)}x`, slug: '', description: '' });
+
+      expect(astral).toEqual({});
+      expect(hearts).toEqual({ name: 'maxLength' });
+    });
+
     it.each(['Aluminio', 'a', '-aluminio', 'alu--minio', 'aluminío'])('rejects the slug %j', (slug) => {
       const problems = checkCategoryForm({ name: 'Fake Wood', slug, description: '' });
 
@@ -112,6 +120,12 @@ describe('category form', () => {
       const problems = categoryProblemsOf(error);
 
       expect(problems).toEqual({ name: 'required', slug: 'pattern', description: 'maxLength' });
+    });
+
+    it('maps a name that is too short (minLength, as the database reports it) to required', () => {
+      const problems = categoryProblemsOf(validationError([{ field: 'name', constraints: ['minLength'] }]));
+
+      expect(problems).toEqual({ name: 'required' });
     });
 
     it('maps a name that is too long', () => {

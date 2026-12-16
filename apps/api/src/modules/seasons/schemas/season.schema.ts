@@ -6,6 +6,7 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 
 export const SEASON_COLLECTION = 'seasons';
 
@@ -28,12 +29,11 @@ export class Season {
   @Prop({ type: SchemaTypes.ObjectId, required: true })
   leagueId!: Types.ObjectId;
 
-  /** Absent when there is none; `minlength` keeps an empty string out of the database. */
+  /** Absent when there is none; `textLengthValidators({ min })` keeps an empty string out of the database. */
   @Prop({
     type: String,
     trim: true,
-    minlength: SEASON_LIMITS.name.minLength,
-    maxlength: SEASON_LIMITS.name.maxLength,
+    validate: textLengthValidators({ min: SEASON_LIMITS.name.minLength, max: SEASON_LIMITS.name.maxLength }),
   })
   name?: string;
 

@@ -1,7 +1,7 @@
 /**
  * Generic contracts shared by the api and the web app: auth (session, account, password policy),
- * users, organizations and memberships, error codes and error shapes, pagination, health and the
- * reference `example` resource.
+ * users, organizations and memberships, error codes and error shapes, pagination, health, text length
+ * and the reference `example` resource.
  * This package ends up in the public web bundle: nothing internal or secret goes here.
  * This entry must never import from `../baseball`.
  */
@@ -51,6 +51,7 @@ export type {
 } from './organizations/index.js';
 export { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE, MAX_PAGE_LIMIT } from './pagination/index.js';
 export type { PaginatedResponse, PaginationQuery } from './pagination/index.js';
+export { textLength } from './text/index.js';
 export { USER_STATUSES } from './users/index.js';
 export type {
   CreateUserRequest,

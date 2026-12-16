@@ -6,6 +6,7 @@ import {
 } from '@baseball-tournaments/contracts/core';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument, Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 
 export const USER_COLLECTION = 'users';
 /** Longest address RFC 5321 allows in practice. */
@@ -32,16 +33,15 @@ export class User {
     unique: true,
     trim: true,
     lowercase: true,
-    minlength: 1,
-    maxlength: USER_EMAIL_MAX_LENGTH,
+    validate: textLengthValidators({ min: 1, max: USER_EMAIL_MAX_LENGTH }),
   })
   email!: string;
 
   @Prop({ type: String, select: false })
   passwordHash?: string;
 
-  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
-  @Prop({ type: String, trim: true, minlength: 1, maxlength: USER_DISPLAY_NAME_MAX_LENGTH })
+  /** Absent when there is none; `textLengthValidators({ min: 1 })` keeps an empty string out of the database. */
+  @Prop({ type: String, trim: true, validate: textLengthValidators({ min: 1, max: USER_DISPLAY_NAME_MAX_LENGTH }) })
   displayName?: string;
 
   @Prop({ type: String, required: true, enum: Object.values(USER_STATUSES), default: USER_STATUSES.ACTIVE })

@@ -1,4 +1,4 @@
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@baseball-tournaments/contracts/core';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, textLength } from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../http/api-error';
 import { WEB_ERROR_CODES } from '../http/error-codes';
@@ -34,22 +34,15 @@ export type NewPasswordProblem = 'required' | PasswordConstraint;
 export type ConfirmationProblem = 'required' | 'mismatch';
 
 /**
- * Length in Unicode code points, as the API counts it (an emoji is one character), so the form and
- * the API never disagree about the limits.
- */
-function countCharacters(text: string): number {
-  return Array.from(text).length;
-}
-
-/**
- * Checks the length policy of the contracts before sending. Only a convenience for the user: the API
+ * Checks the length policy of the contracts before sending, counted with `textLength` as the API
+ * counts it. Only a convenience for the user: the API
  * checks the whole policy (also the rules that need the account) on every request.
  */
 export function checkNewPassword(value: string): NewPasswordProblem | undefined {
   if (value === '') {
     return 'required';
   }
-  const length = countCharacters(value);
+  const length = textLength(value);
   if (length < PASSWORD_MIN_LENGTH) {
     return PASSWORD_CONSTRAINTS.MIN_LENGTH;
   }

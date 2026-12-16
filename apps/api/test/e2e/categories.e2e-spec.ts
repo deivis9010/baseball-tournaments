@@ -317,6 +317,27 @@ describe('Categories (e2e)', () => {
       expect(response.body).not.toHaveProperty('slug');
     });
 
+    it('counts the name in code points: 60 emoji (120 UTF-16 units) pass the DTO and the schema and are stored', async () => {
+      const name = '\u{1F600}'.repeat(60);
+
+      const response = await asBoard().post(route).send({ name });
+
+      expect(response.status).toBe(201);
+      expect(categoryOf(response.body as unknown).name).toBe(name);
+    });
+
+    it.each([
+      ['61 emoji', '\u{1F600}'.repeat(61)],
+      ['30 hearts with variation selectors and one letter (61 code points)', `${'\u2764\uFE0F'.repeat(30)}x`],
+    ])('answers 400 VALIDATION_FAILED with maxLength on name for %s', async (_label, name) => {
+      const response = await asBoard().post(route).send({ name });
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body as unknown, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field: 'name', constraints: ['maxLength'] }],
+      });
+    });
+
     it.each([
       [{ name: '  ' }, 'name', 'isNotEmpty'],
       [{ name: 'Fake', slug: 'Not A Slug' }, 'slug', 'matches'],

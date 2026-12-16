@@ -1,6 +1,7 @@
 import type { CreateUserRequest } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsString } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import { USER_DISPLAY_NAME_MAX_LENGTH, USER_EMAIL_MAX_LENGTH } from '../schemas/user.schema';
@@ -16,7 +17,7 @@ export class CreateUserDto implements CreateUserRequest {
   @ApiProperty({ maxLength: USER_EMAIL_MAX_LENGTH, example: 'user@example.test' })
   @Trim()
   @IsString()
-  @MaxLength(USER_EMAIL_MAX_LENGTH)
+  @MaxTextLength(USER_EMAIL_MAX_LENGTH)
   @IsEmail()
   readonly email!: string;
 
@@ -24,7 +25,7 @@ export class CreateUserDto implements CreateUserRequest {
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(USER_DISPLAY_NAME_MAX_LENGTH)
+  @MaxTextLength(USER_DISPLAY_NAME_MAX_LENGTH)
   readonly displayName?: string;
 }
 

@@ -1,6 +1,7 @@
 import { VENUE_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import { NAME_COLLATION } from '../../league/name-collation';
 
 export const VENUE_COLLECTION = 'venues';
@@ -37,13 +38,12 @@ export class Venue {
     type: String,
     required: true,
     trim: true,
-    minlength: VENUE_LIMITS.name.minLength,
-    maxlength: VENUE_LIMITS.name.maxLength,
+    validate: textLengthValidators({ min: VENUE_LIMITS.name.minLength, max: VENUE_LIMITS.name.maxLength }),
   })
   name!: string;
 
-  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
-  @Prop({ type: String, minlength: 1, maxlength: VENUE_LIMITS.address.maxLength })
+  /** Absent when there is none; `textLengthValidators({ min: 1 })` keeps an empty string out of the database. */
+  @Prop({ type: String, validate: textLengthValidators({ min: 1, max: VENUE_LIMITS.address.maxLength }) })
   address?: string;
 
   /** Absent when there is none (removed with `$unset`, never stored as `null`). */

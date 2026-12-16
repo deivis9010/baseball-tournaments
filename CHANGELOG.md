@@ -115,6 +115,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Domain model: categories are a per-league catalog, seasons are annual and closed by hand, and
   tournaments have their own dates, a slug and a change history.
 
+### Fixed
+
+- Text limits count Unicode code points in every layer (`textLength` in the contracts, used by the web
+  forms, the DTO decorators `@MinTextLength`/`@MaxTextLength` and the schema `textLengthValidators`).
+  Before, a name of 60 emoji passed the web and the DTO and failed in the schema (which counted UTF-16
+  units) with the unmapped key `maxlength`; class-validator also did not count variation selectors. A
+  schema rejection now reports `minLength`/`maxLength`, like the DTO.
+
 ### Security
 
 - `npm audit` findings in dev tooling fixed (20 to 0, one critical): `cross-spawn` updated, and root

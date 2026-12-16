@@ -140,7 +140,7 @@ describe('ExampleRepository (integration)', () => {
 
     const error = await errorOf(repository.create(input));
 
-    expect(error).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxlength' } } });
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxLength' } } });
   });
 
   it('rejects a description longer than the maximum with a Mongoose ValidationError', async () => {
@@ -148,7 +148,7 @@ describe('ExampleRepository (integration)', () => {
 
     const error = await errorOf(repository.create(input));
 
-    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'maxlength' } } });
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'maxLength' } } });
   });
 
   it('rejects a name that is empty after trimming', async () => {
@@ -219,7 +219,7 @@ describe('ExampleRepository (integration)', () => {
   it('never stores an empty description on create', async () => {
     const error = await errorOf(repository.create(buildData({ description: '' })));
 
-    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minlength' } } });
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minLength' } } });
   });
 
   it('never stores an empty description on update', async () => {
@@ -227,7 +227,7 @@ describe('ExampleRepository (integration)', () => {
 
     const error = await errorOf(repository.update(ORGANIZATION_A, created.id, { description: '' }));
 
-    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minlength' } } });
+    expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minLength' } } });
   });
 
   it('returns null when updating a missing id', async () => {

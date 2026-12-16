@@ -1,6 +1,7 @@
 import type { CreateExampleRequest } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateExampleInput } from '../example.types';
@@ -17,14 +18,14 @@ export class CreateExampleDto implements CreateExampleRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(EXAMPLE_NAME_MAX_LENGTH)
+  @MaxTextLength(EXAMPLE_NAME_MAX_LENGTH)
   readonly name!: string;
 
   @ApiPropertyOptional({ maxLength: EXAMPLE_DESCRIPTION_MAX_LENGTH })
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(EXAMPLE_DESCRIPTION_MAX_LENGTH)
+  @MaxTextLength(EXAMPLE_DESCRIPTION_MAX_LENGTH)
   readonly description?: string;
 }
 

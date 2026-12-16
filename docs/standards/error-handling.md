@@ -35,7 +35,9 @@ Every error response has the same body:
   service maps it to a domain `409` code. If a service forgets, the filter answers `500`.
 - A Mongoose `CastError` or `ValidationError` (a value the DTO let through but the schema rejects)
   answers `400 VALIDATION_FAILED`, with the constraint `cast` or the validator kind (`required`,
-  `maxlength`…, or `isValid` when the kind is not a plain identifier). A `StrictModeError` is a bug in
+  `enum`…, or `isValid` when the kind is not a plain identifier). Text limits use
+  `textLengthValidators`, whose kinds are the DTO keys `minLength`/`maxLength`, so the web maps a
+  database rejection to the field like a DTO one. A `StrictModeError` is a bug in
   our query and answers `500`.
 - Unknown errors return `500` with code `INTERNAL_ERROR` and are logged with a request id; the stack trace
   never reaches the client. Every error response carries the `x-request-id` header.

@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import {
   AUDIT_CHANGED_FIELDS_MAX,
   AUDIT_IDENTIFIER_PATTERN,
@@ -25,7 +26,7 @@ export const AUDIT_REQUEST_ID_MAX_LENGTH = 64;
  */
 @Schema({ collection: AUDIT_LOG_COLLECTION, strict: 'throw', versionKey: false })
 export class AuditLog {
-  @Prop({ type: String, required: true, maxlength: AUDIT_ACTION_MAX_LENGTH })
+  @Prop({ type: String, required: true, validate: textLengthValidators({ max: AUDIT_ACTION_MAX_LENGTH }) })
   action!: string;
 
   @Prop({ type: SchemaTypes.ObjectId })
@@ -55,10 +56,10 @@ export class AuditLog {
   changedFields?: string[];
 
   /** A code (`adminRequest`), never free text: the pattern leaves no room for names or emails. */
-  @Prop({ type: String, maxlength: AUDIT_REASON_MAX_LENGTH, match: AUDIT_REASON_PATTERN })
+  @Prop({ type: String, validate: textLengthValidators({ max: AUDIT_REASON_MAX_LENGTH }), match: AUDIT_REASON_PATTERN })
   reason?: string;
 
-  @Prop({ type: String, maxlength: AUDIT_REQUEST_ID_MAX_LENGTH })
+  @Prop({ type: String, validate: textLengthValidators({ max: AUDIT_REQUEST_ID_MAX_LENGTH }) })
   requestId?: string;
 
   @Prop({ type: Date, required: true })

@@ -225,7 +225,22 @@ describe('Organizations and memberships (integration)', () => {
         service.createOrganization(buildOrganizationInput({ name: 'x'.repeat(121) }), SYSTEM_CONTEXT),
       );
 
-      expect(error).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxlength' } } });
+      expect(error).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxLength' } } });
+    });
+
+    it('counts the name in code points: 120 emoji (240 UTF-16 units) are stored, 121 are rejected', async () => {
+      const created = await service.createOrganization(
+        buildOrganizationInput({ name: '\u{1F600}'.repeat(120) }),
+        SYSTEM_CONTEXT,
+      );
+
+      expect(created.name).toBe('\u{1F600}'.repeat(120));
+
+      const error = await errorOf(
+        service.createOrganization(buildOrganizationInput({ name: '\u{1F600}'.repeat(121) }), SYSTEM_CONTEXT),
+      );
+
+      expect(error).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxLength' } } });
     });
 
     it('finds an organization by id and by slug in any case', async () => {

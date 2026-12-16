@@ -1,6 +1,7 @@
 import type { CreateOrganizationRequest } from '@baseball-tournaments/contracts/core';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches } from 'class-validator';
+import { MaxTextLength, MinTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateOrganizationInput } from '../organizations.types';
 import {
@@ -20,7 +21,7 @@ export class CreateOrganizationDto implements CreateOrganizationRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(ORGANIZATION_NAME_MAX_LENGTH)
+  @MaxTextLength(ORGANIZATION_NAME_MAX_LENGTH)
   readonly name!: string;
 
   @ApiProperty({
@@ -31,7 +32,8 @@ export class CreateOrganizationDto implements CreateOrganizationRequest {
   })
   @Trim()
   @IsString()
-  @Length(ORGANIZATION_SLUG_MIN_LENGTH, ORGANIZATION_SLUG_MAX_LENGTH)
+  @MinTextLength(ORGANIZATION_SLUG_MIN_LENGTH)
+  @MaxTextLength(ORGANIZATION_SLUG_MAX_LENGTH)
   @Matches(ORGANIZATION_SLUG_PATTERN)
   readonly slug!: string;
 }

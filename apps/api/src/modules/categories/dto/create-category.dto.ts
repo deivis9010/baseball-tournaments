@@ -1,6 +1,7 @@
 import { CATEGORY_LIMITS, type CreateCategoryRequest, SLUG_PATTERN } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, ValidateIf } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateCategoryInput } from '../categories.types';
@@ -21,7 +22,7 @@ export class CreateCategoryDto implements CreateCategoryRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(CATEGORY_LIMITS.name.maxLength)
+  @MaxTextLength(CATEGORY_LIMITS.name.maxLength)
   readonly name!: string;
 
   @ApiPropertyOptional({ pattern: SLUG_PATTERN.source, example: 'fake-aluminum' })
@@ -35,7 +36,7 @@ export class CreateCategoryDto implements CreateCategoryRequest {
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(CATEGORY_LIMITS.description.maxLength)
+  @MaxTextLength(CATEGORY_LIMITS.description.maxLength)
   readonly description?: string;
 }
 
