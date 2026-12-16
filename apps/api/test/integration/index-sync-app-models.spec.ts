@@ -18,6 +18,7 @@ import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema'
 import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
 import { Season } from '../../src/modules/seasons/schemas/season.schema';
+import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
 import { Venue } from '../../src/modules/venues/schemas/venue.schema';
 import { captureOutput } from '../helpers/cli-fixtures';
@@ -35,6 +36,7 @@ const PRODUCTION_MODELS = [
   PlatformLock.name,
   RefreshToken.name,
   Season.name,
+  Team.name,
   Tournament.name,
   User.name,
   Venue.name,

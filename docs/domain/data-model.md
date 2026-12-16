@@ -94,6 +94,9 @@ extraInningsThenCoin, maxExtraInnings}.
 | `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
+- `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
+- `teams.colors`: `{ primary, secondary? }`, each `#rrggbb` stored in lowercase, so `#AABBCC` and
+  `#aabbcc` are the same value. An update sends the whole object: colors without `secondary` remove it.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP.

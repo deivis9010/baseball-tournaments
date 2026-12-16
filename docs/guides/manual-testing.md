@@ -145,6 +145,18 @@ collection `auditLogs`, action `tournament.settingsChanged`).
 | `PATCH ... { "active": false }`, then `GET ...?active=true`                                                                      | Hidden from the active list                 |
 | `DELETE .../venues/{id}`                                                                                                         | `404` (venues are deactivated, not deleted) |
 
+### 3.6 Teams (Task 11)
+
+| Step                                                                                                                  | Expected                                   |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `POST .../teams` `{ "name": "Leones", "slug": "leones", "colors": { "primary": "#AA0000", "secondary": "#FFFFFF" } }` | `201`, `active: true`, colors in lowercase |
+| Same with `"name": "LEONES"` and another slug                                                                         | `409 TEAM_NAME_TAKEN`                      |
+| Another name with `"slug": "leones"`                                                                                  | `409 TEAM_SLUG_TAKEN`                      |
+| `"primary": "red"` or `"#abc"`                                                                                        | `400`                                      |
+| `PATCH .../teams/{id}` `{ "colors": { "primary": "#aa0000" } }`                                                       | `200`, `secondary` removed                 |
+| `PATCH ... { "active": false }`, then `GET ...?active=true` and `GET ...?active=false`                                | Only in the inactive list                  |
+| `DELETE .../teams/{id}`                                                                                               | `404 ROUTE_NOT_FOUND`                      |
+
 ## 4. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
