@@ -3,6 +3,8 @@ import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
+import { seasonsEn } from '../features/seasons/i18n/en';
+import { tournamentsEn } from '../features/tournaments/i18n/en';
 import type { Messages } from './es';
 
 /** The app's own groups, without the core ones. */
@@ -32,6 +34,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   },
   leagues: leaguesEn,
   categories: categoriesEn,
+  seasons: seasonsEn,
+  tournaments: tournamentsEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',

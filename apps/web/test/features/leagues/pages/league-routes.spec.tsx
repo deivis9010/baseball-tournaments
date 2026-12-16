@@ -308,9 +308,9 @@ describe('league context routes', () => {
   });
 
   it('shows the league screens in english', async () => {
-    renderAppRoute(`/admin/leagues/${FAKE_ORGANIZATION_ID}/seasons`, 'en', signedInAs());
+    renderAppRoute(`/admin/leagues/${FAKE_ORGANIZATION_ID}/venues`, 'en', signedInAs());
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Seasons' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Venues' })).toBeInTheDocument();
     expect(screen.getByText('This section will be available soon.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to the league' })).toBeInTheDocument();
   });

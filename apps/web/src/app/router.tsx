@@ -13,12 +13,14 @@ import { NotFoundPage } from '../core/pages/NotFoundPage';
 import { FocusOnNavigate } from '../core/routing/FocusOnNavigate';
 import { RequireSession } from '../core/session/RequireSession';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
-import { LEAGUE_ROUTE, LEAGUE_SECTIONS } from '../features/leagues/league-paths';
+import { LEAGUE_ROUTE, LEAGUE_SECTIONS, type LeagueSection } from '../features/leagues/league-paths';
 import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
 import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
 import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
 import { LeagueSectionPage } from '../features/leagues/pages/LeagueSectionPage';
 import { useLeagueId } from '../features/leagues/use-league-id';
+import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
+import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
 import { canUseAdministration } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { adminNavItems, leagueNavItems, publicNavItems } from './nav-items';
@@ -34,6 +36,9 @@ export const APP_PATHS = {
   /** Public: the setup links built for the accounts point here (`/reset-password#token=...`). */
   RESET_PASSWORD: '/reset-password',
 } as const;
+
+/** League sections that already have their screens; the rest show a "coming soon" placeholder. */
+const SECTIONS_WITH_SCREENS: readonly LeagueSection[] = ['categories', 'seasons', 'tournaments'];
 
 /** Root of every route: things that apply to all pages, around the matched layout. */
 function RootRoute() {
@@ -160,11 +165,20 @@ export const routes: RouteObject[] = [
                     children: [
                       { index: true, element: <LeagueHomePage /> },
                       { path: 'categories', element: <CategoriesPage /> },
+                      { path: 'seasons', element: <SeasonsPage /> },
+                      { path: 'tournaments', element: <TournamentsPage /> },
+                      // The rules screen of a tournament comes with its own task; until then, "coming soon".
+                      {
+                        path: 'tournaments/:tournamentId/settings',
+                        element: <LeagueSectionPage section="tournaments" />,
+                      },
                       // Sections without screens yet show a "coming soon" placeholder.
-                      ...LEAGUE_SECTIONS.filter((section) => section !== 'categories').map((section) => ({
-                        path: section,
-                        element: <LeagueSectionPage section={section} />,
-                      })),
+                      ...LEAGUE_SECTIONS.filter((section) => !SECTIONS_WITH_SCREENS.includes(section)).map(
+                        (section) => ({
+                          path: section,
+                          element: <LeagueSectionPage section={section} />,
+                        }),
+                      ),
                       { path: '*', element: adminNotFound },
                     ],
                   },

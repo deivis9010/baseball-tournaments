@@ -3,6 +3,8 @@ import {
   CALENDAR_DATE_PATTERN,
   isCalendarDate,
   isSeasonYearEnded,
+  TOURNAMENT_END_YEARS_AFTER_SEASON,
+  tournamentDateBounds,
   validateTournamentDates,
   yearOf,
 } from '../../src/baseball/index.js';
@@ -112,5 +114,27 @@ describe('isSeasonYearEnded', () => {
 
   it('is false for a future season', () => {
     expect(isSeasonYearEnded(2027, '2026-06-15')).toBe(false);
+  });
+});
+
+describe('tournamentDateBounds', () => {
+  it('starts within the season year and ends by December 31 of the allowed next year', () => {
+    expect(tournamentDateBounds(2026)).toEqual({
+      startsFrom: '2026-01-01',
+      startsUntil: '2026-12-31',
+      endsUntil: '2027-12-31',
+    });
+  });
+
+  it('agrees with validateTournamentDates at its edges', () => {
+    const { startsFrom, startsUntil, endsUntil } = tournamentDateBounds(2026);
+
+    expect(validateTournamentDates(2026, startsFrom, endsUntil)).toBeNull();
+    expect(validateTournamentDates(2026, startsUntil, endsUntil)).toBeNull();
+    expect(validateTournamentDates(2026, startsFrom, '2028-01-01')).toBe('TOURNAMENT_END_TOO_LATE');
+  });
+
+  it('lets a tournament end one year after its season', () => {
+    expect(TOURNAMENT_END_YEARS_AFTER_SEASON).toBe(1);
   });
 });
