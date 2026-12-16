@@ -157,7 +157,27 @@ collection `auditLogs`, action `tournament.settingsChanged`).
 | `PATCH ... { "active": false }`, then `GET ...?active=true` and `GET ...?active=false`                                | Only in the inactive list                  |
 | `DELETE .../teams/{id}`                                                                                               | `404 ROUTE_NOT_FOUND`                      |
 
-## 4. Clean up
+## 4. Admin screens (B1, PR3)
+
+In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_B` exist and
+`board@example.com` has the `board` role in `ORG` only.
+
+### 4.1 League context (Task 12)
+
+| Step                                                                                            | Expected                                                                                            |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Sign in as the super admin, open "Administración"                                               | "Elige una liga" lists every organization (`ORG`, `ORG_B`); an inactive one would show "Inactiva"   |
+| Pick `ORG`                                                                                      | League home with its name as heading and links to the five sections                                 |
+| Look at the navigation (header from md up, bottom bar on a phone)                               | Liga, Torneos, Equipos, Mi cuenta; "Liga" marked as current                                         |
+| Open "Equipos"                                                                                  | "Equipos" page saying it will be available soon, with "Volver a la liga"; "Equipos" marked          |
+| Open `/admin/leagues/665f1c2a9b1e8a00ffffffff`                                                  | "No pudimos abrir la liga" and "No encontramos la organización…" (404), link to choose another      |
+| Sign out, sign in as `board@example.com`, open "Administración"                                 | Straight to the home of `ORG` (only league), no picker                                              |
+| Open `/admin/leagues/{ORG_B}`                                                                   | "No pudimos abrir la liga" and "No tienes permiso para hacer esto." (403 from the API)              |
+| Open `/admin/leagues/not-an-id`                                                                 | Same page with the validation error (400 from the API); as the super admin it shows the 404 instead |
+| Super admin: `POST /api/organizations/{ORG_B}/memberships` for the board account, sign in again | "Elige una liga" with both leagues                                                                  |
+| Switch to English                                                                               | "Choose a league", "League", "Tournaments", "Teams", "This section will be available soon."         |
+
+## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
 (the next run starts empty and needs the seed again).

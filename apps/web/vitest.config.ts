@@ -24,6 +24,7 @@ export default mergeConfig(
           // Translation files are data, not logic.
           'src/**/locales/**',
           'src/i18n/**',
+          'src/features/*/i18n/**',
         ],
         thresholds: {
           lines: 70,

@@ -1,11 +1,16 @@
 import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../src/core/http/api-error';
-import { buildMe } from '../builders/me-response';
+import { buildMe, buildMeWithTwoLeagues } from '../builders/me-response';
 import { createFakeSession } from '../helpers/fake-session';
 import { renderAppRoute } from './render-app-route';
+
+// A super admin's picker lists the organizations from the API; here there are none.
+vi.mock('../../src/features/leagues/services/leagues-api', () => ({
+  fetchAllOrganizations: () => Promise.resolve([]),
+}));
 
 type Router = ReturnType<typeof renderAppRoute>['router'];
 
@@ -45,24 +50,24 @@ describe('session routes', () => {
   });
 
   it('goes back to /admin after signing in', async () => {
-    const session = createFakeSession({ signInAs: buildMe() });
+    const session = createFakeSession({ signInAs: buildMeWithTwoLeagues() });
     const { router } = renderAppRoute('/admin', 'es', session.controller);
 
     await signInWithForm();
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Administración' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Elige una liga' })).toBeInTheDocument();
     expect(currentAddress(router)).toBe('/admin');
   });
 
   it.each(['//evil.example', '/\\evil.example', 'https://evil.example', 'javascript:alert(1)', '/%2F%2Fevil.example'])(
     'ends at /admin, never outside, with next=%s',
     async (next) => {
-      const session = createFakeSession({ signInAs: buildMe() });
+      const session = createFakeSession({ signInAs: buildMeWithTwoLeagues() });
       const { router } = renderAppRoute(`/sign-in?next=${encodeURIComponent(next)}`, 'es', session.controller);
 
       await signInWithForm();
 
-      await screen.findByRole('heading', { level: 1, name: 'Administración' });
+      await screen.findByRole('heading', { level: 1, name: 'Elige una liga' });
       expect(currentAddress(router)).toBe('/admin');
     },
   );
@@ -73,14 +78,14 @@ describe('session routes', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Sin acceso' });
 
     expect(heading).toBeInTheDocument();
-    expect(screen.queryByText(/Aquí administrarás/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Selecciona la liga/)).not.toBeInTheDocument();
   });
 
   it('lets a super admin without memberships into the administration area', async () => {
     const me = buildMe({ memberships: [], platformRoles: ['superAdmin'] });
     renderAppRoute('/admin', 'es', createFakeSession({ me }).controller);
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Administración' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Elige una liga' });
 
     expect(heading).toBeInTheDocument();
   });
@@ -107,9 +112,9 @@ describe('session routes', () => {
   });
 
   it('sends the user to sign in with the expired notice when the session expires', async () => {
-    const session = createFakeSession({ me: buildMe() });
+    const session = createFakeSession({ me: buildMeWithTwoLeagues() });
     const { router } = renderAppRoute('/admin', 'es', session.controller);
-    await screen.findByRole('heading', { level: 1, name: 'Administración' });
+    await screen.findByRole('heading', { level: 1, name: 'Elige una liga' });
 
     act(() => {
       session.controller.handleExpired();
@@ -121,7 +126,7 @@ describe('session routes', () => {
 
   it('signs out from the administration header and goes to sign in', async () => {
     const user = userEvent.setup();
-    const session = createFakeSession({ me: buildMe() });
+    const session = createFakeSession({ me: buildMeWithTwoLeagues() });
     const { router } = renderAppRoute('/admin', 'es', session.controller);
     const banner = await screen.findByRole('banner');
 
@@ -136,7 +141,7 @@ describe('session routes', () => {
   it('signs out on this device and says so when the server does not confirm the logout', async () => {
     const user = userEvent.setup();
     const session = createFakeSession({
-      me: buildMe(),
+      me: buildMeWithTwoLeagues(),
       logout: () => Promise.reject(new ApiError({ status: 0, code: 'NETWORK_ERROR' })),
     });
     const { router } = renderAppRoute('/admin', 'es', session.controller);

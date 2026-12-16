@@ -12,10 +12,15 @@ import { ForbiddenPage } from '../core/pages/ForbiddenPage';
 import { NotFoundPage } from '../core/pages/NotFoundPage';
 import { FocusOnNavigate } from '../core/routing/FocusOnNavigate';
 import { RequireSession } from '../core/session/RequireSession';
+import { LEAGUE_ROUTE, LEAGUE_SECTIONS } from '../features/leagues/league-paths';
+import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
+import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
+import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
+import { LeagueSectionPage } from '../features/leagues/pages/LeagueSectionPage';
+import { useLeagueId } from '../features/leagues/use-league-id';
 import { canUseAdministration } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
-import { adminNavItems, publicNavItems } from './nav-items';
-import { AdminHomePage } from './pages/AdminHomePage';
+import { adminNavItems, leagueNavItems, publicNavItems } from './nav-items';
 import { HomePage } from './pages/HomePage';
 import { leagueRoleLabel } from './role-labels';
 
@@ -38,6 +43,26 @@ function RootRoute() {
     </>
   );
 }
+
+/** The administration layout inside a league: the same layout, with the league's navigation. */
+function LeagueAdminLayout() {
+  const leagueId = useLeagueId();
+  return <AdminLayout brandKey="app.name" homePath={APP_PATHS.ADMIN_HOME} items={leagueNavItems(leagueId)} />;
+}
+
+/** Guard of every administration page, the admin 404 included: a session that may use the area. */
+const adminSessionGuard = (
+  <RequireSession
+    signInPath={APP_PATHS.SIGN_IN}
+    passwordChangePath={APP_PATHS.PASSWORD_CHANGE}
+    allow={canUseAdministration}
+    forbidden={<ForbiddenPage appNameKey="app.name" />}
+  />
+);
+
+const adminNotFound = (
+  <NotFoundPage appNameKey="app.name" homePath={APP_PATHS.ADMIN_HOME} homeLabelKey="admin.notFound.home" />
+);
 
 /**
  * Route tree of the app. Exported so tests build a memory router from the same routes.
@@ -107,26 +132,39 @@ export const routes: RouteObject[] = [
             errorElement: <AppErrorBoundary />,
             children: [
               {
-                // Every administration page, the admin 404 included, needs a session that may use it.
-                element: (
-                  <RequireSession
-                    signInPath={APP_PATHS.SIGN_IN}
-                    passwordChangePath={APP_PATHS.PASSWORD_CHANGE}
-                    allow={canUseAdministration}
-                    forbidden={<ForbiddenPage appNameKey="app.name" />}
-                  />
-                ),
+                element: adminSessionGuard,
                 children: [
-                  { index: true, element: <AdminHomePage /> },
+                  // One league goes straight to it; several, or a super admin, pick one.
+                  { index: true, element: <LeaguePickerPage /> },
+                  { path: '*', element: adminNotFound },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        // Inside a league: its own navigation; `LeagueRoute` checks the league before any screen.
+        path: LEAGUE_ROUTE,
+        element: <LeagueAdminLayout />,
+        children: [
+          {
+            errorElement: <AppErrorBoundary />,
+            children: [
+              {
+                element: adminSessionGuard,
+                children: [
                   {
-                    path: '*',
-                    element: (
-                      <NotFoundPage
-                        appNameKey="app.name"
-                        homePath={APP_PATHS.ADMIN_HOME}
-                        homeLabelKey="admin.notFound.home"
-                      />
-                    ),
+                    element: <LeagueRoute />,
+                    children: [
+                      { index: true, element: <LeagueHomePage /> },
+                      // Sections without screens yet show a "coming soon" placeholder.
+                      ...LEAGUE_SECTIONS.map((section) => ({
+                        path: section,
+                        element: <LeagueSectionPage section={section} />,
+                      })),
+                      { path: '*', element: adminNotFound },
+                    ],
                   },
                 ],
               },

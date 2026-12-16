@@ -127,7 +127,7 @@ before the request logger, so the filter logs them itself. The web shows transla
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `main.tsx`           | Imports Bootstrap CSS and the theme, wraps `App` in `I18nProvider` with the app messages                                             |
 | `core/config`        | `env.ts`: the only reader of `import.meta.env`, validates `VITE_API_BASE_URL` (default `/api`)                                       |
-| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards and `translateError`                                    |
+| `core/http`          | `createHttpClient`, `createApiClient`, `ApiError`, client-only codes, guards, `translateError` and `useLoad`                         |
 | `core/auth`          | `createAuthApi` (login, refresh, logout, password reset without a session), `fetchMe`, `pages/SignInPage`                            |
 | `core/session`       | Token store, refresh, cross-tab lock and channel, session controller, `SessionProvider`, `RequireSession`, `safe-redirect`           |
 | `core/i18n`          | Typed i18n engine, provider, language detection and selector, core texts in `locales/`                                               |
@@ -137,10 +137,14 @@ before the request logger, so the filter logs them itself. The web shows transla
 | `core/routing`       | `FocusOnNavigate` (focus to the `h1` after a navigation) and `useDocumentTitle`                                                      |
 | `app/`               | Composition: route tree, nav items, error boundary, app pages, `access.ts`, `session.ts` (API, session), `error-texts.ts` (ADR 0012) |
 | `i18n/`              | App texts merged with the core ones (`mergeMessages`) and registered for typed keys                                                  |
-| `features/` (domain) | Baseball features (screens, their texts and API calls), from the domain phase; not created yet                                       |
+| `features/` (domain) | One folder per baseball feature: `services/` (API calls with guards), `pages/`, `components/`, `i18n/{es,en}.ts` (merged by `i18n/`) |
 
 Core receives what it shows from the app (nav items, brand and title keys), so it never imports
-`app/`, `i18n/` or `features/`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md); the web
+`app/`, `i18n/` or `features/`. A feature may import `core/`, the contracts and `app/session.ts` (the
+`apiClient`); `app/router.tsx` and `app/nav-items.tsx` mount its pages. The first feature, `features/leagues`,
+holds the league context of the admin: `/admin` picks the league (or redirects to the only one) and every
+league screen lives under `/admin/leagues/:leagueId`, behind `LeagueRoute`, which checks the league
+(memberships from `GET /api/me`; otherwise the API answers) and gives it to the screens with `useLeague()`. Decisions behind this base: [ADR 0007](decisions/0007-web-foundation.md); the web
 session: [ADR 0010](decisions/0010-authentication-and-organizations.md).
 
 ## Web request flow

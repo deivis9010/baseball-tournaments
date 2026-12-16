@@ -1,6 +1,7 @@
 import { coreEn } from '../core/i18n/locales/en';
 import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
+import { leaguesEn } from '../features/leagues/i18n/en';
 import type { Messages } from './es';
 
 /** The app's own groups, without the core ones. */
@@ -17,18 +18,18 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     admin: 'Administration',
     publicSite: 'Public site',
     account: 'My account',
+    league: 'League',
   },
   home: {
     title: 'Home',
     description: 'Soon you will find the schedule, results, standings and stats of the tournament here.',
   },
   admin: {
-    title: 'Administration',
-    description: 'Here you will manage the league, tournaments, teams and games. Coming soon.',
     notFound: {
       home: 'Go to administration',
     },
   },
+  leagues: leaguesEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',

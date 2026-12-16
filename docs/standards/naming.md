@@ -7,7 +7,7 @@ All names are in English. Domain terms use the code name from [glossary.md](../g
 | Files and folders          | `kebab-case`                          | `team-entry.service.ts`, `audit-log/`              |
 | Nest files                 | `<name>.<kind>.ts`                    | `teams.controller.ts`, `create-team.dto.ts`        |
 | React components           | `PascalCase.tsx`                      | `StandingsTable.tsx`                               |
-| React hooks                | `useCamelCase.ts`                     | `useCurrentUser.ts`                                |
+| React hooks                | `use-kebab-case.ts`                   | `use-current-user.ts`                              |
 | Classes, types, interfaces | `PascalCase`, no `I` prefix           | `TeamEntry`, `CreateTeamDto`                       |
 | Variables and functions    | `camelCase`, verbs for functions      | `findActiveRoster()`                               |
 | Booleans                   | `is`, `has`, `can` prefix             | `isApproved`, `canEditRoster`                      |
