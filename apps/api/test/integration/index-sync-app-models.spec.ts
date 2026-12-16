@@ -19,6 +19,7 @@ import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
 import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
+import { Venue } from '../../src/modules/venues/schemas/venue.schema';
 import { captureOutput } from '../helpers/cli-fixtures';
 
 /**
@@ -36,6 +37,7 @@ const PRODUCTION_MODELS = [
   Season.name,
   Tournament.name,
   User.name,
+  Venue.name,
 ].sort((a, b) => a.localeCompare(b));
 
 /** The context the `sync-indexes` entry point opens, in production, on the test database. */
