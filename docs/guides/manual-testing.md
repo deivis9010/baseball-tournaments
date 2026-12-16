@@ -177,6 +177,31 @@ In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_
 | Super admin: `POST /api/organizations/{ORG_B}/memberships` for the board account, sign in again | "Elige una liga" with both leagues                                                                  |
 | Switch to English                                                                               | "Choose a league", "League", "Tournaments", "Teams", "This section will be available soon."         |
 
+### 4.2 Categories (Task 13)
+
+Signed in as `board@example.com`, open "Categorías" from the league home of `ORG`. The list shows 20
+categories per page, with "Anterior" / "Siguiente" when there are more.
+
+| Step                                                                                                                                      | Expected                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (categories from section 3.1, if any)                                                                                    | Sorted by name; a deactivated one shows "Inactiva" next to its name                                                     |
+| "Nueva categoría", leave "Nombre" empty, "Guardar"                                                                                        | "Escribe el nombre de la categoría." under the field, which gets the focus; nothing is sent                             |
+| Name "Liga de prueba Aluminio", identifier "Aluminio 2027", "Guardar"                                                                     | Error under the identifier (lowercase, digits and hyphens); nothing is sent                                             |
+| Identifier `aluminio-2027`, "Guardar"                                                                                                     | "Se creó la categoría «Liga de prueba Aluminio».", the new item is in the list                                          |
+| "Nueva categoría" with the same name in capitals                                                                                          | "Ya existe una categoría con ese nombre. Elige otro." above the form; the form keeps the values                         |
+| "Editar" on the new one, clear the identifier, write a description, "Guardar"                                                             | "Se guardó…"; the identifier is gone, the description shows                                                             |
+| "Desactivar"                                                                                                                              | "Se desactivó…", the item shows "Inactiva" and offers "Reactivar"                                                       |
+| "Mostrar": "Activas", then "Inactivas", then "Todas"                                                                                      | Only active / only inactive / every category                                                                            |
+| "Reactivar"                                                                                                                               | "Se reactivó…", no "Inactiva" mark                                                                                      |
+| "Eliminar", then "Cancelar"                                                                                                               | The confirmation closes, nothing changes                                                                                |
+| "Eliminar", then "Sí, eliminar" on a category no tournament uses                                                                          | "Se eliminó…", it leaves the list                                                                                       |
+| Create a tournament with an active category (still via Swagger until Task 14, see 3.3), then "Eliminar" → "Sí, eliminar" on that category | "La categoría se usa en un torneo y no se puede eliminar. Puedes desactivarla." and a "Desactivarla" button             |
+| "Desactivarla"                                                                                                                            | "Se desactivó…", the category stays in the list marked "Inactiva"                                                       |
+| Sign in as the `scorer` account and open "Categorías"                                                                                     | The list and the filter, the text "solo la directiva puede cambiarlas", no create, edit, (de)activate or delete buttons |
+| Sign in as the super admin, pick `ORG`, open "Categorías"                                                                                 | Every action is there                                                                                                   |
+| Phone view (DevTools), keyboard only                                                                                                      | Buttons full size (44 px), the focus moves to the form heading, to a field error and to the result message              |
+| Switch to English                                                                                                                         | "Categories", "New category", "Show", "Inactive", "The category … was created."                                         |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

@@ -2,6 +2,7 @@ import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball
 
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
+import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 
 /**
@@ -34,6 +35,7 @@ export const es = mergeMessages(coreEs, {
   },
   // Texts of each domain feature live next to it (`features/<name>/i18n`), one group per feature.
   leagues: leaguesEs,
+  categories: categoriesEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',

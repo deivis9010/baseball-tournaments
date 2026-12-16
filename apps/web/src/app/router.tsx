@@ -12,6 +12,7 @@ import { ForbiddenPage } from '../core/pages/ForbiddenPage';
 import { NotFoundPage } from '../core/pages/NotFoundPage';
 import { FocusOnNavigate } from '../core/routing/FocusOnNavigate';
 import { RequireSession } from '../core/session/RequireSession';
+import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
 import { LEAGUE_ROUTE, LEAGUE_SECTIONS } from '../features/leagues/league-paths';
 import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
 import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
@@ -158,8 +159,9 @@ export const routes: RouteObject[] = [
                     element: <LeagueRoute />,
                     children: [
                       { index: true, element: <LeagueHomePage /> },
+                      { path: 'categories', element: <CategoriesPage /> },
                       // Sections without screens yet show a "coming soon" placeholder.
-                      ...LEAGUE_SECTIONS.map((section) => ({
+                      ...LEAGUE_SECTIONS.filter((section) => section !== 'categories').map((section) => ({
                         path: section,
                         element: <LeagueSectionPage section={section} />,
                       })),

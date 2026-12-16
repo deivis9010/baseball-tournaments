@@ -4,12 +4,12 @@ import {
   MAX_PAGE_LIMIT,
   ORGANIZATION_STATUSES,
   type OrganizationResponse,
-  type PaginatedResponse,
 } from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../../../core/http/api-error';
 import { WEB_ERROR_CODES } from '../../../core/http/error-codes';
 import type { HttpClient } from '../../../core/http/http-client';
+import { isPaginatedResponse } from '../../../core/http/is-paginated-response';
 
 /** `GET /api/organizations`: every organization, paginated. Super admin only. */
 const ORGANIZATIONS_PATH = '/organizations';
@@ -35,24 +35,6 @@ export function isOrganizationResponse(value: unknown): value is OrganizationRes
     KNOWN_STATUSES.includes(status) &&
     typeof createdAt === 'string' &&
     typeof updatedAt === 'string'
-  );
-}
-
-/** Narrows an untrusted body to a page of items that pass `isItem`. */
-export function isPaginatedResponse<T>(
-  value: unknown,
-  isItem: (item: unknown) => item is T,
-): value is PaginatedResponse<T> {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const { items, total, page, limit } = value;
-  return (
-    Array.isArray(items) &&
-    items.every(isItem) &&
-    typeof total === 'number' &&
-    typeof page === 'number' &&
-    typeof limit === 'number'
   );
 }
 

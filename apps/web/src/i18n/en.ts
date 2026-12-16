@@ -1,6 +1,7 @@
 import { coreEn } from '../core/i18n/locales/en';
 import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
+import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
 import type { Messages } from './es';
 
@@ -30,6 +31,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     },
   },
   leagues: leaguesEn,
+  categories: categoriesEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',
