@@ -82,6 +82,8 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
   const [error, setError] = useState<unknown>(null);
   const [unchanged, setUnchanged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // State updates only show on the next render; the ref stops a second fast click at once.
+  const submittingRef = useRef(false);
 
   const id = useId();
   const errorRef = useRef<HTMLDivElement>(null);
@@ -153,7 +155,7 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) {
+    if (submittingRef.current) {
       return;
     }
     setError(null);
@@ -170,6 +172,7 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
     if (reason !== undefined && showProblems({ reason })) {
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await onSubmit(body);
@@ -179,6 +182,7 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
         setError(caught);
       }
       // Only on failure: on success the page shows the new settings in a new form.
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

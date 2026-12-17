@@ -3,7 +3,7 @@ import type {
   TournamentResponse,
   UpdateTournamentSettingsRequest,
 } from '@baseball-tournaments/contracts/baseball';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,6 +229,24 @@ describe('tournament settings page', () => {
     expect(within(history).getAllByRole('listitem')).toHaveLength(3);
     expect(history).toHaveTextContent('Después: 2 días después del juego, a las 20:00');
     expect(history).toHaveTextContent('Después: Sí');
+  });
+
+  it('sends only one request for two clicks before the page updates', async () => {
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+    const save = await openForm();
+    await user.clear(screen.getByLabelText('Carreras por forfeit'));
+    await user.type(screen.getByLabelText('Carreras por forfeit'), '7');
+    await writeReason(user);
+
+    // Both clicks inside one act: the second one runs before React renders the disabled button.
+    act(() => {
+      save.click();
+      save.click();
+    });
+
+    expect(await screen.findByText('Se guardaron las reglas del torneo.')).toBeInTheDocument();
+    expect(api.updateTournamentSettings).toHaveBeenCalledTimes(1);
   });
 
   it('sends null when an optional setting that was set is cleared', async () => {

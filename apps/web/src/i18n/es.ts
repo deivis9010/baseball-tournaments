@@ -5,7 +5,9 @@ import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
+import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
+import { venuesEs } from '../features/venues/i18n/es';
 
 /**
  * Spanish texts of the app: the generic core texts plus the app's own groups.
@@ -40,6 +42,8 @@ export const es = mergeMessages(coreEs, {
   categories: categoriesEs,
   seasons: seasonsEs,
   tournaments: tournamentsEs,
+  venues: venuesEs,
+  teams: teamsEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',

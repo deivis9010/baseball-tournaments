@@ -22,10 +22,6 @@ export const leaguesEs = {
     venues: 'Estadios',
     teams: 'Equipos',
   },
-  placeholder: {
-    description: 'Esta sección estará disponible pronto.',
-    back: 'Volver a la liga',
-  },
   unavailable: {
     title: 'No pudimos abrir la liga',
     back: 'Elegir otra liga',

@@ -169,13 +169,13 @@ In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_
 | Sign in as the super admin, open "Administración"                                               | "Elige una liga" lists every organization (`ORG`, `ORG_B`); an inactive one would show "Inactiva"   |
 | Pick `ORG`                                                                                      | League home with its name as heading and links to the five sections                                 |
 | Look at the navigation (header from md up, bottom bar on a phone)                               | Liga, Torneos, Equipos, Mi cuenta; "Liga" marked as current                                         |
-| Open "Equipos"                                                                                  | "Equipos" page saying it will be available soon, with "Volver a la liga"; "Equipos" marked          |
+| Open "Equipos"                                                                                  | The "Equipos" screen (section 4.7); "Equipos" marked as current in the navigation                   |
 | Open `/admin/leagues/665f1c2a9b1e8a00ffffffff`                                                  | "No pudimos abrir la liga" and "No encontramos la organización…" (404), link to choose another      |
 | Sign out, sign in as `board@example.com`, open "Administración"                                 | Straight to the home of `ORG` (only league), no picker                                              |
 | Open `/admin/leagues/{ORG_B}`                                                                   | "No pudimos abrir la liga" and "No tienes permiso para hacer esto." (403 from the API)              |
 | Open `/admin/leagues/not-an-id`                                                                 | Same page with the validation error (400 from the API); as the super admin it shows the 404 instead |
 | Super admin: `POST /api/organizations/{ORG_B}/memberships` for the board account, sign in again | "Elige una liga" with both leagues                                                                  |
-| Switch to English                                                                               | "Choose a league", "League", "Tournaments", "Teams", "This section will be available soon."         |
+| Switch to English                                                                               | "Choose a league", "League", "Tournaments", "Teams", "Venues"                                       |
 
 ### 4.2 Categories (Task 13)
 
@@ -281,6 +281,50 @@ tournament (section 4.4).
 | Sign in as the `scorer` account and open the rules of an active tournament   | "solo la directiva puede cambiarlas", the read-only list and the history, no form                                                                                                                                                                            |
 | Phone view (DevTools), keyboard only                                         | Buttons full size, the focus moves to a field error and to the saved message                                                                                                                                                                                 |
 | Switch to English                                                            | "Rules of …", "Back to the tournaments", "Change history", "Save changes", "3 days after the game, at 20:00"                                                                                                                                                 |
+
+### 4.6 Venues (Task 16)
+
+Signed in as `board@example.com`, open "Estadios" from the league home of `ORG`. Venues are never
+deleted, only deactivated. The coordinates below are invented.
+
+| Step                                                                       | Expected                                                                                                                                                                              |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (venues from section 3.5, if any)                         | Sorted by name; a deactivated one shows "Inactivo" next to its name; one with a location has "Ver en el mapa"                                                                         |
+| "Nuevo estadio", leave "Nombre" empty, "Guardar"                           | "Escribe el nombre del estadio." under the field, which gets the focus; nothing is sent                                                                                               |
+| Name "Parque de prueba", "Latitud" `20.97`, empty "Longitud", "Guardar"    | "Escribe las dos coordenadas o deja ambas vacías." under "Longitud"; nothing is sent                                                                                                  |
+| "Longitud" `-200`                                                          | "Escribe la longitud como un número decimal entre -180 y 180."                                                                                                                        |
+| "Longitud" `-89,62` (with a comma), address "Calle de prueba 1", "Guardar" | "Se creó el estadio «Parque de prueba».", with the address and "Ver en el mapa"                                                                                                       |
+| "Ver en el mapa"                                                           | OpenStreetMap opens in a new tab at those coordinates; the app tab stays as it was                                                                                                    |
+| "Nuevo estadio" with "PARQUE DE PRUEBA"                                    | "Ya existe un estadio con ese nombre. Elige otro." above the form; the values stay                                                                                                    |
+| "Editar", clear the address, "Latitud" and "Longitud", "Guardar"           | "Se guardó…"; no address and no map link (the request body has `address: ""` and `location: null`)                                                                                    |
+| "Desactivar"                                                               | "Se desactivó…", the item shows "Inactivo" and offers "Reactivar"; there is no "Eliminar"                                                                                             |
+| "Mostrar": "Activos", then "Inactivos", then "Todos"                       | Only active / only inactive / every venue                                                                                                                                             |
+| "Reactivar"                                                                | "Se reactivó…", no "Inactivo" mark                                                                                                                                                    |
+| Sign in as the `scorer` account and open "Estadios"                        | The list, the filter and the map links, "solo la directiva puede cambiarlos", no create, edit or (de)activate buttons                                                                 |
+| Phone view (DevTools), keyboard only                                       | Buttons and the map link full size (44 px), coordinates on one column, a numeric keyboard on a phone; the focus moves to the form heading, to a field error and to the result message |
+| Switch to English                                                          | "Venues", "New venue", "Show", "Inactive", "View on the map", "The venue … was created."                                                                                              |
+
+### 4.7 Teams (Task 16)
+
+Signed in as `board@example.com`, open "Equipos" from the navigation or the league home of `ORG`.
+Teams are never deleted, only deactivated.
+
+| Step                                                                       | Expected                                                                                                                                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (teams from section 3.6, if any)                          | Sorted by name; each team shows a square of each color and its identifier; a deactivated one shows "Inactivo"                             |
+| "Nuevo equipo", "Guardar" with everything empty                            | "Escribe el nombre del equipo." and "Escribe el identificador del equipo."; the focus goes to "Nombre"; nothing is sent                   |
+| Name "Leones de prueba", identifier "Leones Prueba", "Guardar"             | Error under the identifier (lowercase, digits and hyphens); nothing is sent                                                               |
+| Identifier `leones-prueba`; in "Color principal" type `#12345`, then `red` | The picker next to it does not take either value; "Guardar" shows "Escribe el color como # y seis dígitos hexadecimales…" under the field |
+| Pick a color with the picker                                               | The text field shows the same `#rrggbb`; typing a valid one (for example `#AA0000`) moves the picker                                      |
+| "Color secundario (opcional)" empty, "Guardar"                             | "Se creó el equipo «Leones de prueba».", one color square, colors stored in lowercase                                                     |
+| "Nuevo equipo" with another name and identifier `leones-prueba`            | "Ya existe un equipo con ese identificador. Elige otro." above the form; the values stay                                                  |
+| "Nuevo equipo" with "LEONES DE PRUEBA" and another identifier              | "Ya existe un equipo con ese nombre. Elige otro."                                                                                         |
+| "Editar", set "Color secundario" `#FFFFFF`, "Guardar"                      | "Se guardó…", two color squares; the body sends `colors` with both colors                                                                 |
+| "Editar", clear "Color secundario", "Guardar"                              | One color square again (the body sends `colors` with only `primary`)                                                                      |
+| "Desactivar", then "Reactivar"                                             | "Se desactivó…" with "Inactivo" in text, then "Se reactivó…"; there is no "Eliminar"                                                      |
+| Sign in as the `scorer` account and open "Equipos"                         | The list with the colors, "solo la directiva puede cambiarlos", no buttons in the list                                                    |
+| Phone view (DevTools), keyboard only                                       | Buttons and the color pickers full size (44 px); the focus moves to the form heading, to a field error and to the result message          |
+| Switch to English                                                          | "Teams", "New team", "Primary color", "Inactive", "The team … was created."                                                               |
 
 ## 5. Clean up
 

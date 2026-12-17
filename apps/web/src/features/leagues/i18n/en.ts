@@ -23,10 +23,6 @@ export const leaguesEn: LeaguesMessages = {
     venues: 'Venues',
     teams: 'Teams',
   },
-  placeholder: {
-    description: 'This section will be available soon.',
-    back: 'Back to the league',
-  },
   unavailable: {
     title: 'We could not open the league',
     back: 'Choose another league',

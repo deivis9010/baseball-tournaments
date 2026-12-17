@@ -20,8 +20,17 @@ const api = vi.hoisted(() => ({
   checkLeagueAccess: vi.fn<(client: unknown, leagueId: string) => Promise<void>>(),
 }));
 
+const emptyPage = { items: [], total: 0, page: 1, limit: 20 };
+
 // The real routes and pages, with the league API calls replaced: no network.
 vi.mock('../../../../src/features/leagues/services/leagues-api', () => api);
+// The section screens opened here only need an empty list.
+vi.mock('../../../../src/features/teams/services/teams-api', () => ({
+  fetchTeamPage: vi.fn(() => Promise.resolve(emptyPage)),
+}));
+vi.mock('../../../../src/features/venues/services/venues-api', () => ({
+  fetchVenuePage: vi.fn(() => Promise.resolve(emptyPage)),
+}));
 
 const UNKNOWN_ID = '665f1c2a9b1e8a00ffffffff';
 
@@ -222,7 +231,6 @@ describe('league context routes', () => {
     await screen.findByText('Cargando la liga…');
 
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
-    expect(screen.queryByText('Esta sección estará disponible pronto.')).not.toBeInTheDocument();
   });
 
   it('opens a league the API lets in under a generic name when the session does not list it', async () => {
@@ -276,16 +284,11 @@ describe('league context routes', () => {
     ).toEqual(['Administración', 'Mi cuenta', 'Sitio público']);
   });
 
-  it('shows a coming soon page for a section without screens yet, inside the league', async () => {
+  it('opens the teams screen inside the league, marked in the navigation', async () => {
     renderAppRoute(`/admin/leagues/${FAKE_ORGANIZATION_ID}/teams`, 'es', signedInAs());
 
     await screen.findByRole('heading', { level: 1, name: 'Equipos' });
 
-    expect(screen.getByText('Esta sección estará disponible pronto.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Volver a la liga' })).toHaveAttribute(
-      'href',
-      `/admin/leagues/${FAKE_ORGANIZATION_ID}`,
-    );
     const nav = screen.getByRole('navigation', { name: 'Navegación de administración' });
     expect(within(nav).getByRole('link', { name: 'Equipos' })).toHaveAttribute('aria-current', 'page');
     await waitFor(() => {
@@ -311,7 +314,5 @@ describe('league context routes', () => {
     renderAppRoute(`/admin/leagues/${FAKE_ORGANIZATION_ID}/venues`, 'en', signedInAs());
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Venues' })).toBeInTheDocument();
-    expect(screen.getByText('This section will be available soon.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to the league' })).toBeInTheDocument();
   });
 });

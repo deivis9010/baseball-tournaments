@@ -1,13 +1,8 @@
-import {
-  ERROR_CODES,
-  MAX_PAGE,
-  MAX_PAGE_LIMIT,
-  ORGANIZATION_STATUSES,
-  type OrganizationResponse,
-} from '@baseball-tournaments/contracts/core';
+import { ERROR_CODES, ORGANIZATION_STATUSES, type OrganizationResponse } from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../../../core/http/api-error';
 import { WEB_ERROR_CODES } from '../../../core/http/error-codes';
+import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import type { HttpClient } from '../../../core/http/http-client';
 import { isPaginatedResponse } from '../../../core/http/is-paginated-response';
 
@@ -47,23 +42,18 @@ function unexpectedResponse(): ApiError {
 }
 
 /**
- * Every organization, for a super admin (`GET /api/organizations`, pages of `MAX_PAGE_LIMIT`). A league
- * is an organization. It stops at the `total` the API reports, at an empty page or at `MAX_PAGE`.
+ * Every organization, for a super admin (`GET /api/organizations`, read whole with `fetchAllPages`). A
+ * league is an organization. It stops at the `total` the API reports, at an empty page or at `MAX_PAGE`.
  * Rejects with the `ApiError` of the API, or `UNEXPECTED_RESPONSE` for a malformed body.
  */
-export async function fetchAllOrganizations(client: HttpClient, signal?: AbortSignal): Promise<OrganizationResponse[]> {
-  const organizations: OrganizationResponse[] = [];
-  for (let page = 1; page <= MAX_PAGE; page++) {
-    const response = await client.get(ORGANIZATIONS_PATH, { query: { page, limit: MAX_PAGE_LIMIT }, signal });
+export function fetchAllOrganizations(client: HttpClient, signal?: AbortSignal): Promise<OrganizationResponse[]> {
+  return fetchAllPages(async (page, limit) => {
+    const response = await client.get(ORGANIZATIONS_PATH, { query: { page, limit }, signal });
     if (!isPaginatedResponse(response, isOrganizationResponse)) {
       throw unexpectedResponse();
     }
-    organizations.push(...response.items);
-    if (response.items.length === 0 || organizations.length >= response.total) {
-      break;
-    }
-  }
-  return organizations;
+    return response;
+  });
 }
 
 /**
