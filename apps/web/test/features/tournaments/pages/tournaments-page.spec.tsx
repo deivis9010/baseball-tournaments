@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
   changeTournamentStatus:
     vi.fn<(client: unknown, leagueId: string, id: string, status: TournamentStatus) => Promise<TournamentResponse>>(),
   deleteTournament: vi.fn<(client: unknown, leagueId: string, id: string) => Promise<void>>(),
+  fetchTournament: vi.fn<(client: unknown, leagueId: string, id: string) => Promise<TournamentResponse>>(),
 }));
 
 const seasonsApi = vi.hoisted(() => ({
@@ -121,6 +122,9 @@ function serve() {
     tournaments = tournaments.map((tournament) => (tournament.id === id ? updated : tournament));
     return Promise.resolve(updated);
   });
+  api.fetchTournament.mockImplementation((_client, _leagueId, id) =>
+    Promise.resolve(tournaments.find((tournament) => tournament.id === id) ?? buildTournament({ id })),
+  );
   api.deleteTournament.mockImplementation((_client, _leagueId, id) => {
     tournaments = tournaments.filter((tournament) => tournament.id !== id);
     return Promise.resolve();
@@ -577,7 +581,7 @@ describe('tournaments page', () => {
     await user.click(screen.getByRole('link', { name: 'Reglas de Fake Draft Cup' }));
 
     expect(router.state.location.pathname).toBe(`${PATH}/${DRAFT.id}/settings`);
-    expect(await screen.findByText('Esta sección estará disponible pronto.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Reglas de Fake Draft Cup' })).toBeInTheDocument();
   });
 
   it('shows a scorer the tournaments read-only', async () => {

@@ -6,8 +6,10 @@ import {
   changeTournamentStatus,
   createTournament,
   deleteTournament,
+  fetchTournament,
   fetchTournamentPage,
   updateTournament,
+  updateTournamentSettings,
 } from '../../../../src/features/tournaments/services/tournaments-api';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 import { FAKE_SEASON_ID } from '../../../builders/season-response';
@@ -178,6 +180,72 @@ describe('tournaments api', () => {
       const result = deleteTournament(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID);
 
       await expect(result).rejects.toMatchObject({ code: 'TOURNAMENT_NOT_DRAFT' });
+    });
+  });
+  describe('fetchTournament', () => {
+    it('reads one tournament with its settings and history', async () => {
+      const tournament = buildTournament({
+        changeHistory: [
+          {
+            at: '2027-03-10T18:00:00.000Z',
+            actorId: '665f1c2a9b1e8a00dddd0001',
+            field: 'minAppearances',
+            from: 5,
+            to: 4,
+            reason: 'Fake board meeting',
+          },
+        ],
+      });
+      const client = fakeClient(() => tournament);
+      const signal = new AbortController().signal;
+
+      const result = await fetchTournament(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, signal);
+
+      expect(result).toEqual(tournament);
+      expect(client.get).toHaveBeenCalledWith(`${LIST_PATH}/${FAKE_TOURNAMENT_ID}`, { signal });
+    });
+
+    it.each([
+      { ...buildTournament(), changeHistory: [{ field: 'unknownSetting' }] },
+      { ...buildTournament(), settings: { ...buildTournament().settings, gameTiebreak: { method: 'replay' } } },
+      null,
+    ])('rejects the malformed body %j as UNEXPECTED_RESPONSE', async (body) => {
+      const client = fakeClient(() => body);
+
+      const result = fetchTournament(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID);
+
+      await expect(result).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('updateTournamentSettings', () => {
+    const BODY = { changes: { forfeitRuns: 7, innings: null }, reason: 'Fake board meeting' };
+
+    it('patches the settings endpoint and returns the tournament', async () => {
+      const updated = buildTournament({ settings: { ...buildTournament().settings, forfeitRuns: 7 } });
+      const client = fakeClient(() => updated);
+
+      const result = await updateTournamentSettings(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, BODY);
+
+      expect(result).toEqual(updated);
+      expect(client.patch).toHaveBeenCalledWith(`${LIST_PATH}/${FAKE_TOURNAMENT_ID}/settings`, { body: BODY });
+    });
+
+    it('rejects a malformed body as UNEXPECTED_RESPONSE', async () => {
+      const client = fakeClient(() => ({ ...buildTournament(), changeHistory: 'none' }));
+
+      const result = updateTournamentSettings(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, BODY);
+
+      await expect(result).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+
+    it('passes TOURNAMENT_CLOSED through', async () => {
+      const client = fakeClient(() => undefined);
+      client.patch.mockRejectedValue(new ApiError({ status: 409, code: 'TOURNAMENT_CLOSED' }));
+
+      const result = updateTournamentSettings(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, BODY);
+
+      await expect(result).rejects.toMatchObject({ code: 'TOURNAMENT_CLOSED' });
     });
   });
 });

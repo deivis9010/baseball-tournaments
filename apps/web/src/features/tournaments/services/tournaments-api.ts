@@ -4,6 +4,7 @@ import type {
   TournamentStatus,
   UpdateStatusRequest,
   UpdateTournamentRequest,
+  UpdateTournamentSettingsRequest,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 
@@ -55,6 +56,16 @@ export async function fetchTournamentPage(
   return response;
 }
 
+/** One tournament, its settings and change history included. An unknown id rejects with `404`. */
+export async function fetchTournament(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  signal?: AbortSignal,
+): Promise<TournamentResponse> {
+  return toTournament(await client.get(tournamentsPath(leagueId, tournamentId), { signal }));
+}
+
 /**
  * Creates a tournament (board) as a `draft` with the default settings. A finished season rejects with
  * `409 SEASON_FINISHED`, an inactive category with `409 CATEGORY_INACTIVE`, dates outside the season's
@@ -95,4 +106,18 @@ export async function changeTournamentStatus(
 /** Deletes a draft tournament (board). Any other status rejects with `409 TOURNAMENT_NOT_DRAFT`. */
 export async function deleteTournament(client: HttpClient, leagueId: string, tournamentId: string): Promise<void> {
   await client.delete(tournamentsPath(leagueId, tournamentId));
+}
+
+/**
+ * Changes some settings of a tournament (board), each one whole, with the reason kept in its change
+ * history. Values equal to the current ones or a missing reason reject with `400 VALIDATION_FAILED`, a
+ * finished or cancelled tournament with `409 TOURNAMENT_CLOSED`. Answers the updated tournament.
+ */
+export async function updateTournamentSettings(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  body: UpdateTournamentSettingsRequest,
+): Promise<TournamentResponse> {
+  return toTournament(await client.patch(`${tournamentsPath(leagueId, tournamentId)}/settings`, { body }));
 }

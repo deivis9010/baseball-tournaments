@@ -21,6 +21,9 @@ export function nextTournamentStatuses(status: TournamentStatus): readonly Tourn
   return TOURNAMENT_STATUS_TRANSITIONS[status];
 }
 
+/** Route param that carries the tournament id on the settings screen. */
+export const TOURNAMENT_ID_PARAM = 'tournamentId';
+
 /** Path of the settings (rules) screen of a tournament. Ids are encoded: they come from the address. */
 export function tournamentSettingsPath(leagueId: string, tournamentId: string): string {
   return `${leaguePath(leagueId, 'tournaments')}/${encodeURIComponent(tournamentId)}/settings`;

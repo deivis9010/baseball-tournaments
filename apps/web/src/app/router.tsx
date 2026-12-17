@@ -20,7 +20,9 @@ import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
 import { LeagueSectionPage } from '../features/leagues/pages/LeagueSectionPage';
 import { useLeagueId } from '../features/leagues/use-league-id';
 import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
+import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
+import { TOURNAMENT_ID_PARAM } from '../features/tournaments/tournament-labels';
 import { canUseAdministration } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { adminNavItems, leagueNavItems, publicNavItems } from './nav-items';
@@ -167,11 +169,7 @@ export const routes: RouteObject[] = [
                       { path: 'categories', element: <CategoriesPage /> },
                       { path: 'seasons', element: <SeasonsPage /> },
                       { path: 'tournaments', element: <TournamentsPage /> },
-                      // The rules screen of a tournament comes with its own task; until then, "coming soon".
-                      {
-                        path: 'tournaments/:tournamentId/settings',
-                        element: <LeagueSectionPage section="tournaments" />,
-                      },
+                      { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
                       // Sections without screens yet show a "coming soon" placeholder.
                       ...LEAGUE_SECTIONS.filter((section) => !SECTIONS_WITH_SCREENS.includes(section)).map(
                         (section) => ({
