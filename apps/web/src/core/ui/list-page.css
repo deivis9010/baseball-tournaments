@@ -3,7 +3,24 @@
 
 .list-page-header h1 {
   font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   color: var(--app-navy-ink);
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+  position: relative;
+}
+
+/* A short red bar under the title: the same accent as the hero and the header. */
+.list-page-header h1::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 3rem;
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background-color: var(--app-red);
 }
 
 .list-page-lead {

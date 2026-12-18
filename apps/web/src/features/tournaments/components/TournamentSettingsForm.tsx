@@ -8,11 +8,11 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject, SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
 
 import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import {
   checkSettingsValues,
@@ -365,10 +365,9 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
                       aria-invalid={criteria['aria-invalid']}
                     />
                   </Form.Group>
-                  <div className="d-flex flex-wrap gap-2 mt-2">
-                    <Button
-                      variant="outline-secondary"
-                      size="lg"
+                  <div className="action-group mt-2">
+                    <ActionButton
+                      icon="up"
                       disabled={index === 0}
                       aria-label={t('tournaments.settings.form.moveUpLabel', { n })}
                       onClick={() => {
@@ -376,10 +375,9 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
                       }}
                     >
                       {t('tournaments.settings.form.moveUp')}
-                    </Button>
-                    <Button
-                      variant="outline-secondary"
-                      size="lg"
+                    </ActionButton>
+                    <ActionButton
+                      icon="down"
                       disabled={index === items.length - 1}
                       aria-label={t('tournaments.settings.form.moveDownLabel', { n })}
                       onClick={() => {
@@ -387,10 +385,9 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
                       }}
                     >
                       {t('tournaments.settings.form.moveDown')}
-                    </Button>
-                    <Button
-                      variant="outline-danger"
-                      size="lg"
+                    </ActionButton>
+                    <ActionButton
+                      icon="trash"
                       aria-label={t('tournaments.settings.form.removeLabel', { n })}
                       onClick={() => {
                         updateCriteria(
@@ -400,7 +397,7 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
                       }}
                     >
                       {t('tournaments.settings.form.remove')}
-                    </Button>
+                    </ActionButton>
                   </div>
                 </li>
               );
@@ -411,17 +408,16 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
               {criteria.text}
             </p>
           )}
-          <Button
+          <ActionButton
             ref={addRef}
-            variant="outline-primary"
-            size="lg"
+            icon="plus"
             disabled={items.length >= maxItems}
             onClick={() => {
               updateCriteria([...items, ''], items.length);
             }}
           >
             {t('tournaments.settings.form.addCriterion')}
-          </Button>
+          </ActionButton>
         </fieldset>
         <Form.Group className="mb-3" controlId={`${id}-reason`}>
           <Form.Label>{t('tournaments.settings.form.reason')}</Form.Label>
@@ -450,9 +446,9 @@ export function TournamentSettingsForm({ settings, onSubmit }: TournamentSetting
         <div ref={unchangedRef} tabIndex={-1} role="status">
           {unchanged ? <div className="alert alert-info">{t('tournaments.settings.form.nothingChanged')}</div> : null}
         </div>
-        <Button type="submit" size="lg" className="w-100" disabled={submitting}>
+        <ActionButton type="submit" variant="primary" icon="check" className="w-100" disabled={submitting}>
           {submitting ? t('tournaments.settings.form.saving') : t('tournaments.settings.form.save')}
-        </Button>
+        </ActionButton>
       </Form>
     </section>
   );

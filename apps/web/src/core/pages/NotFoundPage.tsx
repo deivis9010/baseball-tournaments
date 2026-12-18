@@ -1,9 +1,9 @@
 import Container from 'react-bootstrap/Container';
-import { Link } from 'react-router';
 
 import type { TranslationKey } from '../i18n/types';
 import { useTranslation } from '../i18n/use-translation';
 import { useDocumentTitle } from '../routing/use-document-title';
+import { ActionLink } from '../ui/ActionButton';
 
 export interface NotFoundPageProps {
   /** Translation key of the app name, used in the tab title. The app passes it, so core does not import app keys. */
@@ -23,10 +23,9 @@ export function NotFoundPage({ appNameKey, homePath = '/', homeLabelKey = 'pages
     <Container>
       <h1>{t('pages.notFound.title')}</h1>
       <p>{t('pages.notFound.description')}</p>
-      {/* Bootstrap's `Button` only accepts HTML tags in `as`, so the router link takes the button classes. */}
-      <Link to={homePath} className="btn btn-primary btn-lg">
+      <ActionLink to={homePath} icon="home" variant="primary">
         {t(homeLabelKey)}
-      </Link>
+      </ActionLink>
     </Container>
   );
 }

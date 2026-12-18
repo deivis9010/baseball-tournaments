@@ -1,12 +1,11 @@
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
-import { Link } from 'react-router';
 
 import { ApiError } from '../../../core/http/api-error';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LEAGUE_PICKER_PATH } from '../league-paths';
+import { ActionButton, ActionLink } from '../../../core/ui/ActionButton';
 
 export interface LeagueUnavailableProps {
   /** Why the league could not be opened; only its translated code is shown. */
@@ -31,15 +30,15 @@ export function LeagueUnavailable({ error, onRetry }: LeagueUnavailableProps) {
     <Container>
       <h1>{t('leagues.unavailable.title')}</h1>
       <ErrorAlert error={error} />
-      <div className="d-flex flex-column flex-sm-row gap-2">
+      <div className="action-group">
         {canRetry(error) ? (
-          <Button size="lg" onClick={onRetry}>
+          <ActionButton icon="refresh" variant="primary" onClick={onRetry}>
             {t('leagues.picker.retry')}
-          </Button>
+          </ActionButton>
         ) : null}
-        <Link to={LEAGUE_PICKER_PATH} className="btn btn-outline-primary btn-lg">
+        <ActionLink to={LEAGUE_PICKER_PATH} icon="previous">
           {t('leagues.unavailable.back')}
-        </Link>
+        </ActionLink>
       </div>
     </Container>
   );

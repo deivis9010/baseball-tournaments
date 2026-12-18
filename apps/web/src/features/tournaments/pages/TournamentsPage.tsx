@@ -8,10 +8,8 @@ import type {
 } from '@baseball-tournaments/contracts/baseball';
 import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
-import { Link } from 'react-router';
 
 import { apiClient } from '../../../app/session';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
@@ -20,6 +18,7 @@ import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import { ActionButton, ActionLink } from '../../../core/ui/ActionButton';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { Notice } from '../../../core/ui/Notice';
 import { fetchCategoryPage } from '../../categories/services/categories-api';
@@ -84,17 +83,17 @@ export function TournamentsPage() {
       {state.status === 'failed' ? (
         <>
           <ErrorAlert error={state.error} />
-          <Button size="lg" onClick={retry}>
+          <ActionButton icon="play" onClick={retry}>
             {t('tournaments.retry')}
-          </Button>
+          </ActionButton>
         </>
       ) : null}
       {state.status === 'loaded' && state.data.seasons.length === 0 ? (
         <>
           <Notice variant="warning">{t('tournaments.noSeasons')}</Notice>
-          <Link to={leaguePath(league.id, 'seasons')} className="btn btn-outline-primary btn-lg">
+          <ActionLink to={leaguePath(league.id, 'seasons')} icon="seasons">
             {t('tournaments.goToSeasons')}
-          </Link>
+          </ActionLink>
         </>
       ) : null}
       {state.status === 'loaded' && state.data.seasons.length > 0 ? (
@@ -275,8 +274,8 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
       {editor.mode === 'none' ? (
         <>
           {canWrite && canCreate ? (
-            <Button
-              size="lg"
+            <ActionButton
+              icon="plus"
               className="w-100 mb-3"
               onClick={() => {
                 setDone(null);
@@ -284,7 +283,7 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
               }}
             >
               {t('tournaments.actions.create')}
-            </Button>
+            </ActionButton>
           ) : null}
           {canWrite && creatableSeasons.length === 0 ? (
             <Notice variant="warning">{t('tournaments.noOpenSeason')}</Notice>
@@ -314,9 +313,9 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
           {state.status === 'failed' ? (
             <>
               <ErrorAlert error={state.error} />
-              <Button size="lg" onClick={retry}>
+              <ActionButton icon="play" onClick={retry}>
                 {t('tournaments.retry')}
-              </Button>
+              </ActionButton>
             </>
           ) : null}
           {state.status === 'loaded' && state.data.items.length === 0 ? (
@@ -338,27 +337,25 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
           {/* Also on an empty later page (changed meanwhile by someone else), so there is a way back. */}
           {state.status === 'loaded' && (pages > 1 || page > 1) ? (
             <nav aria-label={t('tournaments.pagination.label')} className="d-flex align-items-center gap-2">
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="previous"
                 disabled={page <= 1}
                 onClick={() => {
                   setPage(page - 1);
                 }}
               >
                 {t('tournaments.pagination.previous')}
-              </Button>
+              </ActionButton>
               <span className="flex-grow-1 text-center">{t('tournaments.pagination.status', { page, pages })}</span>
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="next"
                 disabled={page >= pages}
                 onClick={() => {
                   setPage(page + 1);
                 }}
               >
                 {t('tournaments.pagination.next')}
-              </Button>
+              </ActionButton>
             </nav>
           ) : null}
         </>

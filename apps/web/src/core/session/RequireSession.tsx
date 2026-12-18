@@ -1,6 +1,5 @@
 import type { MeResponse } from '@baseball-tournaments/contracts/core';
 import type { ReactNode } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import { Navigate, Outlet, useLocation } from 'react-router';
 
@@ -8,6 +7,7 @@ import { useTranslation } from '../i18n/use-translation';
 import { ErrorAlert } from '../ui/ErrorAlert';
 import { LoadingStatus } from '../ui/LoadingStatus';
 import { useSession } from './use-session';
+import { ActionButton } from '../ui/ActionButton';
 
 /** Query parameters the sign in page reads. */
 export const SIGN_IN_PARAMS = {
@@ -66,9 +66,9 @@ export function RequireSession({ signInPath, passwordChangePath, allow, forbidde
       return (
         <Container>
           <ErrorAlert error={state.error} />
-          <Button size="lg" onClick={() => void restore()}>
+          <ActionButton icon="refresh" variant="primary" onClick={() => void restore()}>
             {t('session.retry')}
-          </Button>
+          </ActionButton>
         </Container>
       );
     case 'anonymous': {

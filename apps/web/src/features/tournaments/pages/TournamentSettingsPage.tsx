@@ -4,7 +4,6 @@ import {
   type UpdateTournamentSettingsRequest,
 } from '@baseball-tournaments/contracts/baseball';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import { Link, useParams } from 'react-router';
 
@@ -13,6 +12,7 @@ import { useLoad } from '../../../core/http/use-load';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { Notice } from '../../../core/ui/Notice';
 import { useLeague } from '../../leagues/league-context';
@@ -50,9 +50,9 @@ export function TournamentSettingsPage() {
           {state.status === 'failed' ? (
             <>
               <ErrorAlert error={state.error} />
-              <Button size="lg" onClick={retry}>
+              <ActionButton icon="play" onClick={retry}>
                 {t('tournaments.settings.retry')}
-              </Button>
+              </ActionButton>
             </>
           ) : null}
         </>

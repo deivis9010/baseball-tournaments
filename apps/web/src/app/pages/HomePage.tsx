@@ -2,11 +2,11 @@ import Card from 'react-bootstrap/Card';
 import Col from 'react-bootstrap/Col';
 import Container from 'react-bootstrap/Container';
 import Row from 'react-bootstrap/Row';
-import { Link } from 'react-router';
 
 import { useTranslation } from '../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../core/routing/use-document-title';
 import './home.css';
+import { ActionLink } from '../../core/ui/ActionButton';
 
 /**
  * Provisional home page: a hero with the brand and the sign-in action, then the sections the
@@ -33,9 +33,9 @@ export function HomePage() {
           <p className="home-hero-tagline h4 mb-2">{t('app.tagline')}</p>
           <p className="home-hero-description">{t('home.description')}</p>
           {/* A link that navigates is an anchor, not a button, so it keeps the link role. */}
-          <Link to="/admin" className="btn btn-light home-hero-action">
+          <ActionLink to="/admin" icon="login" className="home-hero-action">
             {t('home.enter')}
-          </Link>
+          </ActionLink>
         </Container>
       </section>
 

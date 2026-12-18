@@ -104,6 +104,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   color and a gold highlight, tested for contrast; a stronger header and bottom bar; a home hero; a sign-in
   card; team color bars and a shared header and empty state for the admin lists; notices with color and
   icon; short motion that respects reduced motion. The `web-design` skill holds the rules for new screens.
+- One button family for the whole web app: every action has an icon and text, the same size and width
+  within a group, and two looks only (a solid primary for the main action of a screen, an outline for the
+  rest). Account, sign-in, error and admin screens use it too. The league home lists its sections as cards
+  with an icon each.
 
 ### Changed
 

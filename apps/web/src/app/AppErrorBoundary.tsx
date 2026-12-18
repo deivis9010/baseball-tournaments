@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 
 import { useTranslation } from '../core/i18n/use-translation';
 import { useDocumentTitle } from '../core/routing/use-document-title';
 import { MAIN_CONTENT_ID } from '../core/layout/main-content-id';
+import { ActionButton } from '../core/ui/ActionButton';
+import { ActionIcon } from '../core/ui/ActionIcon';
 
 export interface AppErrorBoundaryProps {
   /**
@@ -32,13 +33,14 @@ export function AppErrorBoundary({ standalone = false }: AppErrorBoundaryProps) 
       <h1>{t('pages.error.title')}</h1>
       <p>{t('pages.error.description')}</p>
       <div className="d-flex flex-wrap gap-2">
-        <Button size="lg" onClick={reloadPage}>
+        <ActionButton icon="refresh" variant="primary" onClick={reloadPage}>
           {t('pages.error.reload')}
-        </Button>
+        </ActionButton>
         {/* A plain link (full page load) instead of a router link: it also resets the app state
             that may have caused the failure. Not `Button as="a"`, which would announce it as a button. */}
-        <a href="/" className="btn btn-outline-primary btn-lg">
-          {t('pages.error.home')}
+        <a href="/" className="btn btn-lg btn-outline-primary action-button">
+          <ActionIcon name="home" />
+          <span>{t('pages.error.home')}</span>
         </a>
       </div>
     </Container>

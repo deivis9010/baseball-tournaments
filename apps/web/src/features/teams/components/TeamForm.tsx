@@ -1,12 +1,12 @@
 import { TEAM_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject, SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
 import InputGroup from 'react-bootstrap/InputGroup';
 
 import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import {
   checkTeamForm,
@@ -269,13 +269,13 @@ export function TeamForm({ mode, initialValues, onSubmit, onCancel }: TeamFormPr
             update('secondary', value);
           }}
         />
-        <div className="d-flex flex-column flex-sm-row gap-2">
-          <Button type="submit" size="lg" disabled={submitting}>
+        <div className="action-group">
+          <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
             {submitting ? t('teams.form.saving') : t('teams.form.save')}
-          </Button>
-          <Button type="button" size="lg" variant="outline-primary" onClick={onCancel} disabled={submitting}>
+          </ActionButton>
+          <ActionButton icon="close" type="button" onClick={onCancel} disabled={submitting}>
             {t('teams.form.cancel')}
-          </Button>
+          </ActionButton>
         </div>
       </Form>
     </section>

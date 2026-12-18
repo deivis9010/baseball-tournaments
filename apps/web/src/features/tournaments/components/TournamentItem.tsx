@@ -5,12 +5,11 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import Badge from 'react-bootstrap/Badge';
-import Button from 'react-bootstrap/Button';
-import { Link } from 'react-router';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton, ActionLink } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { nextTournamentStatuses, TOURNAMENT_STATUS_TEXTS } from '../tournament-labels';
 
@@ -95,20 +94,14 @@ export function TournamentItem({ tournament, categoryName, settingsPath, actions
       <div ref={focusRef} tabIndex={-1} className="mt-3">
         <p className="fw-semibold">{question[open]}</p>
         {error === null ? null : <ErrorAlert error={error} />}
-        <div className="d-flex flex-column flex-sm-row gap-2">
+        <div className="action-group">
           {open === 'delete' ? (
-            <Button
-              size="lg"
-              variant="danger"
-              disabled={working}
-              onClick={() => void run('delete', itemActions.onDelete)}
-            >
+            <ActionButton icon="trash" disabled={working} onClick={() => void run('delete', itemActions.onDelete)}>
               {busy === 'delete' ? t('tournaments.confirmDelete.deleting') : t('tournaments.confirmDelete.confirm')}
-            </Button>
+            </ActionButton>
           ) : (
-            <Button
-              size="lg"
-              variant={open === 'cancelled' ? 'danger' : 'warning'}
+            <ActionButton
+              icon={open === 'cancelled' ? 'close' : 'check'}
               disabled={working}
               onClick={() => void run('status', () => itemActions.onChangeStatus(open))}
             >
@@ -117,30 +110,29 @@ export function TournamentItem({ tournament, categoryName, settingsPath, actions
                 : open === 'cancelled'
                   ? t('tournaments.confirmCancel.confirm')
                   : t('tournaments.confirmFinish.confirm')}
-            </Button>
+            </ActionButton>
           )}
-          <Button
-            size="lg"
-            variant="outline-secondary"
+          <ActionButton
+            icon="close"
             disabled={working}
             onClick={() => {
               openPanel('none');
             }}
           >
             {t('tournaments.keep')}
-          </Button>
+          </ActionButton>
         </div>
       </div>
     );
   }
 
   function moveButton(itemActions: TournamentItemActions, status: TournamentStatus) {
-    const irreversible = status === TOURNAMENT_STATUSES.FINISHED || status === TOURNAMENT_STATUSES.CANCELLED;
+    const icon =
+      status === TOURNAMENT_STATUSES.CANCELLED ? 'close' : status === TOURNAMENT_STATUSES.FINISHED ? 'check' : 'play';
     return (
-      <Button
+      <ActionButton
         key={status}
-        size="lg"
-        variant={irreversible ? 'outline-warning' : 'outline-success'}
+        icon={icon}
         disabled={working}
         onClick={() => {
           if (status === TOURNAMENT_STATUSES.FINISHED || status === TOURNAMENT_STATUSES.CANCELLED) {
@@ -151,7 +143,7 @@ export function TournamentItem({ tournament, categoryName, settingsPath, actions
         }}
       >
         {t(MOVE_TEXTS[status])}
-      </Button>
+      </ActionButton>
     );
   }
 
@@ -163,22 +155,21 @@ export function TournamentItem({ tournament, categoryName, settingsPath, actions
             <ErrorAlert error={error} className="mb-0" />
           </div>
         )}
-        <div role="group" aria-labelledby={nameId} className="d-flex flex-wrap gap-2 mt-3">
-          <Button size="lg" variant="outline-primary" disabled={working} onClick={itemActions.onEdit}>
+        <div role="group" aria-labelledby={nameId} className="action-group mt-3">
+          <ActionButton icon="edit" disabled={working} onClick={itemActions.onEdit}>
             {t('tournaments.actions.edit')}
-          </Button>
+          </ActionButton>
           {nextTournamentStatuses(tournament.status).map((status) => moveButton(itemActions, status))}
           {tournament.status === TOURNAMENT_STATUSES.DRAFT ? (
-            <Button
-              size="lg"
-              variant="outline-danger"
+            <ActionButton
+              icon="trash"
               disabled={working}
               onClick={() => {
                 openPanel('delete');
               }}
             >
               {t('tournaments.actions.delete')}
-            </Button>
+            </ActionButton>
           ) : null}
         </div>
       </>
@@ -205,9 +196,9 @@ export function TournamentItem({ tournament, categoryName, settingsPath, actions
           endsOn: formatCalendarDate(tournament.endsOn, locale),
         })}
       </p>
-      <Link to={settingsPath} className="btn btn-outline-secondary btn-lg mt-3">
+      <ActionLink to={settingsPath} icon="edit" className="mt-3">
         {t('tournaments.settingsLink', { name })}
-      </Link>
+      </ActionLink>
       {actions === undefined ? null : panel === 'none' ? renderActions(actions) : renderPanel(actions, panel)}
     </li>
   );
