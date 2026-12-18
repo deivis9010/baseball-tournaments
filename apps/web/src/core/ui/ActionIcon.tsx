@@ -1,0 +1,104 @@
+import type { ReactNode } from 'react';
+
+export type ActionIconName =
+  | 'plus'
+  | 'edit'
+  | 'pause'
+  | 'play'
+  | 'trash'
+  | 'check'
+  | 'close'
+  | 'previous'
+  | 'next'
+  | 'up'
+  | 'down'
+  | 'key'
+  | 'logout'
+  | 'login'
+  | 'refresh'
+  | 'home'
+  | 'categories'
+  | 'seasons'
+  | 'tournaments'
+  | 'venues'
+  | 'teams';
+
+export interface ActionIconProps {
+  name: ActionIconName;
+}
+
+/**
+ * The icon of an action button: one stroke style for every action, so the buttons look like one family.
+ * Decorative: the button text names the action, so the icon is hidden from screen readers.
+ */
+export function ActionIcon({ name }: ActionIconProps) {
+  return (
+    <svg
+      className="action-icon flex-shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}
+
+const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
+  pause: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 9v6M14 9v6" />
+    </>
+  ),
+  play: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 8.5v7l5.5-3.5z" />
+    </>
+  ),
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  previous: <path d="M15 5l-7 7 7 7" />,
+  next: <path d="M9 5l7 7-7 7" />,
+  up: <path d="M12 19V5M5 12l7-7 7 7" />,
+  down: <path d="M12 5v14M5 12l7 7 7-7" />,
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" />
+    </>
+  ),
+  logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10" />,
+  login: <path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9" />,
+  refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
+  home: <path d="M3 11l9-8 9 8M5 10v10h14V10" />,
+  categories: (
+    <>
+      <path d="M3 12V4h8l10 10-8 8L3 12z" />
+      <circle cx="7.5" cy="8.5" r="1.2" />
+    </>
+  ),
+  seasons: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  tournaments: <path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6" />,
+  venues: (
+    <>
+      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </>
+  ),
+  teams: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z" />,
+};

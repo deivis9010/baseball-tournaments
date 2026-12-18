@@ -3,7 +3,6 @@ import '../../../core/ui/list-page.css';
 import type { CategoryResponse } from '@baseball-tournaments/contracts/baseball';
 import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
 
@@ -13,6 +12,7 @@ import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { useLeague } from '../../leagues/league-context';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
@@ -188,8 +188,8 @@ export function CategoriesPage() {
       {editor.mode === 'none' ? (
         <>
           {canWrite ? (
-            <Button
-              size="lg"
+            <ActionButton
+              icon="plus"
               className="w-100 mb-3"
               onClick={() => {
                 setDone(null);
@@ -197,7 +197,7 @@ export function CategoriesPage() {
               }}
             >
               {t('categories.actions.create')}
-            </Button>
+            </ActionButton>
           ) : null}
           <Form.Group className="mb-3" controlId={filterId}>
             <Form.Label>{t('categories.filter.label')}</Form.Label>
@@ -222,9 +222,9 @@ export function CategoriesPage() {
           {state.status === 'failed' ? (
             <>
               <ErrorAlert error={state.error} />
-              <Button size="lg" onClick={retry}>
+              <ActionButton icon="play" onClick={retry}>
                 {t('categories.retry')}
-              </Button>
+              </ActionButton>
             </>
           ) : null}
           {state.status === 'loaded' && state.data.items.length === 0 ? (
@@ -244,27 +244,25 @@ export function CategoriesPage() {
           {/* Also on an empty later page (changed meanwhile by someone else), so there is a way back. */}
           {state.status === 'loaded' && (pages > 1 || page > 1) ? (
             <nav aria-label={t('categories.pagination.label')} className="d-flex align-items-center gap-2">
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="previous"
                 disabled={page <= 1}
                 onClick={() => {
                   setPage(page - 1);
                 }}
               >
                 {t('categories.pagination.previous')}
-              </Button>
+              </ActionButton>
               <span className="flex-grow-1 text-center">{t('categories.pagination.status', { page, pages })}</span>
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="next"
                 disabled={page >= pages}
                 onClick={() => {
                   setPage(page + 1);
                 }}
               >
                 {t('categories.pagination.next')}
-              </Button>
+              </ActionButton>
             </nav>
           ) : null}
         </>

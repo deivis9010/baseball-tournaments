@@ -6,11 +6,11 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Form from 'react-bootstrap/Form';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { seasonLabel } from '../../seasons/season-labels';
 import {
@@ -323,13 +323,13 @@ export function TournamentForm({ mode, initialValues, seasons, categories, onSub
             {endsOn.text}
           </Form.Control.Feedback>
         </Form.Group>
-        <div className="d-flex flex-column flex-sm-row gap-2">
-          <Button type="submit" size="lg" disabled={submitting}>
+        <div className="action-group">
+          <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
             {submitting ? t('tournaments.form.saving') : t('tournaments.form.save')}
-          </Button>
-          <Button type="button" size="lg" variant="outline-primary" onClick={onCancel} disabled={submitting}>
+          </ActionButton>
+          <ActionButton icon="close" type="button" onClick={onCancel} disabled={submitting}>
             {t('tournaments.form.cancel')}
-          </Button>
+          </ActionButton>
         </div>
       </Form>
     </section>

@@ -13,6 +13,7 @@
 [data-bs-theme='light'] {
   /* Roles */
   --app-navy: #0a3d91; /* brand primary, actions, active states */
+  --app-navy-bright: #1450b0; /* top of the primary button gradient (about 7.5:1 with white text) */
   --app-navy-deep: #072c69; /* hover and active shade */
   --app-navy-darker: #051f4a; /* pressed shade */
   --app-navy-ink: #04183a; /* emphasis text on light surfaces */
@@ -32,8 +33,31 @@
   --bs-link-hover-color-rgb: 7, 44, 105;
   --bs-success: var(--app-green);
   --bs-danger: var(--app-red);
+  --bs-btn-border-radius: 0.6rem;
 }
 
+/* Buttons have depth and a clear press state. They lift a little on hover and sink when pressed.
+   Motion is disabled for users who ask for reduced motion (layout.css). The focus ring is the strong
+   one from layout.css, not this file. */
+.btn {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition:
+    transform 150ms ease,
+    box-shadow 200ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* The primary is a navy gradient with a red seam under it: the brand's accent on every main action. */
 .btn-primary {
   --bs-btn-bg: var(--app-navy);
   --bs-btn-border-color: var(--app-navy);
@@ -44,8 +68,24 @@
   --bs-btn-active-border-color: var(--app-navy-darker);
   --bs-btn-disabled-bg: var(--app-navy);
   --bs-btn-disabled-border-color: var(--app-navy);
+  background-image: linear-gradient(180deg, var(--app-navy-bright) 0%, var(--app-navy) 60%, var(--app-navy-deep) 100%);
+  box-shadow:
+    inset 0 -3px 0 var(--app-red),
+    0 4px 12px rgb(10 61 145 / 25%);
 }
 
+.btn-primary:hover {
+  background-image: linear-gradient(180deg, var(--app-navy) 0%, var(--app-navy-deep) 100%);
+  box-shadow:
+    inset 0 -3px 0 var(--app-red),
+    0 8px 18px rgb(10 61 145 / 30%);
+}
+
+.btn-primary:active {
+  box-shadow: inset 0 2px 0 var(--app-navy-darker);
+}
+
+/* The outline button fills with navy on hover and keeps its text readable in both states. */
 .btn-outline-primary {
   --bs-btn-color: var(--app-navy);
   --bs-btn-border-color: var(--app-navy);
@@ -56,4 +96,13 @@
   --bs-btn-active-border-color: var(--app-navy);
   --bs-btn-disabled-color: var(--app-navy);
   --bs-btn-disabled-border-color: var(--app-navy);
+  border-width: 2px;
+}
+
+.btn-outline-primary:hover {
+  box-shadow: 0 6px 14px rgb(10 61 145 / 20%);
+}
+
+.btn-lg {
+  --bs-btn-border-radius: 0.75rem;
 }

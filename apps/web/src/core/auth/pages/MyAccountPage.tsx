@@ -2,14 +2,14 @@ import './auth-page.css';
 
 import type { MeMembership } from '@baseball-tournaments/contracts/core';
 import { useEffect, useId, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import type { TranslationKey } from '../../i18n/types';
 import { useTranslation } from '../../i18n/use-translation';
 import { useDocumentTitle } from '../../routing/use-document-title';
 import { useSession } from '../../session/use-session';
+import { ActionButton, ActionLink } from '../../ui/ActionButton';
 import { Notice } from '../../ui/Notice';
 import { isPasswordChangedState } from '../navigation-state';
 import { organizationRoleLabel, platformRoleLabel, type RoleLabelResolver } from '../role-labels';
@@ -118,13 +118,13 @@ export function MyAccountPage({ appNameKey, changePasswordPath, roleLabel }: MyA
           ))
         )}
       </section>
-      <div className="d-flex flex-column gap-2 mt-3">
-        <Link to={changePasswordPath} className="btn btn-primary btn-lg">
+      <div className="action-stack mt-3">
+        <ActionLink to={changePasswordPath} icon="key" variant="primary">
           {t('auth.account.changePassword')}
-        </Link>
-        <Button size="lg" variant="outline-primary" onClick={() => void signOut()}>
+        </ActionLink>
+        <ActionButton icon="logout" onClick={() => void signOut()}>
           {t('session.signOut')}
-        </Button>
+        </ActionButton>
       </div>
     </Container>
   );

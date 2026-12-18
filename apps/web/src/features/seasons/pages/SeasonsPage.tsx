@@ -3,7 +3,6 @@ import '../../../core/ui/list-page.css';
 import type { SeasonResponse, SeasonStatus } from '@baseball-tournaments/contracts/baseball';
 import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 
 import { apiClient } from '../../../app/session';
@@ -13,6 +12,7 @@ import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { useLeague } from '../../leagues/league-context';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
@@ -176,8 +176,8 @@ export function SeasonsPage() {
       {editor.mode === 'none' ? (
         <>
           {canWrite ? (
-            <Button
-              size="lg"
+            <ActionButton
+              icon="plus"
               className="w-100 mb-3"
               onClick={() => {
                 setDone(null);
@@ -185,15 +185,15 @@ export function SeasonsPage() {
               }}
             >
               {t('seasons.actions.create')}
-            </Button>
+            </ActionButton>
           ) : null}
           {state.status === 'loading' ? <LoadingStatus label={t('seasons.loading')} /> : null}
           {state.status === 'failed' ? (
             <>
               <ErrorAlert error={state.error} />
-              <Button size="lg" onClick={retry}>
+              <ActionButton icon="play" onClick={retry}>
                 {t('seasons.retry')}
-              </Button>
+              </ActionButton>
             </>
           ) : null}
           {state.status === 'loaded' && state.data.items.length === 0 ? (
@@ -214,27 +214,25 @@ export function SeasonsPage() {
           {/* Also on an empty later page (changed meanwhile by someone else), so there is a way back. */}
           {state.status === 'loaded' && (pages > 1 || page > 1) ? (
             <nav aria-label={t('seasons.pagination.label')} className="d-flex align-items-center gap-2">
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="previous"
                 disabled={page <= 1}
                 onClick={() => {
                   setPage(page - 1);
                 }}
               >
                 {t('seasons.pagination.previous')}
-              </Button>
+              </ActionButton>
               <span className="flex-grow-1 text-center">{t('seasons.pagination.status', { page, pages })}</span>
-              <Button
-                size="lg"
-                variant="outline-primary"
+              <ActionButton
+                icon="next"
                 disabled={page >= pages}
                 onClick={() => {
                   setPage(page + 1);
                 }}
               >
                 {t('seasons.pagination.next')}
-              </Button>
+              </ActionButton>
             </nav>
           ) : null}
         </>

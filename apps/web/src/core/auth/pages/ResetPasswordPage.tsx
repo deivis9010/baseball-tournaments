@@ -2,10 +2,9 @@ import './auth-page.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { ApiError } from '../../http/api-error';
 import { WEB_ERROR_CODES } from '../../http/error-codes';
@@ -17,6 +16,7 @@ import { useSession } from '../../session/use-session';
 import { Notice } from '../../ui/Notice';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { NewPasswordFields } from '../NewPasswordFields';
+import { ActionButton, ActionLink } from '../../ui/ActionButton';
 import {
   checkConfirmation,
   checkNewPassword,
@@ -171,15 +171,15 @@ export function ResetPasswordPage({ appNameKey, signInPath }: ResetPasswordPageP
               newPasswordRef={newPasswordRef}
               confirmationRef={confirmationRef}
             />
-            <Button type="submit" size="lg" className="w-100" disabled={submitting}>
+            <ActionButton type="submit" variant="primary" icon="check" className="w-100" disabled={submitting}>
               {submitting ? t('auth.resetPassword.submitting') : t('auth.resetPassword.submit')}
-            </Button>
+            </ActionButton>
           </Form>
         </>
       ) : (
-        <Link to={signInPath} className="btn btn-primary btn-lg">
+        <ActionLink to={signInPath} icon="login" variant="primary">
           {t('auth.resetPassword.goToSignIn')}
-        </Link>
+        </ActionLink>
       )}
     </Container>
   );

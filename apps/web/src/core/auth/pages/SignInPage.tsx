@@ -2,7 +2,6 @@ import './auth-page.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
 import { Navigate, useSearchParams } from 'react-router';
@@ -17,6 +16,7 @@ import { ErrorAlert } from '../../ui/ErrorAlert';
 import { Notice } from '../../ui/Notice';
 import { LoadingStatus } from '../../ui/LoadingStatus';
 import { useTranslateError } from '../../ui/use-translate-error';
+import { ActionButton } from '../../ui/ActionButton';
 
 export interface SignInPageProps {
   /** Translation key of the app name, used in the tab title. */
@@ -182,9 +182,9 @@ export function SignInPage({ appNameKey, defaultRedirect }: SignInPageProps) {
                 {t('auth.signIn.passwordRequired')}
               </Form.Control.Feedback>
             </Form.Group>
-            <Button type="submit" size="lg" className="w-100" disabled={submitting}>
+            <ActionButton type="submit" variant="primary" icon="login" className="w-100" disabled={submitting}>
               {submitting ? t('auth.signIn.submitting') : t('auth.signIn.submit')}
-            </Button>
+            </ActionButton>
           </Form>
         </>
       )}

@@ -1,6 +1,5 @@
 import { type MeMembership, ORGANIZATION_STATUSES, PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
 import { type ReactNode, useCallback } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import { Navigate } from 'react-router';
 
@@ -14,6 +13,7 @@ import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { type LeagueLink, LeagueLinkList } from '../components/LeagueLinkList';
 import { leaguePath } from '../league-paths';
 import { fetchAllOrganizations } from '../services/leagues-api';
+import { ActionButton } from '../../../core/ui/ActionButton';
 
 /** The leagues of the account's memberships, once each (an account may hold several roles in one). */
 function leaguesOfMemberships(memberships: readonly MeMembership[]): LeagueLink[] {
@@ -60,9 +60,9 @@ function AllLeaguesPicker() {
       {state.status === 'failed' ? (
         <>
           <ErrorAlert error={state.error} />
-          <Button size="lg" onClick={retry}>
+          <ActionButton icon="refresh" onClick={retry}>
             {t('leagues.picker.retry')}
-          </Button>
+          </ActionButton>
         </>
       ) : null}
       {state.status === 'loaded' ? <LeagueLinkList leagues={state.data} /> : null}

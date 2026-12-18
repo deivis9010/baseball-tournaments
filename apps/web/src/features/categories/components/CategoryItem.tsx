@@ -1,10 +1,10 @@
 import { BASEBALL_ERROR_CODES, type CategoryResponse } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import Badge from 'react-bootstrap/Badge';
-import Button from 'react-bootstrap/Button';
 
 import { ApiError } from '../../../core/http/api-error';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 
 export interface CategoryItemActions {
@@ -79,32 +79,26 @@ export function CategoryItem({ category, actions }: CategoryItemProps) {
           <p className="fw-semibold">{t('categories.confirmDelete.question', { name: category.name })}</p>
         ) : null}
         {error === null ? null : <ErrorAlert error={error} />}
-        <div className="d-flex flex-column flex-sm-row gap-2">
+        <div className="action-group">
           {panel === 'confirm' ? (
-            <Button
-              size="lg"
-              variant="danger"
-              disabled={working}
-              onClick={() => void run('delete', itemActions.onDelete)}
-            >
+            <ActionButton icon="trash" disabled={working} onClick={() => void run('delete', itemActions.onDelete)}>
               {busy === 'delete' ? t('categories.confirmDelete.deleting') : t('categories.confirmDelete.confirm')}
-            </Button>
+            </ActionButton>
           ) : null}
           {panel === 'inUse' && category.active ? (
-            <Button
-              size="lg"
-              variant="warning"
+            <ActionButton
+              icon="pause"
               disabled={working}
               onClick={() => void run('deactivate', () => itemActions.onSetActive(false))}
             >
               {busy === 'deactivate'
                 ? t('categories.confirmDelete.deactivating')
                 : t('categories.confirmDelete.deactivateInstead')}
-            </Button>
+            </ActionButton>
           ) : null}
-          <Button size="lg" variant="outline-secondary" disabled={working} onClick={closePanel}>
+          <ActionButton icon="close" disabled={working} onClick={closePanel}>
             {t('categories.confirmDelete.cancel')}
-          </Button>
+          </ActionButton>
         </div>
       </div>
     );
@@ -118,21 +112,19 @@ export function CategoryItem({ category, actions }: CategoryItemProps) {
             <ErrorAlert error={error} className="mb-0" />
           </div>
         )}
-        <div role="group" aria-labelledby={nameId} className="d-flex flex-wrap gap-2 mt-3">
-          <Button size="lg" variant="outline-primary" disabled={working} onClick={itemActions.onEdit}>
+        <div role="group" aria-labelledby={nameId} className="action-group mt-3">
+          <ActionButton icon="edit" disabled={working} onClick={itemActions.onEdit}>
             {t('categories.actions.edit')}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline-secondary"
+          </ActionButton>
+          <ActionButton
+            icon={category.active ? 'pause' : 'play'}
             disabled={working}
             onClick={() => void run('toggle', () => itemActions.onSetActive(!category.active))}
           >
             {category.active ? t('categories.actions.deactivate') : t('categories.actions.reactivate')}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline-danger"
+          </ActionButton>
+          <ActionButton
+            icon="trash"
             disabled={working}
             onClick={() => {
               setError(null);
@@ -140,7 +132,7 @@ export function CategoryItem({ category, actions }: CategoryItemProps) {
             }}
           >
             {t('categories.actions.delete')}
-          </Button>
+          </ActionButton>
         </div>
       </>
     );

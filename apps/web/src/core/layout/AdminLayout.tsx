@@ -1,6 +1,5 @@
 import './layout.css';
 
-import Button from 'react-bootstrap/Button';
 import { Outlet } from 'react-router';
 
 import type { TranslationKey } from '../i18n/types';
@@ -11,6 +10,7 @@ import { BottomNav } from './BottomNav';
 import { MAIN_CONTENT_ID } from './main-content-id';
 import type { NavItem } from './nav-item';
 import { SkipLink } from './SkipLink';
+import { ActionButton } from '../ui/ActionButton';
 
 export interface AdminLayoutProps {
   /** Translation key of the brand text shown in the header. */
@@ -34,9 +34,9 @@ function SignOutButton() {
   }
 
   return (
-    <Button variant="outline-primary" className="app-header-action" onClick={() => void signOut()}>
+    <ActionButton icon="logout" className="app-header-action" onClick={() => void signOut()}>
       {t('session.signOut')}
-    </Button>
+    </ActionButton>
   );
 }
 

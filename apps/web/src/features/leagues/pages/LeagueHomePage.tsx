@@ -1,12 +1,25 @@
+import '../league-home.css';
+
 import Container from 'react-bootstrap/Container';
 import { Link } from 'react-router';
 
+import type { ActionIconName } from '../../../core/ui/ActionIcon';
+import { ActionIcon } from '../../../core/ui/ActionIcon';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { useLeague } from '../league-context';
-import { LEAGUE_SECTION_LABEL_KEYS, LEAGUE_SECTIONS, leaguePath } from '../league-paths';
+import { LEAGUE_SECTION_LABEL_KEYS, LEAGUE_SECTIONS, type LeagueSection, leaguePath } from '../league-paths';
 
-/** Home of a league: its name and the way to each of its sections. */
+/** The icon of each section: the same icon wherever the section appears. */
+const SECTION_ICONS: Readonly<Record<LeagueSection, ActionIconName>> = {
+  categories: 'categories',
+  seasons: 'seasons',
+  tournaments: 'tournaments',
+  venues: 'venues',
+  teams: 'teams',
+};
+
+/** Home of a league: its name and a card for each of its sections. */
 export function LeagueHomePage() {
   const { t } = useTranslation();
   const league = useLeague();
@@ -18,11 +31,15 @@ export function LeagueHomePage() {
       <h1 className="text-break">{name}</h1>
       <p>{t('leagues.home.description')}</p>
       <nav aria-label={t('leagues.home.sections')}>
-        <ul className="list-group">
+        <ul className="league-sections">
           {LEAGUE_SECTIONS.map((section) => (
-            <li key={section} className="list-group-item p-0">
-              <Link to={leaguePath(league.id, section)} className="d-block px-3 py-3">
-                {t(LEAGUE_SECTION_LABEL_KEYS[section])}
+            <li key={section}>
+              <Link to={leaguePath(league.id, section)} className="league-section">
+                <span className="league-section-icon">
+                  <ActionIcon name={SECTION_ICONS[section]} />
+                </span>
+                <span className="league-section-name">{t(LEAGUE_SECTION_LABEL_KEYS[section])}</span>
+                <ActionIcon name="next" />
               </Link>
             </li>
           ))}

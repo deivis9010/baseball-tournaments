@@ -1,9 +1,9 @@
 import type { TeamResponse } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import Badge from 'react-bootstrap/Badge';
-import Button from 'react-bootstrap/Button';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { hexColorOf } from '../team-form';
 import { ColorSwatch } from './ColorSwatch';
@@ -71,18 +71,17 @@ export function TeamItem({ team, actions }: TeamItemProps) {
               <ErrorAlert error={error} className="mb-0" />
             </div>
           )}
-          <div role="group" aria-labelledby={nameId} className="d-flex flex-wrap gap-2 mt-3">
-            <Button size="lg" variant="outline-primary" disabled={busy} onClick={actions.onEdit}>
+          <div role="group" aria-labelledby={nameId} className="action-group mt-3">
+            <ActionButton icon="edit" disabled={busy} onClick={actions.onEdit}>
               {t('teams.actions.edit')}
-            </Button>
-            <Button
-              size="lg"
-              variant="outline-secondary"
+            </ActionButton>
+            <ActionButton
+              icon={team.active ? 'pause' : 'play'}
               disabled={busy}
               onClick={() => void setActive(actions, !team.active)}
             >
               {team.active ? t('teams.actions.deactivate') : t('teams.actions.reactivate')}
-            </Button>
+            </ActionButton>
           </div>
         </>
       )}

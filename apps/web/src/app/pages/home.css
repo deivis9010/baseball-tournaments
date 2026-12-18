@@ -1,11 +1,17 @@
 /* Home page. Colors come from the `--app-*` tokens (theme.css). Text on the hero is white on navy
-   (about 10:1) and the gold tagline on navy is about 7:1, so both pass WCAG AA. */
+   (about 10:1) and the gold tagline on navy is about 7:1, so both pass WCAG AA. The texture (stripes and
+   glow) is decoration only: it sits under the text and never lowers the contrast. */
 
 .home-hero {
   position: relative;
   overflow: hidden;
   color: #ffffff;
-  background: linear-gradient(135deg, var(--app-navy-deep) 0%, var(--app-navy) 100%);
+  background-color: var(--app-navy-deep);
+  /* A gold glow in the upper corner and fine diagonal stripes, like the lines of a ballpark. */
+  background-image:
+    radial-gradient(circle at 88% 12%, rgb(242 183 5 / 22%) 0%, transparent 42%),
+    repeating-linear-gradient(115deg, rgb(255 255 255 / 5%) 0 2px, transparent 2px 24px),
+    linear-gradient(135deg, var(--app-navy-deep) 0%, var(--app-navy) 100%);
   padding: 3rem 0 3.5rem;
 }
 
@@ -20,14 +26,20 @@
   background-color: var(--app-red);
 }
 
-.home-hero-title {
+h1.home-hero-title {
+  font-size: clamp(2.25rem, 7vw, 3.75rem);
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.05;
 }
 
 .home-hero-tagline {
   color: var(--app-gold);
-  font-weight: 600;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 1rem;
 }
 
 .home-hero-description {
@@ -36,18 +48,42 @@
   opacity: 0.92;
 }
 
-.home-hero-action {
+/* The hero sits on navy, so its action is a light button (the same shape and icon as the others). */
+.btn.home-hero-action {
+  --bs-btn-color: var(--app-navy-ink);
+  --bs-btn-bg: var(--app-surface);
+  --bs-btn-border-color: var(--app-surface);
+  --bs-btn-hover-color: var(--app-navy-ink);
+  --bs-btn-hover-bg: #e9eef7;
+  --bs-btn-hover-border-color: #e9eef7;
+  --bs-btn-active-color: var(--app-navy-ink);
+  --bs-btn-active-bg: #dbe4f3;
+  --bs-btn-active-border-color: #dbe4f3;
   min-height: 2.75rem;
-  margin-top: 1rem;
-  font-weight: 600;
+  margin-top: 1.25rem;
+  padding-inline: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow:
+    inset 0 -3px 0 var(--app-red),
+    0 6px 16px rgb(0 0 0 / 25%);
+}
+
+.btn.home-hero-action:hover {
+  box-shadow:
+    inset 0 -3px 0 var(--app-red),
+    0 10px 22px rgb(0 0 0 / 30%);
 }
 
 .home-upcoming {
-  padding: 2.5rem 0 3rem;
+  padding: 2.75rem 0 3.25rem;
+  background-image: linear-gradient(180deg, #f3f6fb 0%, var(--app-surface) 100%);
 }
 
 .home-upcoming-title {
-  font-weight: 700;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--app-navy-ink);
 }
 
@@ -55,7 +91,7 @@
   height: 100%;
   border: 1px solid #dee2e6;
   border-top: 4px solid var(--app-navy);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
   transition:
     transform 200ms ease,
@@ -77,14 +113,18 @@
 
 .home-upcoming-card-title {
   font-size: 1.125rem;
-  font-weight: 700;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--app-ink);
 }
 
-/* The "coming soon" state is text, not only color: the badge carries its own words. */
+/* The "coming soon" state is text, not only color: the badge carries its own words. The dot is decoration. */
 .home-coming-soon {
-  display: inline-block;
-  padding: 0.25rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.625rem;
   border-radius: 999px;
   background-color: #f1f3f5;
   color: var(--app-ink);
@@ -92,10 +132,62 @@
   font-weight: 600;
 }
 
+.home-coming-soon::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--app-red);
+}
+
+/* Entrance: the hero text rises in one after another, only for users who did not ask for less motion. */
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes home-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .home-hero .container > * {
+    animation: home-rise 550ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .home-hero .container > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+
+  .home-hero .container > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+
+  .home-hero .container > :nth-child(4) {
+    animation-delay: 240ms;
+  }
+
+  .home-coming-soon::before {
+    animation: home-pulse 1.8s ease-in-out infinite;
+  }
+
   .home-upcoming-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgb(10 61 145 / 14%);
   }
 }
 

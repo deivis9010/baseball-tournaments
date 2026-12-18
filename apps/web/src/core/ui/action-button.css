@@ -1,0 +1,36 @@
+/* One button family for the admin actions. Every action button has the same outline, the same height and
+   the same icon-and-text layout; the groups of actions share a grid, so their buttons have equal width.
+   Colors come from the `--app-*` tokens through the outline primary (theme.css). */
+
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.action-button .action-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* A group of actions (in a list item or a confirmation): equal width, wrapping on a narrow phone. */
+.action-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+}
+
+/* A stack of full-width actions (a page's main actions, such as "My account"): one per row. */
+.action-stack {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.action-group > .action-button,
+.action-stack > .action-button,
+.action-stack > .action-button.btn {
+  width: 100%;
+}

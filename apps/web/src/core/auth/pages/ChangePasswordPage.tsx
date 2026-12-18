@@ -2,10 +2,9 @@ import './auth-page.css';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import Button from 'react-bootstrap/Button';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import type { TranslationKey } from '../../i18n/types';
 import { useTranslation } from '../../i18n/use-translation';
@@ -15,6 +14,7 @@ import { Notice } from '../../ui/Notice';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { PASSWORD_CHANGED_STATE } from '../navigation-state';
 import { NewPasswordFields } from '../NewPasswordFields';
+import { ActionButton, ActionLink } from '../../ui/ActionButton';
 import {
   checkConfirmation,
   checkNewPassword,
@@ -167,19 +167,19 @@ export function ChangePasswordPage({ appNameKey, donePath }: ChangePasswordPageP
           newPasswordRef={newPasswordRef}
           confirmationRef={confirmationRef}
         />
-        <Button type="submit" size="lg" className="w-100" disabled={submitting}>
+        <ActionButton type="submit" variant="primary" icon="key" className="w-100" disabled={submitting}>
           {submitting ? t('auth.changePassword.submitting') : t('auth.changePassword.submit')}
-        </Button>
+        </ActionButton>
       </Form>
-      <div className="d-flex flex-column gap-2 mt-3">
+      <div className="action-stack mt-3">
         {forced ? (
-          <Button size="lg" variant="outline-primary" onClick={() => void signOut()}>
+          <ActionButton icon="logout" onClick={() => void signOut()}>
             {t('session.signOut')}
-          </Button>
+          </ActionButton>
         ) : (
-          <Link to={donePath} className="btn btn-outline-primary btn-lg">
+          <ActionLink to={donePath} icon="close">
             {t('auth.changePassword.cancel')}
-          </Link>
+          </ActionLink>
         )}
       </div>
     </Container>

@@ -1,9 +1,9 @@
 import { SEASON_STATUSES, type SeasonResponse, type SeasonStatus } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import Badge from 'react-bootstrap/Badge';
-import Button from 'react-bootstrap/Button';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { nextSeasonStatuses, SEASON_STATUS_TEXTS, seasonLabel, seasonNeedsClosing } from '../season-labels';
 
@@ -79,36 +79,29 @@ export function SeasonItem({ season, today, actions }: SeasonItemProps) {
             : t('seasons.confirmDelete.question', { name: label })}
         </p>
         {error === null ? null : <ErrorAlert error={error} />}
-        <div className="d-flex flex-column flex-sm-row gap-2">
+        <div className="action-group">
           {finishing ? (
-            <Button
-              size="lg"
-              variant="warning"
+            <ActionButton
+              icon="check"
               disabled={working}
               onClick={() => void run('status', () => itemActions.onChangeStatus(SEASON_STATUSES.FINISHED))}
             >
               {busy === 'status' ? t('seasons.confirmFinish.finishing') : t('seasons.confirmFinish.confirm')}
-            </Button>
+            </ActionButton>
           ) : (
-            <Button
-              size="lg"
-              variant="danger"
-              disabled={working}
-              onClick={() => void run('delete', itemActions.onDelete)}
-            >
+            <ActionButton icon="trash" disabled={working} onClick={() => void run('delete', itemActions.onDelete)}>
               {busy === 'delete' ? t('seasons.confirmDelete.deleting') : t('seasons.confirmDelete.confirm')}
-            </Button>
+            </ActionButton>
           )}
-          <Button
-            size="lg"
-            variant="outline-secondary"
+          <ActionButton
+            icon="close"
             disabled={working}
             onClick={() => {
               openPanel('none');
             }}
           >
             {t('seasons.keep')}
-          </Button>
+          </ActionButton>
         </div>
       </div>
     );
@@ -122,45 +115,42 @@ export function SeasonItem({ season, today, actions }: SeasonItemProps) {
             <ErrorAlert error={error} className="mb-0" />
           </div>
         )}
-        <div role="group" aria-labelledby={nameId} className="d-flex flex-wrap gap-2 mt-3">
-          <Button size="lg" variant="outline-primary" disabled={working} onClick={itemActions.onEdit}>
+        <div role="group" aria-labelledby={nameId} className="action-group mt-3">
+          <ActionButton icon="edit" disabled={working} onClick={itemActions.onEdit}>
             {t('seasons.actions.edit')}
-          </Button>
+          </ActionButton>
           {nextSeasonStatuses(season.status).map((status) =>
             status === SEASON_STATUSES.FINISHED ? (
-              <Button
+              <ActionButton
                 key={status}
-                size="lg"
-                variant="outline-warning"
+                icon="check"
                 disabled={working}
                 onClick={() => {
                   openPanel('finish');
                 }}
               >
                 {t('seasons.actions.finish')}
-              </Button>
+              </ActionButton>
             ) : (
-              <Button
+              <ActionButton
                 key={status}
-                size="lg"
-                variant="outline-success"
+                icon="play"
                 disabled={working}
                 onClick={() => void run('status', () => itemActions.onChangeStatus(status))}
               >
                 {t('seasons.actions.activate')}
-              </Button>
+              </ActionButton>
             ),
           )}
-          <Button
-            size="lg"
-            variant="outline-danger"
+          <ActionButton
+            icon="trash"
             disabled={working}
             onClick={() => {
               openPanel('delete');
             }}
           >
             {t('seasons.actions.delete')}
-          </Button>
+          </ActionButton>
         </div>
       </>
     );
