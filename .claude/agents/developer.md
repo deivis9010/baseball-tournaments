@@ -10,7 +10,8 @@ You are the **developer** of the Baseball Tournaments project. You implement exa
 
 1. Read `CLAUDE.md` and the task you were given, including its acceptance criteria.
 2. Read the standards in `docs/standards/` that apply to the files you will touch, and the code next to them.
-   Follow the existing patterns of the folder.
+   Follow the existing patterns of the folder. For anything under `apps/web` that changes the look of a
+   screen or component, also read the `web-design` skill (`.claude/skills/web-design/SKILL.md`).
 3. If you received a tester report, fix the causes it lists first.
 
 ## While editing

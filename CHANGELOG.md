@@ -100,6 +100,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   coordinates with a map link) and teams (colors with a color picker and a hex text). Board members
   edit; other members see the screens read-only. Browser test steps in
   `docs/guides/manual-testing.md`.
+- Visual identity (ADR 0013): role-named color tokens with a navy primary, a red accent, a green field
+  color and a gold highlight, tested for contrast; a stronger header and bottom bar; a home hero; a sign-in
+  card; team color bars and a shared header and empty state for the admin lists; notices with color and
+  icon; short motion that respects reduced motion. The `web-design` skill holds the rules for new screens.
 
 ### Changed
 

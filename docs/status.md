@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-17. Phase: **domain base done** (B1). Next: the next baseball module.
+Updated: 2026-12-18. Phase: **domain base done** (B1), **visual identity done** (V1). Next: the next baseball module.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -82,12 +82,22 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     Browser steps in [manual testing](guides/manual-testing.md).
   - Deferred: the team logo (needs file storage) and the public portal.
 
+- **V1 — Visual identity** (2026-12-18): role-named color tokens in `theme.css` (navy primary, red seam
+  accent, green field, gold highlight) with a test that fails on low contrast; a stronger header and
+  bottom bar; a home hero with the sections to come; the sign-in card; a shared list header and empty
+  state for the admin lists (teams with the team color bar, venues, categories, seasons, tournaments);
+  notices with color and icon; short motion that respects reduced motion. The `web-design` skill holds
+  the rules for new screens. Decisions in [ADR 0013](decisions/0013-visual-identity-and-color-tokens.md).
+
 ## In progress
 
-- Nothing. Next iteration to be planned as vertical slices (API and screen in each task).
+- Nothing. Next: the next baseball module (see Next), or the manual visual checks listed below.
 
 ## Pending (deferred on purpose)
 
+- **Visual identity checks not done yet (V1):** open the screens at 360 px and on a real phone in sunlight,
+  check the red accent and the palette with the brand owner, and check the reduced-motion setting in the
+  browser. The contrast of the text tokens is tested; the look is not.
 - **Production indexes for B1:** PR2 was merged on 2026-12-16. Run `sync-indexes --apply` against
   production before the B1 screens are used there.
 - The web reads the leagues and roles from `GET /api/me` once per session, so a role change shows after

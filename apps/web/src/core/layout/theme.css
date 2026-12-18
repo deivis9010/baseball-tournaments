@@ -3,38 +3,57 @@
 
    Bootstrap's default primary #0d6efd is only about 4.5:1 on white: borderline for WCAG AA and
    hard to read in sunlight. The theme primary is the navy #0a3d91 (about 10:1 on white), already
-   used for focus rings and active links; #072c69 (about 13:1) is the hover/active shade. */
+   used for focus rings and active links; #072c69 (about 13:1) is the hover/active shade.
+
+   Color tokens (`--app-*`) are named by role. Components use the Bootstrap variables or these tokens,
+   never a hex value. `test/layout/theme-tokens.spec.ts` reads this file and checks every text token
+   against white (4.5:1 minimum) and the gold fill against navy text, so a palette change that breaks
+   contrast fails the tests. Gold is a fill only: it is never used as text on white. */
 :root,
 [data-bs-theme='light'] {
-  --bs-primary: #0a3d91;
+  /* Roles */
+  --app-navy: #0a3d91; /* brand primary, actions, active states */
+  --app-navy-deep: #072c69; /* hover and active shade */
+  --app-navy-darker: #051f4a; /* pressed shade */
+  --app-navy-ink: #04183a; /* emphasis text on light surfaces */
+  --app-red: #b42318; /* accent: the seam of the ball; use sparingly */
+  --app-green: #1b6e3a; /* field green: success */
+  --app-gold: #f2b705; /* highlight fill, with navy text on it */
+  --app-ink: #212529; /* body text */
+  --app-surface: #ffffff; /* page background */
+
+  /* Bootstrap variables mapped to the roles above */
+  --bs-primary: var(--app-navy);
   --bs-primary-rgb: 10, 61, 145;
-  --bs-primary-text-emphasis: #04183a;
-  --bs-link-color: #0a3d91;
+  --bs-primary-text-emphasis: var(--app-navy-ink);
+  --bs-link-color: var(--app-navy);
   --bs-link-color-rgb: 10, 61, 145;
-  --bs-link-hover-color: #072c69;
+  --bs-link-hover-color: var(--app-navy-deep);
   --bs-link-hover-color-rgb: 7, 44, 105;
+  --bs-success: var(--app-green);
+  --bs-danger: var(--app-red);
 }
 
 .btn-primary {
-  --bs-btn-bg: #0a3d91;
-  --bs-btn-border-color: #0a3d91;
-  --bs-btn-hover-bg: #072c69;
-  --bs-btn-hover-border-color: #072c69;
+  --bs-btn-bg: var(--app-navy);
+  --bs-btn-border-color: var(--app-navy);
+  --bs-btn-hover-bg: var(--app-navy-deep);
+  --bs-btn-hover-border-color: var(--app-navy-deep);
   --bs-btn-focus-shadow-rgb: 10, 61, 145;
-  --bs-btn-active-bg: #072c69;
-  --bs-btn-active-border-color: #051f4a;
-  --bs-btn-disabled-bg: #0a3d91;
-  --bs-btn-disabled-border-color: #0a3d91;
+  --bs-btn-active-bg: var(--app-navy-deep);
+  --bs-btn-active-border-color: var(--app-navy-darker);
+  --bs-btn-disabled-bg: var(--app-navy);
+  --bs-btn-disabled-border-color: var(--app-navy);
 }
 
 .btn-outline-primary {
-  --bs-btn-color: #0a3d91;
-  --bs-btn-border-color: #0a3d91;
-  --bs-btn-hover-bg: #0a3d91;
-  --bs-btn-hover-border-color: #0a3d91;
+  --bs-btn-color: var(--app-navy);
+  --bs-btn-border-color: var(--app-navy);
+  --bs-btn-hover-bg: var(--app-navy);
+  --bs-btn-hover-border-color: var(--app-navy);
   --bs-btn-focus-shadow-rgb: 10, 61, 145;
-  --bs-btn-active-bg: #0a3d91;
-  --bs-btn-active-border-color: #0a3d91;
-  --bs-btn-disabled-color: #0a3d91;
-  --bs-btn-disabled-border-color: #0a3d91;
+  --bs-btn-active-bg: var(--app-navy);
+  --bs-btn-active-border-color: var(--app-navy);
+  --bs-btn-disabled-color: var(--app-navy);
+  --bs-btn-disabled-border-color: var(--app-navy);
 }

@@ -28,6 +28,15 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   home: {
     title: 'Home',
     description: 'Soon you will find the schedule, results, standings and stats of the tournament here.',
+    enter: 'Sign in',
+    upcomingTitle: 'What you will see here soon',
+    upcoming: {
+      schedule: 'Schedule',
+      results: 'Results',
+      standings: 'Standings',
+      stats: 'Stats',
+    },
+    comingSoon: 'Coming soon',
   },
   admin: {
     notFound: {

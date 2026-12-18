@@ -1,0 +1,23 @@
+/* Shared look of the admin list screens (teams, venues, categories, seasons, tournaments): a header
+   with the title and the description, and an empty state. Colors come from the `--app-*` tokens. */
+
+.list-page-header h1 {
+  font-weight: 800;
+  color: var(--app-navy-ink);
+}
+
+.list-page-lead {
+  max-width: 40rem;
+  color: var(--app-ink);
+}
+
+/* Empty list: a dashed box with the words that say what is missing. */
+.list-empty {
+  padding: 2rem 1.25rem;
+  border: 2px dashed #adb5bd;
+  border-radius: 0.75rem;
+  background-color: var(--app-surface);
+  color: var(--app-ink);
+  text-align: center;
+  font-weight: 500;
+}

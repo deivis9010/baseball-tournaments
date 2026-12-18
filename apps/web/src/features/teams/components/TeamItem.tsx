@@ -5,6 +5,7 @@ import Button from 'react-bootstrap/Button';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import { hexColorOf } from '../team-form';
 import { ColorSwatch } from './ColorSwatch';
 
 export interface TeamItemActions {
@@ -48,12 +49,15 @@ export function TeamItem({ team, actions }: TeamItemProps) {
     }
   }
 
+  // The left bar takes the team's primary color; an invalid value leaves the neutral border.
+  const primaryHex = hexColorOf(team.colors.primary);
+
   return (
-    <li className="list-group-item py-3">
+    <li className="list-group-item team-item py-3" style={primaryHex ? { borderLeftColor: primaryHex } : undefined}>
       <div className="d-flex flex-wrap align-items-center gap-2">
         <ColorSwatch color={team.colors.primary} labelKey="teams.primaryColor" />
         <ColorSwatch color={team.colors.secondary} labelKey="teams.secondaryColor" />
-        <span id={nameId} className="fw-semibold text-break">
+        <span id={nameId} className="fw-semibold text-break team-item-name">
           {team.name}
         </span>
         {/* The space keeps the text readable ("Leones Inactivo"); flex hides it. */}{' '}
