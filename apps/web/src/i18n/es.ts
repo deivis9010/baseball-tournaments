@@ -31,6 +31,15 @@ export const es = mergeMessages(coreEs, {
     title: 'Inicio',
     description:
       'Pronto podrás consultar aquí el calendario, los resultados, las posiciones y las estadísticas del torneo.',
+    enter: 'Entrar',
+    upcomingTitle: 'Lo que pronto verás aquí',
+    upcoming: {
+      schedule: 'Calendario',
+      results: 'Resultados',
+      standings: 'Posiciones',
+      stats: 'Estadísticas',
+    },
+    comingSoon: 'Próximamente',
   },
   admin: {
     notFound: {

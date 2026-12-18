@@ -1,0 +1,106 @@
+/* Home page. Colors come from the `--app-*` tokens (theme.css). Text on the hero is white on navy
+   (about 10:1) and the gold tagline on navy is about 7:1, so both pass WCAG AA. */
+
+.home-hero {
+  position: relative;
+  overflow: hidden;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--app-navy-deep) 0%, var(--app-navy) 100%);
+  padding: 3rem 0 3.5rem;
+}
+
+/* A red seam stripe along the bottom edge of the hero: the accent of the brand. */
+.home-hero::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0.375rem;
+  background-color: var(--app-red);
+}
+
+.home-hero-title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.home-hero-tagline {
+  color: var(--app-gold);
+  font-weight: 600;
+}
+
+.home-hero-description {
+  max-width: 40rem;
+  color: #ffffff;
+  opacity: 0.92;
+}
+
+.home-hero-action {
+  min-height: 2.75rem;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.home-upcoming {
+  padding: 2.5rem 0 3rem;
+}
+
+.home-upcoming-title {
+  font-weight: 700;
+  color: var(--app-navy-ink);
+}
+
+.home-upcoming-card {
+  height: 100%;
+  border: 1px solid #dee2e6;
+  border-top: 4px solid var(--app-navy);
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+/* Each card takes a different accent, so the row feels alive without new colors. */
+.home-upcoming-card:nth-child(2) {
+  border-top-color: var(--app-red);
+}
+
+.home-upcoming-card:nth-child(3) {
+  border-top-color: var(--app-green);
+}
+
+.home-upcoming-card:nth-child(4) {
+  border-top-color: var(--app-navy-ink);
+}
+
+.home-upcoming-card-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--app-ink);
+}
+
+/* The "coming soon" state is text, not only color: the badge carries its own words. */
+.home-coming-soon {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  background-color: #f1f3f5;
+  color: var(--app-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-upcoming-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
+  }
+}
+
+@media (min-width: 768px) {
+  .home-hero {
+    padding: 4.5rem 0 5rem;
+  }
+}

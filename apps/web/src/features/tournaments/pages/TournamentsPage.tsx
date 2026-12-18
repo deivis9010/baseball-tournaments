@@ -1,3 +1,5 @@
+import '../../../core/ui/list-page.css';
+
 import type {
   CategoryResponse,
   SeasonResponse,
@@ -19,6 +21,7 @@ import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
+import { Notice } from '../../../core/ui/Notice';
 import { fetchCategoryPage } from '../../categories/services/categories-api';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
@@ -73,8 +76,10 @@ export function TournamentsPage() {
 
   return (
     <Container>
-      <h1>{title}</h1>
-      <p>{t('tournaments.description')}</p>
+      <header className="list-page-header mb-4">
+        <h1>{title}</h1>
+        <p className="list-page-lead mb-0">{t('tournaments.description')}</p>
+      </header>
       {state.status === 'loading' ? <LoadingStatus label={t('tournaments.loadingCatalogs')} /> : null}
       {state.status === 'failed' ? (
         <>
@@ -86,7 +91,7 @@ export function TournamentsPage() {
       ) : null}
       {state.status === 'loaded' && state.data.seasons.length === 0 ? (
         <>
-          <p>{t('tournaments.noSeasons')}</p>
+          <Notice variant="warning">{t('tournaments.noSeasons')}</Notice>
           <Link to={leaguePath(league.id, 'seasons')} className="btn btn-outline-primary btn-lg">
             {t('tournaments.goToSeasons')}
           </Link>
@@ -281,8 +286,12 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
               {t('tournaments.actions.create')}
             </Button>
           ) : null}
-          {canWrite && creatableSeasons.length === 0 ? <p>{t('tournaments.noOpenSeason')}</p> : null}
-          {canWrite && !hasActiveCategory ? <p>{t('tournaments.noActiveCategory')}</p> : null}
+          {canWrite && creatableSeasons.length === 0 ? (
+            <Notice variant="warning">{t('tournaments.noOpenSeason')}</Notice>
+          ) : null}
+          {canWrite && !hasActiveCategory ? (
+            <Notice variant="warning">{t('tournaments.noActiveCategory')}</Notice>
+          ) : null}
           <Form.Group className="mb-3" controlId={seasonFilterId}>
             <Form.Label>{t('tournaments.seasonFilter')}</Form.Label>
             <Form.Select
@@ -310,7 +319,9 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
               </Button>
             </>
           ) : null}
-          {state.status === 'loaded' && state.data.items.length === 0 ? <p>{t('tournaments.empty')}</p> : null}
+          {state.status === 'loaded' && state.data.items.length === 0 ? (
+            <p className="list-empty">{t('tournaments.empty')}</p>
+          ) : null}
           {state.status === 'loaded' && state.data.items.length > 0 ? (
             <ul className="list-group mb-3" aria-label={title}>
               {state.data.items.map((tournament) => (

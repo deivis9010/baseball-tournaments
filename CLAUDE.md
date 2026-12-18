@@ -34,13 +34,14 @@ npm run format              # Prettier
 
 ## Map of docs
 
-| Need                                                       | Read                                                     |
-| ---------------------------------------------------------- | -------------------------------------------------------- |
-| How the code is organized                                  | [docs/architecture.md](docs/architecture.md)             |
-| What is done and what is next                              | [docs/status.md](docs/status.md)                         |
-| Domain terms and their code names                          | [docs/glossary.md](docs/glossary.md)                     |
-| Baseball rules, data model, screens                        | [docs/domain/](docs/domain/)                             |
-| Why something was decided                                  | [docs/decisions/](docs/decisions/)                       |
-| Coding, naming, API, errors, tests, security, a11y, review | [docs/standards/](docs/standards/)                       |
-| How to work with the agents and skills                     | [docs/guides/ai-workflow.md](docs/guides/ai-workflow.md) |
-| How to deploy, rotate secrets and roll back                | [docs/guides/deploy.md](docs/guides/deploy.md)           |
+| Need                                                       | Read                                                             |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| How the code is organized                                  | [docs/architecture.md](docs/architecture.md)                     |
+| What is done and what is next                              | [docs/status.md](docs/status.md)                                 |
+| Domain terms and their code names                          | [docs/glossary.md](docs/glossary.md)                             |
+| Baseball rules, data model, screens                        | [docs/domain/](docs/domain/)                                     |
+| Why something was decided                                  | [docs/decisions/](docs/decisions/)                               |
+| Coding, naming, API, errors, tests, security, a11y, review | [docs/standards/](docs/standards/)                               |
+| How the web should look (color, type, components, states)  | [.claude/skills/web-design/](.claude/skills/web-design/SKILL.md) |
+| How to work with the agents and skills                     | [docs/guides/ai-workflow.md](docs/guides/ai-workflow.md)         |
+| How to deploy, rotate secrets and roll back                | [docs/guides/deploy.md](docs/guides/deploy.md)                   |

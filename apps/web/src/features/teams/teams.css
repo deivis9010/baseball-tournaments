@@ -1,0 +1,14 @@
+/* Team items. Colors come from the `--app-*` tokens (theme.css). The team's own primary color is set
+   inline, from `hexColorOf`, and only in the left bar of each item. The shared header and empty state
+   are in `core/ui/list-page.css`. */
+
+/* Each team has a bar in its primary color on the left: the list reads at a glance. Its color is
+   set inline; without a valid color the bar keeps the neutral border of the list. */
+.team-item {
+  border-left-width: 0.375rem;
+}
+
+.team-item-name {
+  font-size: 1.125rem;
+  color: var(--app-ink);
+}

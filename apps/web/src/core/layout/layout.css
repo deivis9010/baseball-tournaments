@@ -1,4 +1,5 @@
-/* Layout styles. Colors are explicit so the contrast (WCAG AA, 4.5:1) does not depend on the theme. */
+/* Layout styles. Colors come from the `--app-*` tokens in theme.css (defined on :root, so they follow
+   the theme). The contrast of every text token is checked in test/layout/theme-tokens.spec.ts. */
 
 /* Strong focus ring, visible on light and dark backgrounds, for every control in the layouts.
    Inside `.app-main` the element + class selectors outrank Bootstrap's `.btn:focus-visible` and
@@ -13,9 +14,9 @@
 .app-main input:focus-visible,
 .app-main select:focus-visible,
 .app-main textarea:focus-visible {
-  outline: 3px solid #0a3d91;
+  outline: 3px solid var(--app-navy);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px #ffffff;
+  box-shadow: 0 0 0 5px var(--app-surface);
 }
 
 /* The main container only receives programmatic focus as the skip link target; it is not
@@ -32,19 +33,21 @@
   left: 0.5rem;
   z-index: 1080;
   padding: 0.75rem 1rem;
-  background-color: #ffffff;
-  color: #0a3d91;
+  background-color: var(--app-surface);
+  color: var(--app-navy);
   font-weight: 600;
   text-decoration: underline;
 }
 
 /* `.navbar.app-navbar` is the same element as Bootstrap's `.navbar`, which defines the navbar
    variables; two classes outrank it regardless of the stylesheet order. Link colors: #495057 on
-   white (8.2:1); active link #0a3d91 (10:1). */
+   white (8.2:1); active link navy (10:1). The red line under the bar is the accent: an inset shadow,
+   so it does not change the height of the bar or fight with the `border-bottom` utility. */
 .navbar.app-navbar {
   --bs-navbar-color: #495057;
-  --bs-navbar-active-color: #0a3d91;
-  background-color: #ffffff;
+  --bs-navbar-active-color: var(--app-navy);
+  background-color: var(--app-surface);
+  box-shadow: inset 0 -3px 0 var(--app-red);
 }
 
 .app-brand,
@@ -55,10 +58,31 @@
   min-height: 2.75rem;
 }
 
-/* The active state does not depend on color alone: bold and underlined too. */
+/* The brand: bold navy text with a short red bar in front, the seam accent of the ball. The bar is
+   decorative (CSS only), so the accessible name is just the brand text. */
+.app-brand {
+  gap: 0.5rem;
+  color: var(--app-navy-ink);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
+}
+
+.app-brand::before {
+  content: '';
+  display: inline-block;
+  width: 0.25rem;
+  height: 1.5rem;
+  border-radius: 0.125rem;
+  background-color: var(--app-red);
+}
+
+/* The active state does not depend on color alone: bold, underlined and with a thick red underline. */
 .app-header-link.active {
   font-weight: 600;
   text-decoration: underline;
+  text-decoration-color: var(--app-red);
+  text-decoration-thickness: 3px;
   text-underline-offset: 0.3em;
 }
 
@@ -69,10 +93,10 @@
   font-weight: 600;
 }
 
-/* Bottom bar: #212529 text on white (15:1); active link in #0a3d91 (10:1) with a top marker,
+/* Bottom bar: ink text on white (15:1); active link in navy (10:1) with a red top marker,
    so the state does not depend on color alone. */
 .bottom-nav {
-  background-color: #ffffff;
+  background-color: var(--app-surface);
   border-top: 1px solid #adb5bd;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -93,13 +117,13 @@
   min-width: 2.75rem;
   padding: 0.25rem;
   border-top: 3px solid transparent;
-  color: #212529;
+  color: var(--app-ink);
   font-size: 0.8125rem;
 }
 
 .bottom-nav-link.active {
-  border-top-color: #0a3d91;
-  color: #0a3d91;
+  border-top-color: var(--app-red);
+  color: var(--app-navy);
   font-weight: 600;
 }
 
@@ -140,4 +164,43 @@ html:has(.bottom-nav) {
    interactive, so it shows no focus ring, like the main container above. */
 .app-main h1[tabindex='-1']:focus {
   outline: none;
+}
+
+/* Motion is short and only shows a change: the page content fades in for users who did not ask for
+   less motion. Movement never blocks reading or interaction. */
+@keyframes app-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-main > * {
+    animation: app-fade-in 200ms ease-out both;
+  }
+}
+
+/* Users who ask for reduced motion get no transitions and no animations, except the loading spinner:
+   it must keep moving so people know the page is still working, only more slowly. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spinner-border,
+  .spinner-grow {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

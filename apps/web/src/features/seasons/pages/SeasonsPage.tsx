@@ -1,3 +1,5 @@
+import '../../../core/ui/list-page.css';
+
 import type { SeasonResponse, SeasonStatus } from '@baseball-tournaments/contracts/baseball';
 import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -139,9 +141,11 @@ export function SeasonsPage() {
 
   return (
     <Container>
-      <h1>{title}</h1>
-      <p>{t('seasons.description')}</p>
-      {canWrite ? null : <p className="text-body-secondary">{t('seasons.readOnly')}</p>}
+      <header className="list-page-header mb-4">
+        <h1>{title}</h1>
+        <p className="list-page-lead mb-0">{t('seasons.description')}</p>
+        {canWrite ? null : <p className="text-body-secondary mt-2 mb-0">{t('seasons.readOnly')}</p>}
+      </header>
       {/* Announces the last change; it receives the focus because the item or form that was used is gone. */}
       <div ref={doneRef} tabIndex={-1} role="status">
         {done === null || editor.mode !== 'none' ? null : (
@@ -192,7 +196,9 @@ export function SeasonsPage() {
               </Button>
             </>
           ) : null}
-          {state.status === 'loaded' && state.data.items.length === 0 ? <p>{t('seasons.empty')}</p> : null}
+          {state.status === 'loaded' && state.data.items.length === 0 ? (
+            <p className="list-empty">{t('seasons.empty')}</p>
+          ) : null}
           {state.status === 'loaded' && state.data.items.length > 0 ? (
             <ul className="list-group mb-3" aria-label={title}>
               {state.data.items.map((season) => (
