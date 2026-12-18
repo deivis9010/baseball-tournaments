@@ -2,6 +2,12 @@ import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball
 
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
+import { categoriesEs } from '../features/categories/i18n/es';
+import { leaguesEs } from '../features/leagues/i18n/es';
+import { seasonsEs } from '../features/seasons/i18n/es';
+import { teamsEs } from '../features/teams/i18n/es';
+import { tournamentsEs } from '../features/tournaments/i18n/es';
+import { venuesEs } from '../features/venues/i18n/es';
 
 /**
  * Spanish texts of the app: the generic core texts plus the app's own groups.
@@ -19,6 +25,7 @@ export const es = mergeMessages(coreEs, {
     admin: 'Administración',
     publicSite: 'Sitio público',
     account: 'Mi cuenta',
+    league: 'Liga',
   },
   home: {
     title: 'Inicio',
@@ -26,12 +33,17 @@ export const es = mergeMessages(coreEs, {
       'Pronto podrás consultar aquí el calendario, los resultados, las posiciones y las estadísticas del torneo.',
   },
   admin: {
-    title: 'Administración',
-    description: 'Aquí administrarás la liga, los torneos, los equipos y los partidos. Disponible pronto.',
     notFound: {
       home: 'Ir a administración',
     },
   },
+  // Texts of each domain feature live next to it (`features/<name>/i18n`), one group per feature.
+  leagues: leaguesEs,
+  categories: categoriesEs,
+  seasons: seasonsEs,
+  tournaments: tournamentsEs,
+  venues: venuesEs,
+  teams: teamsEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',

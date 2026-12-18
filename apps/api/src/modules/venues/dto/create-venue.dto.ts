@@ -1,7 +1,8 @@
 import { type CreateVenueRequest, VENUE_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsObject, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsNotEmpty, IsObject, IsString, ValidateNested } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateVenueInput } from '../venues.types';
@@ -22,14 +23,14 @@ export class CreateVenueDto implements CreateVenueRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(VENUE_LIMITS.name.maxLength)
+  @MaxTextLength(VENUE_LIMITS.name.maxLength)
   readonly name!: string;
 
   @ApiPropertyOptional({ maxLength: VENUE_LIMITS.address.maxLength, description: 'Empty → no address.' })
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(VENUE_LIMITS.address.maxLength)
+  @MaxTextLength(VENUE_LIMITS.address.maxLength)
   readonly address?: string;
 
   @ApiPropertyOptional({ type: GeoLocationDto, description: 'Both coordinates together.' })

@@ -1,6 +1,7 @@
 import { type CreateSeasonRequest, SEASON_LIMITS, SEASON_YEAR_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsInt, IsString, Max, Min } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateSeasonInput } from '../seasons.types';
@@ -20,7 +21,7 @@ export class CreateSeasonDto implements CreateSeasonRequest {
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(SEASON_LIMITS.name.maxLength)
+  @MaxTextLength(SEASON_LIMITS.name.maxLength)
   readonly name?: string;
 
   @ApiProperty({ type: 'integer', minimum: SEASON_YEAR_LIMITS.min, maximum: SEASON_YEAR_LIMITS.max, example: 2026 })

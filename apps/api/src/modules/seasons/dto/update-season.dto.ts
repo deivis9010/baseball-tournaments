@@ -1,6 +1,7 @@
 import { SEASON_LIMITS, type UpdateSeasonRequest } from '@baseball-tournaments/contracts/baseball';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, MaxLength } from 'class-validator';
+import { IsString } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { assertAtLeastOneField } from '../../../common/validation/at-least-one-field';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
@@ -17,7 +18,7 @@ export class UpdateSeasonDto implements UpdateSeasonRequest {
   @Trim()
   @IsOptionalButNotNull()
   @IsString()
-  @MaxLength(SEASON_LIMITS.name.maxLength)
+  @MaxTextLength(SEASON_LIMITS.name.maxLength)
   readonly name?: string;
 }
 

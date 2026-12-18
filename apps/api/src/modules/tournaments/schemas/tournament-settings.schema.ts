@@ -6,6 +6,7 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 
 /*
  * Subdocuments of a tournament: its settings and the history of their changes. They have no `_id` of
@@ -101,7 +102,9 @@ export class TournamentSettingsFields {
   gameTiebreak!: GameTiebreakFields;
 
   @Prop({
-    type: [{ type: String, minlength: 1, maxlength: SETTINGS_LIMITS.standingsTiebreakers.maxLength }],
+    type: [
+      { type: String, validate: textLengthValidators({ min: 1, max: SETTINGS_LIMITS.standingsTiebreakers.maxLength }) },
+    ],
     validate: {
       validator: (items: readonly string[]): boolean => items.length <= SETTINGS_LIMITS.standingsTiebreakers.maxItems,
       message: 'too many standings tie-breakers',
@@ -134,7 +137,12 @@ export class SettingsChangeFields {
   @Prop({ type: SchemaTypes.Mixed, default: null })
   to!: unknown;
 
-  @Prop({ type: String, required: true, trim: true, minlength: 1, maxlength: SETTINGS_CHANGE_REASON_MAX_LENGTH })
+  @Prop({
+    type: String,
+    required: true,
+    trim: true,
+    validate: textLengthValidators({ min: 1, max: SETTINGS_CHANGE_REASON_MAX_LENGTH }),
+  })
   reason!: string;
 }
 

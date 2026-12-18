@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { buildMe } from '../builders/me-response';
+import { buildMe, buildMeWithTwoLeagues } from '../builders/me-response';
 import { createFakeSession } from '../helpers/fake-session';
 import { renderAppRoute } from './render-app-route';
 
@@ -41,9 +41,11 @@ describe('session route guard order', () => {
 
   it('does not mark a voluntary sign out as an expired session', async () => {
     const user = userEvent.setup();
-    const session = createFakeSession({ me: buildMe() });
+    // Two leagues keep /admin on the picker: one league would redirect to it and could detach the button.
+    const session = createFakeSession({ me: buildMeWithTwoLeagues() });
     const { router } = renderAppRoute('/admin', 'es', session.controller);
-    const banner = await screen.findByRole('banner');
+    await screen.findByRole('heading', { level: 1, name: 'Elige una liga' });
+    const banner = screen.getByRole('banner');
 
     await user.click(await within(banner).findByRole('button', { name: 'Cerrar sesión' }));
     await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' });

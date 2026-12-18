@@ -186,7 +186,19 @@ describe('UsersRepository (integration)', () => {
 
       const error = await errorOf(repository.create(input));
 
-      expect(error).toMatchObject({ name: 'ValidationError', errors: { displayName: { kind: 'maxlength' } } });
+      expect(error).toMatchObject({ name: 'ValidationError', errors: { displayName: { kind: 'maxLength' } } });
+    });
+
+    it('counts the display name in code points, so the maximum of emoji is stored and one more is not', async () => {
+      const longest = '\u{1F600}'.repeat(USER_DISPLAY_NAME_MAX_LENGTH);
+
+      const created = await repository.create(buildUserInput({ displayName: longest }));
+
+      expect(created.displayName).toBe(longest);
+
+      const error = await errorOf(repository.create(buildUserInput({ displayName: `${longest}\u{1F600}` })));
+
+      expect(error).toMatchObject({ name: 'ValidationError', errors: { displayName: { kind: 'maxLength' } } });
     });
 
     it('returns null for a missing id or email', async () => {

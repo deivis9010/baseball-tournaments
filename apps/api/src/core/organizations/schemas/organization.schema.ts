@@ -1,6 +1,7 @@
 import { ORGANIZATION_STATUSES, type OrganizationStatus } from '@baseball-tournaments/contracts/core';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument, Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 
 export const ORGANIZATION_COLLECTION = 'organizations';
 export const ORGANIZATION_NAME_MAX_LENGTH = 120;
@@ -19,7 +20,12 @@ export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  */
 @Schema({ collection: ORGANIZATION_COLLECTION, timestamps: true, versionKey: false })
 export class Organization {
-  @Prop({ type: String, required: true, trim: true, minlength: 1, maxlength: ORGANIZATION_NAME_MAX_LENGTH })
+  @Prop({
+    type: String,
+    required: true,
+    trim: true,
+    validate: textLengthValidators({ min: 1, max: ORGANIZATION_NAME_MAX_LENGTH }),
+  })
   name!: string;
 
   @Prop({
@@ -28,8 +34,7 @@ export class Organization {
     unique: true,
     trim: true,
     lowercase: true,
-    minlength: ORGANIZATION_SLUG_MIN_LENGTH,
-    maxlength: ORGANIZATION_SLUG_MAX_LENGTH,
+    validate: textLengthValidators({ min: ORGANIZATION_SLUG_MIN_LENGTH, max: ORGANIZATION_SLUG_MAX_LENGTH }),
     match: ORGANIZATION_SLUG_PATTERN,
   })
   slug!: string;

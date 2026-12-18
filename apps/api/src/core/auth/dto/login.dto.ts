@@ -1,6 +1,7 @@
 import { type LoginRequest, PASSWORD_MAX_LENGTH } from '@baseball-tournaments/contracts/core';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, Length, MaxLength } from 'class-validator';
+import { IsEmail, IsString } from 'class-validator';
+import { MaxTextLength, MinTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { LoginInput } from '../auth.types';
 
@@ -17,13 +18,14 @@ export class LoginDto implements LoginRequest {
   @ApiProperty({ maxLength: EMAIL_MAX_LENGTH, example: 'user@example.test' })
   @Trim()
   @IsString()
-  @MaxLength(EMAIL_MAX_LENGTH)
+  @MaxTextLength(EMAIL_MAX_LENGTH)
   @IsEmail()
   readonly email!: string;
 
   @ApiProperty({ minLength: 1, maxLength: PASSWORD_MAX_LENGTH, format: 'password' })
   @IsString()
-  @Length(1, PASSWORD_MAX_LENGTH)
+  @MinTextLength(1)
+  @MaxTextLength(PASSWORD_MAX_LENGTH)
   readonly password!: string;
 }
 

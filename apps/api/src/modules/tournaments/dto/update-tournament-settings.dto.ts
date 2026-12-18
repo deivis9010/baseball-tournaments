@@ -4,7 +4,8 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsObject, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsNotEmpty, IsObject, IsString, ValidateNested } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import { noSettingChanges } from '../tournament-settings-diff';
 import type { ChangeSettingsInput } from '../tournaments.types';
@@ -32,7 +33,7 @@ export class UpdateTournamentSettingsDto implements UpdateTournamentSettingsRequ
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(SETTINGS_CHANGE_REASON_MAX_LENGTH)
+  @MaxTextLength(SETTINGS_CHANGE_REASON_MAX_LENGTH)
   readonly reason!: string;
 }
 

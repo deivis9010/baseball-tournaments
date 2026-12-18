@@ -5,8 +5,16 @@
  */
 export { CATEGORY_LIMITS } from './categories.js';
 export type { CategoryResponse, CreateCategoryRequest, UpdateCategoryRequest } from './categories.js';
-export { CALENDAR_DATE_PATTERN, isCalendarDate, isSeasonYearEnded, validateTournamentDates, yearOf } from './dates.js';
-export type { TournamentDatesErrorCode } from './dates.js';
+export {
+  CALENDAR_DATE_PATTERN,
+  isCalendarDate,
+  isSeasonYearEnded,
+  TOURNAMENT_END_YEARS_AFTER_SEASON,
+  tournamentDateBounds,
+  validateTournamentDates,
+  yearOf,
+} from './dates.js';
+export type { TournamentDateBounds, TournamentDatesErrorCode } from './dates.js';
 export {
   BASEBALL_ERROR_CODES,
   CATEGORY_ERROR_CODES,

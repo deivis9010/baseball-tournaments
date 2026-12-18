@@ -1,3 +1,4 @@
+import { CATEGORY_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -290,6 +291,35 @@ describe('CategoriesRepository (integration)', () => {
         description: created.description,
         active: false,
       });
+    });
+
+    it('counts the name in code points: stores 60 emoji (120 UTF-16 units) on create and update', async () => {
+      const name = '\u{1F600}'.repeat(CATEGORY_LIMITS.name.maxLength);
+      const created = await repository.create(buildData({ name }));
+
+      expect(created.name).toBe(name);
+
+      const other = await repository.create(buildData());
+      const updated = await repository.update(LEAGUE_A, other.id, { name: `${'\u2764\uFE0F'.repeat(29)}xy` });
+
+      expect(updated?.name).toBe(`${'\u2764\uFE0F'.repeat(29)}xy`);
+    });
+
+    it('rejects 61 code points with the maxLength kind on create and update', async () => {
+      const tooLong = '\u{1F600}'.repeat(CATEGORY_LIMITS.name.maxLength + 1);
+      const created = await repository.create(buildData());
+
+      const onCreate = await errorOf(repository.create(buildData({ name: tooLong })));
+      const onUpdate = await errorOf(repository.update(LEAGUE_A, created.id, { name: tooLong }));
+
+      expect(onCreate).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxLength' } } });
+      expect(onUpdate).toMatchObject({ name: 'ValidationError', errors: { name: { kind: 'maxLength' } } });
+    });
+
+    it('never stores an empty description, with the minLength kind', async () => {
+      const error = await errorOf(repository.create(buildData({ description: '' })));
+
+      expect(error).toMatchObject({ name: 'ValidationError', errors: { description: { kind: 'minLength' } } });
     });
 
     it('rejects a malformed slug with a Mongoose ValidationError', async () => {

@@ -1,7 +1,8 @@
 import { type CreateTeamRequest, SLUG_PATTERN, TEAM_LIMITS } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsObject, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { IsNotEmpty, IsObject, IsString, Matches, ValidateNested } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateTeamInput } from '../teams.types';
 import { TeamColorsDto, toTeamColors } from './team-colors.dto';
@@ -21,7 +22,7 @@ export class CreateTeamDto implements CreateTeamRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(TEAM_LIMITS.name.maxLength)
+  @MaxTextLength(TEAM_LIMITS.name.maxLength)
   readonly name!: string;
 
   @ApiProperty({ pattern: SLUG_PATTERN.source, example: 'fake-lions' })

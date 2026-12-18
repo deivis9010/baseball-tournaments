@@ -6,6 +6,9 @@ export const FAKE_USER_ID = '665f1c2a9b1e8a0012345678';
 /** Invented organization id (ObjectId shape). */
 export const FAKE_ORGANIZATION_ID = '665f1c2a9b1e8a0087654321';
 
+/** A second invented organization id (ObjectId shape). */
+export const SECOND_FAKE_ORGANIZATION_ID = '665f1c2a9b1e8a0011112222';
+
 /** A membership of the invented league with the role `scorer`. Override only what the test cares about. */
 export function buildMembership(overrides: Partial<MeMembership> = {}): MeMembership {
   return {
@@ -27,6 +30,21 @@ export function buildMe(overrides: Partial<MeResponse> = {}): MeResponse {
     mustChangePassword: false,
     ...overrides,
   };
+}
+
+/** A signed-in account with roles in two invented leagues, so `/admin` shows the league picker. */
+export function buildMeWithTwoLeagues(overrides: Partial<MeResponse> = {}): MeResponse {
+  return buildMe({
+    memberships: [
+      buildMembership({ role: 'board' }),
+      buildMembership({
+        organizationId: SECOND_FAKE_ORGANIZATION_ID,
+        organizationName: 'Second Fake League',
+        organizationSlug: 'second-fake-league',
+      }),
+    ],
+    ...overrides,
+  });
 }
 
 /** An unsigned JWT-shaped token whose payload carries `sub`; enough for `readTokenSubject`. */

@@ -7,7 +7,7 @@ export const CAST_CONSTRAINT = 'cast';
 /** Constraint reported for a validator kind that is not a plain identifier (`user defined`, for example). */
 export const GENERIC_CONSTRAINT = 'isValid';
 
-/** Validator kinds that are safe to echo as a constraint key (`required`, `maxlength`, `enum`...). */
+/** Validator kinds that are safe to echo as a constraint key (`required`, `maxLength`, `enum`...). */
 const SAFE_KIND = /^[A-Za-z]{1,32}$/;
 
 /** The fields of a Mongoose `CastError` / `ValidatorError` the mapper reads (never `value` or `message`). */
@@ -26,7 +26,7 @@ interface PathError {
  * the fields it reads) instead of `instanceof mongoose.Error.*`: the filter stays free of Mongoose,
  * and it works even if Mongoose is loaded twice. Only the path (through `toSafeField`) and a
  * constraint key are reported: `cast` for a cast failure, the validator kind (`required`,
- * `maxlength`...) for a validator, `isValid` when the kind is not a plain identifier. The rejected
+ * `maxLength`...) for a validator, `isValid` when the kind is not a plain identifier. The rejected
  * value and Mongoose's messages (which quote it) are never used.
  */
 export function toMongooseValidationDetails(error: unknown): ValidationErrorDetails | undefined {

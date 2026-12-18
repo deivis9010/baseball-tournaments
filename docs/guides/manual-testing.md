@@ -157,7 +157,176 @@ collection `auditLogs`, action `tournament.settingsChanged`).
 | `PATCH ... { "active": false }`, then `GET ...?active=true` and `GET ...?active=false`                                | Only in the inactive list                  |
 | `DELETE .../teams/{id}`                                                                                               | `404 ROUTE_NOT_FOUND`                      |
 
-## 4. Clean up
+## 4. Admin screens (B1, PR3)
+
+In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_B` exist and
+`board@example.com` has the `board` role in `ORG` only.
+
+### 4.1 League context (Task 12)
+
+| Step                                                                                            | Expected                                                                                            |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Sign in as the super admin, open "Administración"                                               | "Elige una liga" lists every organization (`ORG`, `ORG_B`); an inactive one would show "Inactiva"   |
+| Pick `ORG`                                                                                      | League home with its name as heading and links to the five sections                                 |
+| Look at the navigation (header from md up, bottom bar on a phone)                               | Liga, Torneos, Equipos, Mi cuenta; "Liga" marked as current                                         |
+| Open "Equipos"                                                                                  | The "Equipos" screen (section 4.7); "Equipos" marked as current in the navigation                   |
+| Open `/admin/leagues/665f1c2a9b1e8a00ffffffff`                                                  | "No pudimos abrir la liga" and "No encontramos la organización…" (404), link to choose another      |
+| Sign out, sign in as `board@example.com`, open "Administración"                                 | Straight to the home of `ORG` (only league), no picker                                              |
+| Open `/admin/leagues/{ORG_B}`                                                                   | "No pudimos abrir la liga" and "No tienes permiso para hacer esto." (403 from the API)              |
+| Open `/admin/leagues/not-an-id`                                                                 | Same page with the validation error (400 from the API); as the super admin it shows the 404 instead |
+| Super admin: `POST /api/organizations/{ORG_B}/memberships` for the board account, sign in again | "Elige una liga" with both leagues                                                                  |
+| Switch to English                                                                               | "Choose a league", "League", "Tournaments", "Teams", "Venues"                                       |
+
+### 4.2 Categories (Task 13)
+
+Signed in as `board@example.com`, open "Categorías" from the league home of `ORG`. The list shows 20
+categories per page, with "Anterior" / "Siguiente" when there are more.
+
+| Step                                                                                                                                 | Expected                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (categories from section 3.1, if any)                                                                               | Sorted by name; a deactivated one shows "Inactiva" next to its name                                                     |
+| "Nueva categoría", leave "Nombre" empty, "Guardar"                                                                                   | "Escribe el nombre de la categoría." under the field, which gets the focus; nothing is sent                             |
+| Name "Liga de prueba Aluminio", identifier "Aluminio 2027", "Guardar"                                                                | Error under the identifier (lowercase, digits and hyphens); nothing is sent                                             |
+| Identifier `aluminio-2027`, "Guardar"                                                                                                | "Se creó la categoría «Liga de prueba Aluminio».", the new item is in the list                                          |
+| "Nueva categoría" with the same name in capitals                                                                                     | "Ya existe una categoría con ese nombre. Elige otro." above the form; the form keeps the values                         |
+| "Editar" on the new one, clear the identifier, write a description, "Guardar"                                                        | "Se guardó…"; the identifier is gone, the description shows                                                             |
+| "Desactivar"                                                                                                                         | "Se desactivó…", the item shows "Inactiva" and offers "Reactivar"                                                       |
+| "Mostrar": "Activas", then "Inactivas", then "Todas"                                                                                 | Only active / only inactive / every category                                                                            |
+| "Reactivar"                                                                                                                          | "Se reactivó…", no "Inactiva" mark                                                                                      |
+| "Eliminar", then "Cancelar"                                                                                                          | The confirmation closes, nothing changes                                                                                |
+| "Eliminar", then "Sí, eliminar" on a category no tournament uses                                                                     | "Se eliminó…", it leaves the list                                                                                       |
+| Create a tournament with an active category ("Torneos" → "Nuevo torneo", see 4.4), then "Eliminar" → "Sí, eliminar" on that category | "La categoría se usa en un torneo y no se puede eliminar. Puedes desactivarla." and a "Desactivarla" button             |
+| "Desactivarla"                                                                                                                       | "Se desactivó…", the category stays in the list marked "Inactiva"                                                       |
+| Sign in as the `scorer` account and open "Categorías"                                                                                | The list and the filter, the text "solo la directiva puede cambiarlas", no create, edit, (de)activate or delete buttons |
+| Sign in as the super admin, pick `ORG`, open "Categorías"                                                                            | Every action is there                                                                                                   |
+| Phone view (DevTools), keyboard only                                                                                                 | Buttons full size (44 px), the focus moves to the form heading, to a field error and to the result message              |
+| Switch to English                                                                                                                    | "Categories", "New category", "Show", "Inactive", "The category … was created."                                         |
+
+### 4.3 Seasons (Task 14)
+
+Signed in as `board@example.com`, open "Temporadas" from the league home of `ORG`. Seasons are
+annual and listed newest year first, 20 per page. The year-end alert uses the computer's date: to see
+it, have a season of a past year that is not closed (for example 2025 created in section 3.2, or
+create one now).
+
+| Step                                                                                    | Expected                                                                                                                                |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the list                                                                        | Newest year first; a season without name shows "Temporada 2026"; status in text (Planeada, Activa, Cerrada)                             |
+| "Nueva temporada"                                                                       | The form heading gets the focus; "Año" starts with the current year; the name help says "Sin nombre se muestra «Temporada …»"           |
+| Year `1999`, "Guardar"                                                                  | "Escribe un año entero entre 2000 y 2100." under the year, which gets the focus; nothing is sent                                        |
+| Year `2028`, empty name, "Guardar"                                                      | "Se creó la «Temporada 2028».", the season is in the list as "Planeada"                                                                 |
+| "Nueva temporada" with year `2028` again                                                | "Ya existe una temporada para ese año. Elige otro año." above the form; the values stay                                                 |
+| "Cambiar nombre" on 2028                                                                | No year field, only "Año 2028 (no se puede cambiar)."; write "Liga de prueba 2028", "Guardar" → "Se guardó…", "Año 2028" under the name |
+| "Cambiar nombre", clear the name, "Guardar"                                             | The season shows "Temporada 2028" again                                                                                                 |
+| Look at the buttons of each season                                                      | Planeada: "Activar" (no "Cerrar temporada"); Activa: "Cerrar temporada" (no "Activar"); Cerrada: neither                                |
+| "Activar" on 2028                                                                       | "Se activó…", status "Activa"                                                                                                           |
+| A past-year season that is not closed                                                   | Yellow alert "El año … ya terminó. Cierra la temporada cuando se jueguen sus partidos pendientes."                                      |
+| "Cerrar temporada" on it, then "Cancelar"                                               | The question "¿Cerrar la «…»? … no se puede volver a abrir." closes, nothing changes                                                    |
+| "Cerrar temporada" → "Sí, cerrar"                                                       | "Se cerró…", status "Cerrada", the alert is gone, no status buttons left                                                                |
+| "Eliminar" → "Sí, eliminar" on a season with tournaments (2027 from section 3.3 or 4.4) | "La temporada tiene torneos y no se puede eliminar." in the item                                                                        |
+| "Eliminar" → "Sí, eliminar" on a season without tournaments                             | "Se eliminó…", it leaves the list                                                                                                       |
+| Sign in as the `scorer` account and open "Temporadas"                                   | The list, "solo la directiva puede cambiarlas", no buttons; a past open season says "La directiva cerrará la temporada…"                |
+| Switch to English                                                                       | "Seasons", "New season", "Season 2028", "Planned", "Close season"                                                                       |
+
+### 4.4 Tournaments (Task 14)
+
+Needs at least one open season (planned or active, for example 2027) and one active category
+(section 4.2). Open "Torneos" from the navigation or the league home.
+
+| Step                                                                                                  | Expected                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open "Torneos"                                                                                        | The "Temporada" select starts on the newest active season (else the newest planned one, else the newest); its tournaments are listed                     |
+| Change "Temporada"                                                                                    | The list shows that season's tournaments, or "Esta temporada no tiene torneos."                                                                          |
+| "Nuevo torneo"                                                                                        | "Temporada" lists only seasons that are not closed; "Categoría" lists only active categories                                                             |
+| With season 2027, look at the date help                                                               | Start "Entre el 1 de enero de 2027 y el 31 de diciembre de 2027"; end "a más tardar el 31 de diciembre de 2028", explaining the room for postponed games |
+| "Guardar" with everything empty                                                                       | An error under each field; the focus goes to the first one; nothing is sent                                                                              |
+| Category, name "Torneo Aluminio", identifier `aluminio-2027`, start `2026-12-31`, end `2027-03-01`    | "El torneo debe empezar entre el 1 de enero de 2027 y el 31 de diciembre de 2027…" under the start; nothing is sent                                      |
+| End `2029-01-10` (start `2027-03-01`)                                                                 | "El torneo debe terminar a más tardar el 31 de diciembre de 2028." under the end                                                                         |
+| End before the start                                                                                  | "La fecha de fin no puede ser anterior a la de inicio."                                                                                                  |
+| Start `2027-11-01`, end `2028-01-31`, "Guardar"                                                       | "Se creó el torneo «Torneo Aluminio» como borrador.", status "Borrador"                                                                                  |
+| "Nuevo torneo" with "TORNEO ALUMINIO" and another identifier                                          | "Ya existe un torneo con ese nombre. Elige otro." above the form                                                                                         |
+| In another tab, deactivate the chosen category (or close the season), then "Guardar" a new tournament | "La categoría está desactivada…" / "La temporada ya terminó y no acepta torneos nuevos."                                                                 |
+| Buttons of the draft                                                                                  | "Editar", "Activar", "Cancelar torneo", "Eliminar"                                                                                                       |
+| "Editar"                                                                                              | The season is shown fixed ("no se puede cambiar"); change the name, "Guardar" → "Se guardó…"                                                             |
+| "Activar"                                                                                             | "Se activó…"; now "Terminar" and "Cancelar torneo", no "Eliminar"                                                                                        |
+| "Terminar" → "Volver", then "Terminar" → "Sí, terminar"                                               | First nothing changes; then "Se terminó…", status "Terminado", only "Editar" left                                                                        |
+| Create another one, "Cancelar torneo" → "Sí, cancelar el torneo"                                      | "Se canceló…", status "Cancelado"                                                                                                                        |
+| Create another one, "Eliminar" → "Sí, eliminar"                                                       | "Se eliminó…", it leaves the list                                                                                                                        |
+| "Reglas de …" on any tournament                                                                       | The rules screen of that tournament opens (section 4.5)                                                                                                  |
+| Close the season of a tournament (4.3), then "Editar" it and change the end date                      | Saved: a tournament of a closed season can still be edited                                                                                               |
+| Sign in as the `scorer` account and open "Torneos"                                                    | The season select and the list, "solo la directiva puede cambiarlos", no buttons except the "Reglas de …" links                                          |
+| Switch to English                                                                                     | "Tournaments", "New tournament", "Draft", "From March 1, 2027 to …", "Finish"                                                                            |
+
+### 4.5 Tournament settings (Task 15)
+
+Signed in as `board@example.com`, open "Torneos", then "Reglas de …" on a `draft` or `active`
+tournament (section 4.4).
+
+| Step                                                                         | Expected                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Look at the page                                                             | Heading "Reglas de …", link "Volver a los torneos", groups "Jugadores y rosters", "Juegos", "Forfeits", "Criterios de desempate en la tabla" with the current values; "Aún no se decide" under the tie-breakers; the history says the rules have not changed |
+| "Guardar cambios" without changing anything                                  | "No cambiaste ninguna regla; no se envió nada."; nothing is sent (Network tab)                                                                                                                                                                               |
+| "Carreras por forfeit" `12`                                                  | The arrows stop at 11; typed by hand, "Guardar cambios" shows "Escribe un número entero entre 1 y 11." and the field gets the focus                                                                                                                          |
+| "Carreras por forfeit" `7`, empty "Motivo del cambio", "Guardar cambios"     | "Escribe el motivo del cambio." under the reason, which gets the focus; nothing is sent                                                                                                                                                                      |
+| Look under the reason                                                        | The warning not to write personal data, in bold                                                                                                                                                                                                              |
+| Reason "Asamblea de prueba", "Guardar cambios"                               | "Se guardaron las reglas del torneo."; the request body has only `forfeitRuns` (Network tab); the field shows 7, the reason is empty, the history has "Carreras por forfeit", "Antes: 9", "Después: 7" and the reason                                        |
+| "Cierre de rosters: días después del juego" `3`, hora `20:00`, reason, save  | The body sends `rosterDeadline` whole (`{ days: 3, time: "20:00" }`); the history shows "3 días después del juego, a las 20:00"                                                                                                                              |
+| "Entradas mínimas con lluvia" `5`, reason, save; then clear it, reason, save | First "Después: 5"; then the body sends `rainMinInnings: null` and the history shows "Después: Sin definir"                                                                                                                                                  |
+| "Desempate de un juego": "Volado"                                            | "Máximo de entradas extra" disappears; back to "Entradas extra" it shows again (empty: no limit)                                                                                                                                                             |
+| "Agregar criterio" three times, write two, "Guardar cambios"                 | "Escribe cada criterio o quita los vacíos."; the focus goes to the empty one                                                                                                                                                                                 |
+| "Quitar" the empty one, "Subir" the second, reason, save                     | The body sends the list in the new order; the history shows "1. …; 2. …"                                                                                                                                                                                     |
+| Look at the history                                                          | Newest first, each with its local date and time, setting name, before, after and reason; no account id                                                                                                                                                       |
+| In another tab finish the tournament (4.4), then save a change here          | "El torneo está terminado o cancelado; sus reglas ya no se pueden cambiar." above the form                                                                                                                                                                   |
+| Reload the page                                                              | Notice "El torneo está terminado…", the rules as a read-only list, no form                                                                                                                                                                                   |
+| Sign in as the `scorer` account and open the rules of an active tournament   | "solo la directiva puede cambiarlas", the read-only list and the history, no form                                                                                                                                                                            |
+| Phone view (DevTools), keyboard only                                         | Buttons full size, the focus moves to a field error and to the saved message                                                                                                                                                                                 |
+| Switch to English                                                            | "Rules of …", "Back to the tournaments", "Change history", "Save changes", "3 days after the game, at 20:00"                                                                                                                                                 |
+
+### 4.6 Venues (Task 16)
+
+Signed in as `board@example.com`, open "Estadios" from the league home of `ORG`. Venues are never
+deleted, only deactivated. The coordinates below are invented.
+
+| Step                                                                       | Expected                                                                                                                                                                              |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (venues from section 3.5, if any)                         | Sorted by name; a deactivated one shows "Inactivo" next to its name; one with a location has "Ver en el mapa"                                                                         |
+| "Nuevo estadio", leave "Nombre" empty, "Guardar"                           | "Escribe el nombre del estadio." under the field, which gets the focus; nothing is sent                                                                                               |
+| Name "Parque de prueba", "Latitud" `20.97`, empty "Longitud", "Guardar"    | "Escribe las dos coordenadas o deja ambas vacías." under "Longitud"; nothing is sent                                                                                                  |
+| "Longitud" `-200`                                                          | "Escribe la longitud como un número decimal entre -180 y 180."                                                                                                                        |
+| "Longitud" `-89,62` (with a comma), address "Calle de prueba 1", "Guardar" | "Se creó el estadio «Parque de prueba».", with the address and "Ver en el mapa"                                                                                                       |
+| "Ver en el mapa"                                                           | OpenStreetMap opens in a new tab at those coordinates; the app tab stays as it was                                                                                                    |
+| "Nuevo estadio" with "PARQUE DE PRUEBA"                                    | "Ya existe un estadio con ese nombre. Elige otro." above the form; the values stay                                                                                                    |
+| "Editar", clear the address, "Latitud" and "Longitud", "Guardar"           | "Se guardó…"; no address and no map link (the request body has `address: ""` and `location: null`)                                                                                    |
+| "Desactivar"                                                               | "Se desactivó…", the item shows "Inactivo" and offers "Reactivar"; there is no "Eliminar"                                                                                             |
+| "Mostrar": "Activos", then "Inactivos", then "Todos"                       | Only active / only inactive / every venue                                                                                                                                             |
+| "Reactivar"                                                                | "Se reactivó…", no "Inactivo" mark                                                                                                                                                    |
+| Sign in as the `scorer` account and open "Estadios"                        | The list, the filter and the map links, "solo la directiva puede cambiarlos", no create, edit or (de)activate buttons                                                                 |
+| Phone view (DevTools), keyboard only                                       | Buttons and the map link full size (44 px), coordinates on one column, a numeric keyboard on a phone; the focus moves to the form heading, to a field error and to the result message |
+| Switch to English                                                          | "Venues", "New venue", "Show", "Inactive", "View on the map", "The venue … was created."                                                                                              |
+
+### 4.7 Teams (Task 16)
+
+Signed in as `board@example.com`, open "Equipos" from the navigation or the league home of `ORG`.
+Teams are never deleted, only deactivated.
+
+| Step                                                                       | Expected                                                                                                                                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the list (teams from section 3.6, if any)                          | Sorted by name; each team shows a square of each color and its identifier; a deactivated one shows "Inactivo"                             |
+| "Nuevo equipo", "Guardar" with everything empty                            | "Escribe el nombre del equipo." and "Escribe el identificador del equipo."; the focus goes to "Nombre"; nothing is sent                   |
+| Name "Leones de prueba", identifier "Leones Prueba", "Guardar"             | Error under the identifier (lowercase, digits and hyphens); nothing is sent                                                               |
+| Identifier `leones-prueba`; in "Color principal" type `#12345`, then `red` | The picker next to it does not take either value; "Guardar" shows "Escribe el color como # y seis dígitos hexadecimales…" under the field |
+| Pick a color with the picker                                               | The text field shows the same `#rrggbb`; typing a valid one (for example `#AA0000`) moves the picker                                      |
+| "Color secundario (opcional)" empty, "Guardar"                             | "Se creó el equipo «Leones de prueba».", one color square, colors stored in lowercase                                                     |
+| "Nuevo equipo" with another name and identifier `leones-prueba`            | "Ya existe un equipo con ese identificador. Elige otro." above the form; the values stay                                                  |
+| "Nuevo equipo" with "LEONES DE PRUEBA" and another identifier              | "Ya existe un equipo con ese nombre. Elige otro."                                                                                         |
+| "Editar", set "Color secundario" `#FFFFFF`, "Guardar"                      | "Se guardó…", two color squares; the body sends `colors` with both colors                                                                 |
+| "Editar", clear "Color secundario", "Guardar"                              | One color square again (the body sends `colors` with only `primary`)                                                                      |
+| "Desactivar", then "Reactivar"                                             | "Se desactivó…" with "Inactivo" in text, then "Se reactivó…"; there is no "Eliminar"                                                      |
+| Sign in as the `scorer` account and open "Equipos"                         | The list with the colors, "solo la directiva puede cambiarlos", no buttons in the list                                                    |
+| Phone view (DevTools), keyboard only                                       | Buttons and the color pickers full size (44 px); the focus moves to the form heading, to a field error and to the result message          |
+| Switch to English                                                          | "Teams", "New team", "Primary color", "Inactive", "The team … was created."                                                               |
+
+## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
 (the next run starts empty and needs the seed again).

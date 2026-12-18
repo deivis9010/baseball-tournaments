@@ -93,6 +93,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that keeps who, when, why and the values), venues (address and location, deactivated instead of
   deleted) and teams (slug given by the board, lowercase `#rrggbb` colors, deactivated instead of
   deleted). New indexes: run `sync-indexes --apply` on deploy.
+- Baseball admin screens (B1, part 3) under `/admin/leagues/:leagueId`: a league picker and league home,
+  categories (delete offers to deactivate when the category is in use), seasons with the year-end alert,
+  tournaments filtered by season with only the valid status changes, tournament settings (grouped form,
+  only the changed fields sent with a required reason, change history newest first), venues (optional
+  coordinates with a map link) and teams (colors with a color picker and a hex text). Board members
+  edit; other members see the screens read-only. Browser test steps in
+  `docs/guides/manual-testing.md`.
 
 ### Changed
 
@@ -114,6 +121,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   code.
 - Domain model: categories are a per-league catalog, seasons are annual and closed by hand, and
   tournaments have their own dates, a slug and a change history.
+
+### Fixed
+
+- Text limits count Unicode code points in every layer (`textLength` in the contracts, used by the web
+  forms, the DTO decorators `@MinTextLength`/`@MaxTextLength` and the schema `textLengthValidators`).
+  Before, a name of 60 emoji passed the web and the DTO and failed in the schema (which counted UTF-16
+  units) with the unmapped key `maxlength`; class-validator also did not count variation selectors. A
+  schema rejection now reports `minLength`/`maxLength`, like the DTO.
 
 ### Security
 

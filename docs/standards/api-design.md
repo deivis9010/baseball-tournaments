@@ -47,6 +47,11 @@ Errors follow [error-handling.md](error-handling.md): `400` validation, `401` no
   JSON bodies only, at most 100 kb.
 - Absent is not `null`: optional fields use `@IsOptionalButNotNull()` and PATCH DTOs
   `PartialType(..., { skipNullProperties: false })`, so `null` is rejected. Strings use `@Trim()`.
+- Text limits count Unicode code points (`textLength` of `contracts/core`, what `Array.from(s).length`
+  returns), the same in the web forms, the DTOs and the schemas: DTOs use `@MinTextLength`/`@MaxTextLength`
+  (`common/validation`), never class-validator's `@MinLength`/`@MaxLength`/`@Length`, and schemas use
+  `validate: textLengthValidators({ min, max })` (`common/database`), never `minlength`/`maxlength`. Both
+  report the constraint keys `minLength`/`maxLength`, so a value fails, or passes, every layer alike.
 - A `PATCH` that changes no field answers `400` with the constraint `atLeastOneField`; an empty optional
   string removes the field. The controller maps the DTO to a plain input interface for the service.
 - Output is a response DTO, never a raw Mongoose document. Internal fields (`passwordHash`, encrypted CURP,

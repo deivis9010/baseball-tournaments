@@ -1,6 +1,12 @@
 import { coreEn } from '../core/i18n/locales/en';
 import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
+import { categoriesEn } from '../features/categories/i18n/en';
+import { leaguesEn } from '../features/leagues/i18n/en';
+import { seasonsEn } from '../features/seasons/i18n/en';
+import { teamsEn } from '../features/teams/i18n/en';
+import { tournamentsEn } from '../features/tournaments/i18n/en';
+import { venuesEn } from '../features/venues/i18n/en';
 import type { Messages } from './es';
 
 /** The app's own groups, without the core ones. */
@@ -17,18 +23,23 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     admin: 'Administration',
     publicSite: 'Public site',
     account: 'My account',
+    league: 'League',
   },
   home: {
     title: 'Home',
     description: 'Soon you will find the schedule, results, standings and stats of the tournament here.',
   },
   admin: {
-    title: 'Administration',
-    description: 'Here you will manage the league, tournaments, teams and games. Coming soon.',
     notFound: {
       home: 'Go to administration',
     },
   },
+  leagues: leaguesEn,
+  categories: categoriesEn,
+  seasons: seasonsEn,
+  tournaments: tournamentsEn,
+  venues: venuesEn,
+  teams: teamsEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',

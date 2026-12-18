@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 
 export const EXAMPLE_COLLECTION = 'examples';
 export const EXAMPLE_NAME_MAX_LENGTH = 80;
@@ -20,11 +21,16 @@ export class Example {
   @Prop({ type: SchemaTypes.ObjectId, required: true })
   organizationId!: Types.ObjectId;
 
-  @Prop({ type: String, required: true, trim: true, minlength: 1, maxlength: EXAMPLE_NAME_MAX_LENGTH })
+  @Prop({
+    type: String,
+    required: true,
+    trim: true,
+    validate: textLengthValidators({ min: 1, max: EXAMPLE_NAME_MAX_LENGTH }),
+  })
   name!: string;
 
-  /** Absent when there is none; `minlength: 1` keeps an empty string out of the database. */
-  @Prop({ type: String, minlength: 1, maxlength: EXAMPLE_DESCRIPTION_MAX_LENGTH })
+  /** Absent when there is none; `textLengthValidators({ min: 1 })` keeps an empty string out of the database. */
+  @Prop({ type: String, validate: textLengthValidators({ min: 1, max: EXAMPLE_DESCRIPTION_MAX_LENGTH }) })
   description?: string;
 }
 

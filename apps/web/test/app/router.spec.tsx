@@ -3,11 +3,11 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createFakeSession } from '../helpers/fake-session';
-import { buildMe } from '../builders/me-response';
+import { buildMeWithTwoLeagues } from '../builders/me-response';
 import { renderAppRoute } from './render-app-route';
 
 function signedIn() {
-  return createFakeSession({ me: buildMe() }).controller;
+  return createFakeSession({ me: buildMeWithTwoLeagues() }).controller;
 }
 
 describe('app routes', () => {
@@ -58,7 +58,7 @@ describe('app routes', () => {
   it('renders /admin inside the administration layout', async () => {
     renderAppRoute('/admin', 'es', signedIn());
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Administración' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Elige una liga' });
 
     expect(within(screen.getByRole('banner')).getByText('Área de administración')).toBeInTheDocument();
     expect(heading).toBeInTheDocument();
@@ -94,9 +94,9 @@ describe('app routes', () => {
   it('sets the tab title of the administration home', async () => {
     renderAppRoute('/admin', 'en', signedIn());
 
-    await screen.findByRole('heading', { level: 1, name: 'Administration' });
+    await screen.findByRole('heading', { level: 1, name: 'Choose a league' });
 
-    expect(document.title).toBe('Administration — Pokbol');
+    expect(document.title).toBe('Choose a league — Pokbol');
   });
 
   it('translates the tab title when the language changes', async () => {
@@ -123,6 +123,6 @@ describe('app routes', () => {
 
     await user.click(within(nav).getByRole('link', { name: 'Administración' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Administración' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Elige una liga' })).toHaveFocus();
   });
 });

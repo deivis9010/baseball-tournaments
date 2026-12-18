@@ -11,10 +11,10 @@ import {
   IsOptional,
   IsString,
   Max,
-  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { GameTiebreakDto } from './game-tiebreak.dto';
 import { RosterDeadlineDto } from './roster-deadline.dto';
@@ -118,7 +118,7 @@ export class TournamentSettingsChangesDto implements TournamentSettingsChanges {
   @ArrayMaxSize(SETTINGS_LIMITS.standingsTiebreakers.maxItems)
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
-  @MaxLength(SETTINGS_LIMITS.standingsTiebreakers.maxLength, { each: true })
+  @MaxTextLength(SETTINGS_LIMITS.standingsTiebreakers.maxLength, { each: true })
   readonly standingsTiebreakers?: string[];
 }
 

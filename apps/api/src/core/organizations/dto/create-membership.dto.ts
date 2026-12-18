@@ -1,7 +1,8 @@
 import type { CreateMembershipRequest, MembershipScope } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsMongoId, IsNotEmpty, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { IsMongoId, IsNotEmpty, IsString, Matches, ValidateNested } from 'class-validator';
+import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import type { CreateMembershipInput } from '../organizations.types';
@@ -38,7 +39,7 @@ export class CreateMembershipDto implements CreateMembershipRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(MEMBERSHIP_ROLE_MAX_LENGTH)
+  @MaxTextLength(MEMBERSHIP_ROLE_MAX_LENGTH)
   readonly role!: string;
 
   @ApiPropertyOptional({

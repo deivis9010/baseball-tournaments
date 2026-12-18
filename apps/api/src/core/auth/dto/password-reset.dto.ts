@@ -4,7 +4,8 @@ import {
   type PasswordResetRequest,
 } from '@baseball-tournaments/contracts/core';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsString } from 'class-validator';
+import { MaxTextLength, MinTextLength } from '../../../common/validation/text-length.decorator';
 import type { PasswordResetInput } from '../password-setup.types';
 
 /** Longest token accepted by the DTO; a real one is 43 characters, the service checks the exact shape. */
@@ -19,13 +20,14 @@ export const PASSWORD_SETUP_TOKEN_MAX_LENGTH = 256;
 export class PasswordResetDto implements PasswordResetRequest {
   @ApiProperty({ description: 'Token of the setup link (from the `#token=` fragment of the web link).' })
   @IsString()
-  @Length(1, PASSWORD_SETUP_TOKEN_MAX_LENGTH)
+  @MinTextLength(1)
+  @MaxTextLength(PASSWORD_SETUP_TOKEN_MAX_LENGTH)
   readonly token!: string;
 
   @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, format: 'password' })
   @IsString()
-  @MinLength(PASSWORD_MIN_LENGTH)
-  @MaxLength(PASSWORD_MAX_LENGTH)
+  @MinTextLength(PASSWORD_MIN_LENGTH)
+  @MaxTextLength(PASSWORD_MAX_LENGTH)
   readonly newPassword!: string;
 }
 

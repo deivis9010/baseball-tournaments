@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-14. Phase: **generic base done** (milestones H0–H7). Next: the baseball domain.
+Updated: 2026-12-17. Phase: **domain base done** (B1). Next: the next baseball module.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -69,20 +69,29 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   password change, reload and sign out checked on the public URL. Steps and the problems met:
   [deploy guide](guides/deploy.md). Decisions in [ADR 0011](decisions/0011-demo-deployment.md).
 
+- **B1 — Domain base** (2026-12-17): baseball error codes, categories (per-league catalog), seasons,
+  tournaments with settings, venues and teams. Docs in [docs/domain](domain/). Three pull requests:
+  - PR1 (#21, tasks 1–5): domain docs, ADR 0012 and domain error codes, baseball contracts, the API
+    domain base (`BaseballModule`, `LeagueContextService`), web domain error texts and organization
+    names in `GET /api/me`.
+  - PR2 (#22, tasks 6–11): API modules for categories, seasons, tournaments with settings, venues and
+    teams, with an OWASP review of the five modules. The new collections and indexes need
+    `sync-indexes --apply` in production (`autoIndex` is off there).
+  - PR3 (tasks 12–16): admin screens for the league, categories, seasons, tournaments, tournament
+    settings, venues and teams; text lengths counted in code points in the web, DTOs and schemas.
+    Browser steps in [manual testing](guides/manual-testing.md).
+  - Deferred: the team logo (needs file storage) and the public portal.
+
 ## In progress
 
-- **B1 — Domain base**: baseball error codes, categories (per-league catalog), seasons, tournaments with
-  settings, venues and teams. Docs in [docs/domain](domain/). Three pull requests:
-  - PR1 (tasks 1–5, in review): domain docs, ADR 0012 and domain error codes, baseball contracts, the
-    API domain base (`BaseballModule`, `LeagueContextService`), web domain error texts and organization
-    names in `GET /api/me`.
-  - PR2 (tasks 6–11, done): API modules for categories, seasons, tournaments with settings, venues and
-    teams, with an OWASP review of the five modules. The team logo is deferred until there is file
-    storage. The new collections and indexes need `sync-indexes --apply` on deploy after PR2 is merged
-    (production runs with `autoIndex` off).
-  - PR3 (tasks 12–16): admin screens.
+- Nothing. Next iteration to be planned as vertical slices (API and screen in each task).
 
 ## Pending (deferred on purpose)
+
+- **Production indexes for B1:** PR2 was merged on 2026-12-16. Run `sync-indexes --apply` against
+  production before the B1 screens are used there.
+- The web reads the leagues and roles from `GET /api/me` once per session, so a role change shows after
+  the next sign in. Only what the UI offers is stale: the API checks the role on every request.
 
 - **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
   module that stores sensitive personal data (players' CURP). It must exist before any such field is
@@ -144,9 +153,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------ |
-| Domain    | First baseball module ([docs/domain](domain/)); field encryption before any CURP is stored |
+| Milestone | Content                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------- |
+| Domain    | Next baseball module ([docs/domain](domain/)); field encryption before any CURP is stored |
 
 ## Open questions with the league
 
