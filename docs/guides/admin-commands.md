@@ -6,7 +6,7 @@ get back in when no super admin can sign in, and build the MongoDB indexes in pr
 `apps/api/src/password-link.ts` and `apps/api/src/sync-indexes.ts`.
 
 All three run on the built API (`dist`), with the same environment as the API (`MONGODB_URI`,
-`JWT_ACCESS_SECRET`... are validated the same way), plus their own variables, which the API never
+`JWT_ACCESS_SECRET`, the `FIELD_*` keys... are validated the same way), plus their own variables, which the API never
 reads. They print no logs: stdout carries only the result, stderr the reason of a failure. None
 ever prints a password or the connection string, and no error shows a value of the environment.
 
@@ -56,7 +56,8 @@ the double-key guard, and Render's free plan has no shell or one-off jobs anyway
 ```bash
 read -rs SEED_ADMIN_PASSWORD && export SEED_ADMIN_PASSWORD   # type it; nothing is shown
 export SEED_ADMIN_EMAIL=admin@example.com CLI_ALLOW_PRODUCTION=true
-# plus MONGODB_URI, NODE_ENV=production, CORS_ORIGINS and a throwaway JWT_ACCESS_SECRET
+# plus MONGODB_URI, NODE_ENV=production, CORS_ORIGINS, a throwaway JWT_ACCESS_SECRET and throwaway
+# FIELD_* keys (see deploy guide, step 4.5)
 npm run seed -w @baseball-tournaments/api -- --allow-production
 unset SEED_ADMIN_PASSWORD SEED_ADMIN_EMAIL CLI_ALLOW_PRODUCTION
 ```
@@ -118,9 +119,12 @@ npm ci --ignore-scripts && npm run build:contracts && npm run build -w @baseball
 read -rs MONGODB_URI && export MONGODB_URI   # paste the Atlas URI; nothing is shown
 export NODE_ENV=production CLI_ALLOW_PRODUCTION=true
 export JWT_ACCESS_SECRET=<any 32+ characters> CORS_ORIGINS=<https://app.example.com>
+export FIELD_ENCRYPTION_KEYS=k1:<throwaway 32-byte base64 key> FIELD_ENCRYPTION_ACTIVE_KEY_ID=k1
+export FIELD_FINGERPRINT_KEY=<another throwaway 32-byte base64 key>
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production           # diff
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production --apply   # sync
 unset MONGODB_URI NODE_ENV CLI_ALLOW_PRODUCTION JWT_ACCESS_SECRET CORS_ORIGINS
+unset FIELD_ENCRYPTION_KEYS FIELD_ENCRYPTION_ACTIVE_KEY_ID FIELD_FINGERPRINT_KEY
 ```
 
 ```powershell
@@ -128,9 +132,12 @@ npm ci --ignore-scripts; npm run build:contracts; npm run build -w @baseball-tou
 $env:MONGODB_URI = Read-Host -MaskInput 'Atlas URI'   # PowerShell 7.1+; nothing is shown
 $env:NODE_ENV = 'production'; $env:CLI_ALLOW_PRODUCTION = 'true'
 $env:JWT_ACCESS_SECRET = '<any 32+ characters>'; $env:CORS_ORIGINS = '<https://app.example.com>'
+$env:FIELD_ENCRYPTION_KEYS = 'k1:<throwaway 32-byte base64 key>'; $env:FIELD_ENCRYPTION_ACTIVE_KEY_ID = 'k1'
+$env:FIELD_FINGERPRINT_KEY = '<another throwaway 32-byte base64 key>'
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production           # diff
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production --apply   # sync
 Remove-Item Env:MONGODB_URI, Env:NODE_ENV, Env:CLI_ALLOW_PRODUCTION, Env:JWT_ACCESS_SECRET, Env:CORS_ORIGINS
+Remove-Item Env:FIELD_ENCRYPTION_KEYS, Env:FIELD_ENCRYPTION_ACTIVE_KEY_ID, Env:FIELD_FINGERPRINT_KEY
 ```
 
 The command validates the whole API environment, as the other commands do, so the other required

@@ -14,6 +14,9 @@ Use made-up data only (the repo is public): emails such as `board@example.com`, 
 2. Install and build: `npm ci` and `npm run build:contracts`.
 3. Create `apps/api/.env` from `apps/api/.env.example` (never commit it):
    - `JWT_ACCESS_SECRET`: generate one with the command in the example file.
+   - `FIELD_ENCRYPTION_KEYS`, `FIELD_ENCRYPTION_ACTIVE_KEY_ID` and `FIELD_FINGERPRINT_KEY`: the
+     placeholders of the example file work locally (an existing `.env` needs them added, or the API
+     does not start); generate your own with the command in the example file if you prefer.
    - `AUTH_COOKIE_SECURE=false` (local plain HTTP).
    - `SEED_ADMIN_EMAIL=admin@example.com` and a `SEED_ADMIN_PASSWORD` of 12+ characters.
 4. Create the first super admin and the example organization:

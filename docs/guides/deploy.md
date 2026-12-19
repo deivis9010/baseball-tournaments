@@ -47,6 +47,9 @@ No values here; how to generate the secrets is in [step 3](#3-generate-secrets).
 |                  | `MONGODB_URI`                                                     | Render dashboard (`sync: false`)                                   | Yes    | Atlas `mongodb+srv://` URI of `<db-user>`, with `/<app-db>` as path                                                                                                  |
 |                  | `CORS_ORIGINS`                                                    | Render dashboard (`sync: false`)                                   | No     | `https://<project>.pages.dev` (exact origin, no trailing slash). Also used by the CSRF check of refresh and logout                                                   |
 |                  | `EDGE_PROXY_SECRET`                                               | Render dashboard (`sync: false`)                                   | Yes    | Same value as on Pages. Optional for the schema, required for this deploy                                                                                            |
+|                  | `FIELD_ENCRYPTION_KEYS`                                           | Render dashboard (`sync: false`)                                   | Yes    | Keyring `id:base64`, each key 32 bytes ([ADR 0014](../decisions/0014-field-encryption.md)). Back it up outside Render: losing it loses every encrypted CURP          |
+|                  | `FIELD_ENCRYPTION_ACTIVE_KEY_ID`                                  | Render dashboard (`sync: false`)                                   | No     | Id of the keyring entry that encrypts new values (`k1` at first)                                                                                                     |
+|                  | `FIELD_FINGERPRINT_KEY`                                           | Render dashboard (`sync: false`)                                   | Yes    | HMAC key of the CURP blind index, 32 bytes, unlike every encryption key. Back it up like the keyring                                                                 |
 |                  | Others (`PORT`, limits...)                                        | Not set                                                            | No     | Defaults of `apps/api/.env.example`. Render sets `PORT` itself                                                                                                       |
 | Cloudflare Pages | `NODE_VERSION`                                                    | Pages project, Production environment                              | No     | `24` (build). The build image defaults to an older Node, and `engine-strict` makes `npm ci` fail                                                                     |
 |                  | `SKIP_DEPENDENCY_INSTALL`                                         | Pages project, Production environment                              | No     | `true`: Pages must not install on its own in `apps/web` (no lock file there); only the `npm ci` of the build command installs                                        |
@@ -79,6 +82,32 @@ node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('b
 
 Do not store it in a file or a note. If it is lost, generate a new one and set it in both places
 ([rotation](#7-rotation)).
+
+### Field encryption keys
+
+The CURP is stored encrypted ([ADR 0014](../decisions/0014-field-encryption.md)). Generate two
+different keys of 256 random bits each: the first encryption key and the fingerprint key.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Each value is 44 characters of standard base64 ending in `=`. Unlike `EDGE_PROXY_SECRET`, **these keys
+must be backed up**: whoever loses them loses every encrypted CURP, and Render is not a backup. Before
+setting them on Render, save each one in the owner's password manager (one entry per environment, with
+its id, for example `k1`), not in a file, a note or a screenshot. The variables are:
+
+- `FIELD_ENCRYPTION_KEYS` = `k1:<first key>` (later `k1:<old key>,k2:<new key>`, see
+  [rotation](#7-rotation));
+- `FIELD_ENCRYPTION_ACTIVE_KEY_ID` = `k1`;
+- `FIELD_FINGERPRINT_KEY` = `<second key>`.
+
+The API refuses to start if any is missing or malformed, if both keys are equal, or if a `change-me`
+placeholder of `.env.example` reaches production.
+
+**On a deploy that already runs** (created before B2): add the three variables in the service's
+**Environment** page before merging the change that requires them. Otherwise the new deploy fails at
+startup (Render keeps the previous one live) until they are set and the service is redeployed.
 
 ## 4. First deploy
 
@@ -189,9 +218,10 @@ workspace: give it access to this repository only.
 
 1. **+ New → Blueprint**, connect the repository.
 2. **Blueprint Name** `<project>`, **Branch** `main`, **Blueprint Path** empty (`render.yaml`).
-3. Render asks for the three `sync: false` values **only now, when the Blueprint is created**:
+3. Render asks for the `sync: false` values **only now, when the Blueprint is created**:
    `MONGODB_URI` (4.2), `CORS_ORIGINS` = `https://<project>.pages.dev` (exact origin, no trailing
-   slash) and `EDGE_PROXY_SECRET` (4.3). Later changes are made in the service's **Environment** page
+   slash), `EDGE_PROXY_SECRET` (4.3) and the three field encryption variables
+   ([step 3](#field-encryption-keys), backed up first). Later changes are made in the service's **Environment** page
    (**Save, rebuild and deploy**), never in `render.yaml`. If it asks for a card, stop: the plan in
    `render.yaml` is `free`.
 4. **Deploy Blueprint**. The first build (5 to 10 minutes) runs
@@ -231,8 +261,8 @@ Rules for this step:
 - Stop the processes that lock `node_modules` first ([4.0](#40-your-machine-windows)).
 - Secrets live only in shell variables, typed without echo, and are cleared at the end. Never put them
   in a file, on the command line, or on Render.
-- The commands validate the whole API environment. `JWT_ACCESS_SECRET` must be present but is not used
-  by them: use a throwaway local value, not Render's secret.
+- The commands validate the whole API environment. `JWT_ACCESS_SECRET` and the three `FIELD_*` keys
+  must be present but are not used by them: use throwaway local values, not Render's secrets.
 
 Bash (Git Bash, macOS, Linux):
 
@@ -245,6 +275,9 @@ read -rs MONGODB_URI && export MONGODB_URI            # paste the Atlas URI; not
 case "$MONGODB_URI" in */<app-db>|*/<app-db>\?*) echo "URI ok" ;; *) echo "URI has no /<app-db>" ;; esac
 export NODE_ENV=production CLI_ALLOW_PRODUCTION=true CORS_ORIGINS=https://<project>.pages.dev
 export JWT_ACCESS_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64url'))")"
+export FIELD_ENCRYPTION_KEYS="k1:$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))")"
+export FIELD_ENCRYPTION_ACTIVE_KEY_ID=k1
+export FIELD_FINGERPRINT_KEY="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))")"
 
 # Indexes: diff, read it, apply, diff again (last line: "All indexes in sync")
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production
@@ -257,6 +290,7 @@ read -rs SEED_ADMIN_PASSWORD && export SEED_ADMIN_PASSWORD   # type it; nothing 
 npm run seed -w @baseball-tournaments/api -- --allow-production
 
 unset MONGODB_URI NODE_ENV CLI_ALLOW_PRODUCTION CORS_ORIGINS JWT_ACCESS_SECRET SEED_ADMIN_EMAIL SEED_ADMIN_PASSWORD
+unset FIELD_ENCRYPTION_KEYS FIELD_ENCRYPTION_ACTIVE_KEY_ID FIELD_FINGERPRINT_KEY
 ```
 
 PowerShell 7.1 or later (`-MaskInput`):
@@ -269,6 +303,9 @@ npm ci --ignore-scripts; npm run build:contracts; npm run build -w @baseball-tou
 $env:MONGODB_URI = Read-Host -MaskInput 'Atlas URI'   # nothing is shown
 $env:NODE_ENV = 'production'; $env:CLI_ALLOW_PRODUCTION = 'true'; $env:CORS_ORIGINS = 'https://<project>.pages.dev'
 $env:JWT_ACCESS_SECRET = node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64url'))"
+$env:FIELD_ENCRYPTION_KEYS = 'k1:' + (node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))")
+$env:FIELD_ENCRYPTION_ACTIVE_KEY_ID = 'k1'
+$env:FIELD_FINGERPRINT_KEY = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))"
 
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production
 npm run sync-indexes -w @baseball-tournaments/api -- --allow-production --apply
@@ -279,6 +316,7 @@ $env:SEED_ADMIN_PASSWORD = Read-Host -MaskInput 'Admin password'
 npm run seed -w @baseball-tournaments/api -- --allow-production
 
 Remove-Item Env:MONGODB_URI, Env:NODE_ENV, Env:CLI_ALLOW_PRODUCTION, Env:CORS_ORIGINS, Env:JWT_ACCESS_SECRET, Env:SEED_ADMIN_EMAIL, Env:SEED_ADMIN_PASSWORD
+Remove-Item Env:FIELD_ENCRYPTION_KEYS, Env:FIELD_ENCRYPTION_ACTIVE_KEY_ID, Env:FIELD_FINGERPRINT_KEY
 ```
 
 On the first run the diff lists every index as `to create` (no collections yet); `--apply` creates
@@ -369,6 +407,18 @@ Rotate on any suspicion of a leak, and when someone who knew a value leaves.
   access token on their next request through the cookie and usually notice nothing. Ending every
   session at once is not possible with a variable: there is no command for it yet; per account,
   deactivating it or a password reset revokes its sessions.
+- **Field encryption key** (`FIELD_ENCRYPTION_KEYS`). Old keys stay in the keyring, so nothing
+  encrypted before is lost and users notice nothing:
+  1. Generate a new key ([step 3](#field-encryption-keys)) and save it in the password manager as `k2`.
+  2. Render → Environment: append it to the keyring, `FIELD_ENCRYPTION_KEYS` = `k1:<old key>,k2:<new key>`,
+     and set `FIELD_ENCRYPTION_ACTIVE_KEY_ID` = `k2` → "Save and deploy" (the change applies only after
+     the redeploy). New values are encrypted with `k2`; values encrypted with `k1` still decrypt.
+  3. Keep `k1` in the keyring and in the password manager: there is no re-encryption command yet, so
+     removing it would make every value it encrypted unreadable.
+- **`FIELD_FINGERPRINT_KEY`.** Do not rotate it yet: a new key changes every CURP fingerprint, so the
+  unique index and the search stop finding existing players until every fingerprint is recomputed, and
+  that command does not exist yet ([ADR 0014](../decisions/0014-field-encryption.md)). If it leaks,
+  the CURPs stay encrypted; plan the recompute command before replacing it.
 - **Atlas password.** Atlas → Database Access → edit `<db-user>` → new autogenerated password → update
   `MONGODB_URI` on Render with "Save and deploy". The running instance loses access as soon as the old
   password is gone, so expect a short outage, or create a second user first, switch Render to it and
@@ -389,17 +439,18 @@ Rotate on any suspicion of a leak, and when someone who knew a value leaves.
 
 ## 9. Troubleshooting
 
-| Symptom                                                                                 | Likely cause and fix                                                                                                                                                           |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `403 CSRF_CHECK_FAILED` on `/api/auth/refresh` or logout; session lost on reload        | The page's `Origin` is not in `CORS_ORIGINS`: exact `https://<project>.pages.dev`, no trailing slash, the custom domain added if one is used. Fix on Render and deploy         |
-| `503 SERVICE_UNAVAILABLE` from `/api/*` at once, API healthy                            | The Pages Function has no valid `API_ORIGIN` or `EDGE_PROXY_SECRET` (missing, not https, has a path, secret under 32 characters). Set them in Production and redeploy Pages    |
-| `502 SERVICE_UNAVAILABLE` from `/api/*`                                                 | The Function cannot reach Render: service asleep (retry after the cold start), down or failing to start. Check the Render logs and `https://<service>.onrender.com/api/health` |
-| `sync-indexes` prints `not authorized on test` for every model; health says `mongo: up` | `MONGODB_URI` has no `/<app-db>` path, so the driver uses the database `test`. Add the path on Render and in your shell ([4.2](#42-mongodb-atlas))                             |
-| `npm ci` fails on Windows with `EPERM ... unlink ... .node`                             | A running process (VS Code Jest runner, ESLint server) holds a native addon of `node_modules`. Stop it ([4.0](#40-your-machine-windows))                                       |
-| `No such file or directory` for a Windows path in bash                                  | The terminal is WSL bash (`/mnt/c/...`). Use Git Bash (`MINGW64`) ([4.0](#40-your-machine-windows))                                                                            |
-| The Cloudflare screen asks for a **Deploy command**                                     | That is the Workers flow, not Pages. Use the direct Pages URL of [4.1](#41-cloudflare-pages-project-web)                                                                       |
-| `503` from `/api/health` itself                                                         | The API runs but MongoDB is unreachable: URI, `<db-user>` rights, Atlas network access                                                                                         |
-| `429` for every user at once on sign in                                                 | `EDGE_PROXY_SECRET` missing on Render (startup warning) or different on Render and Pages: all users share one bucket. Set the same value in both and deploy both               |
-| API does not start; deploy fails at the health check                                    | Render logs show `Invalid environment variables: <NAME> (<constraint>)`. Fix that variable; values are never printed                                                           |
-| Build fails on Pages                                                                    | Wrong root directory or build command, Node version, or an automatic dependency install (see [4.1](#41-cloudflare-pages-project-web))                                          |
-| `sync-indexes` or `seed` exits `1` at once                                              | Missing production key (`CLI_ALLOW_PRODUCTION=true` and `--allow-production`) or an invalid variable; stderr names it                                                          |
+| Symptom                                                                                       | Likely cause and fix                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `403 CSRF_CHECK_FAILED` on `/api/auth/refresh` or logout; session lost on reload              | The page's `Origin` is not in `CORS_ORIGINS`: exact `https://<project>.pages.dev`, no trailing slash, the custom domain added if one is used. Fix on Render and deploy         |
+| `503 SERVICE_UNAVAILABLE` from `/api/*` at once, API healthy                                  | The Pages Function has no valid `API_ORIGIN` or `EDGE_PROXY_SECRET` (missing, not https, has a path, secret under 32 characters). Set them in Production and redeploy Pages    |
+| `502 SERVICE_UNAVAILABLE` from `/api/*`                                                       | The Function cannot reach Render: service asleep (retry after the cold start), down or failing to start. Check the Render logs and `https://<service>.onrender.com/api/health` |
+| `sync-indexes` prints `not authorized on test` for every model; health says `mongo: up`       | `MONGODB_URI` has no `/<app-db>` path, so the driver uses the database `test`. Add the path on Render and in your shell ([4.2](#42-mongodb-atlas))                             |
+| `npm ci` fails on Windows with `EPERM ... unlink ... .node`                                   | A running process (VS Code Jest runner, ESLint server) holds a native addon of `node_modules`. Stop it ([4.0](#40-your-machine-windows))                                       |
+| `No such file or directory` for a Windows path in bash                                        | The terminal is WSL bash (`/mnt/c/...`). Use Git Bash (`MINGW64`) ([4.0](#40-your-machine-windows))                                                                            |
+| The Cloudflare screen asks for a **Deploy command**                                           | That is the Workers flow, not Pages. Use the direct Pages URL of [4.1](#41-cloudflare-pages-project-web)                                                                       |
+| `503` from `/api/health` itself                                                               | The API runs but MongoDB is unreachable: URI, `<db-user>` rights, Atlas network access                                                                                         |
+| `429` for every user at once on sign in                                                       | `EDGE_PROXY_SECRET` missing on Render (startup warning) or different on Render and Pages: all users share one bucket. Set the same value in both and deploy both               |
+| API does not start; deploy fails at the health check                                          | Render logs show `Invalid environment variables: <NAME> (<constraint>)`. Fix that variable; values are never printed                                                           |
+| `FIELD_ENCRYPTION_KEYS (keyNot32Bytes)` or `FIELD_FINGERPRINT_KEY (keyNot32Bytes)` at startup | A key is not 44 characters of standard base64 (32 bytes): copied incompletely, base64url instead of base64, or with spaces. Take it again from the password manager            |
+| Build fails on Pages                                                                          | Wrong root directory or build command, Node version, or an automatic dependency install (see [4.1](#41-cloudflare-pages-project-web))                                          |
+| `sync-indexes` or `seed` exits `1` at once                                                    | Missing production key (`CLI_ALLOW_PRODUCTION=true` and `--allow-production`) or an invalid variable; stderr names it                                                          |

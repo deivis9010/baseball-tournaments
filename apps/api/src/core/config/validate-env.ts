@@ -1,6 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { DEFAULT_DEV_CORS_ORIGINS, EnvSchema } from './env.schema';
+import { fieldEncryptionEnvErrors } from './field-encryption-keys';
 
 /** Prefix of the placeholder secret of `.env.example`; production refuses to start with it. */
 export const PLACEHOLDER_SECRET_PREFIX = 'change-me';
@@ -26,6 +27,7 @@ function crossFieldErrors(env: EnvSchema): string[] {
   if (env.REFRESH_TOKEN_IDLE_DAYS > env.REFRESH_TOKEN_MAX_DAYS) {
     errors.push('REFRESH_TOKEN_IDLE_DAYS (notAboveRefreshTokenMaxDays)');
   }
+  errors.push(...fieldEncryptionEnvErrors(env, isProduction));
   return errors;
 }
 
