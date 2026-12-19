@@ -11,7 +11,8 @@
   font-weight: 600;
 }
 
-.action-button .action-icon {
+/* Every action icon has a fixed size, also outside a button (in a card or a link). */
+.action-icon {
   width: 1.25rem;
   height: 1.25rem;
 }
