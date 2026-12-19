@@ -1,3 +1,5 @@
+import './alert-icon.css';
+
 export interface AlertIconProps {
   variant: 'success' | 'warning';
 }

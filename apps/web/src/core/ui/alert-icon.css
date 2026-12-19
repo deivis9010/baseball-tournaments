@@ -1,0 +1,6 @@
+/* The icon of a notice. It has a fixed size: an SVG without one fills the width of its flex row. */
+.alert-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+}
