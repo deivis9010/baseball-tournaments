@@ -35,17 +35,25 @@ partial matches.
   the key that encrypts new values; the other keys only decrypt. Rotation: add `k2`, make it active,
   keep `k1` until every value has been re-encrypted (a re-encryption command is future work).
 - **Blind index for exact search and uniqueness.** A separate key, `FIELD_FINGERPRINT_KEY` (32 bytes,
-  different from every encryption key), computes `HMAC-SHA256(key, purpose ‖ tenant ‖ normalized
-value)`. The `purpose` string separates domains (the CURP fingerprint never equals the fingerprint of
-  another field with the same value), and the caller adds the tenant (for example the `leagueId`), so
-  the same CURP in two leagues gives unrelated fingerprints. The unique index and the search use the
-  fingerprint, never the plain value.
+  different from every encryption key), computes
+  `HMAC-SHA256(key, u32be(byteLength(purpose)) ‖ purpose ‖ value)`, output in base64url. The 4-byte
+  big-endian prefix holds the UTF-8 byte length of `purpose`, so the boundary between `purpose` and
+  `value` is unambiguous whatever they contain (`('a', 'bc')` and `('ab', 'c')` differ). The `purpose`
+  is not empty; it separates domains (the CURP fingerprint never equals the fingerprint of another
+  field with the same value) and carries the tenant, for example `player.curp:<leagueId>`, so the same
+  CURP in two leagues gives unrelated fingerprints. The caller normalizes the value first. The unique
+  index and the search use the fingerprint, never the plain value.
+- **Fail closed.** Empty plaintext and empty AAD are rejected (an absent value is stored as absent, not
+  encrypted). Any decryption failure (malformed value, unknown key id, wrong AAD, tampered IV,
+  ciphertext or tag) throws the same generic `INTERNAL_ERROR` without details or a chained cause.
+  `needsReEncryption` also throws on a malformed value or an unknown key id instead of hiding corrupt
+  data behind `false`.
 - **Fingerprint key rotation recomputes every fingerprint.** There is no keyring for the fingerprint key:
   a new key changes every fingerprint, so rotating it needs a command that decrypts and recomputes them
   all. Deferred; no such command exists yet, so the key is not rotated casually.
 - **Configuration is validated at startup** (`validateEnv`): the three variables are required in every
-  environment; the API refuses to start on a malformed keyring, a duplicated id, a key that is not
-  32 bytes, an active id outside the keyring, a fingerprint key equal to an encryption key, or, in
+  environment; the API refuses to start on a malformed keyring, a duplicated id, the same key under
+  two ids, a key that is not 32 bytes, an active id outside the keyring, a fingerprint key equal to an encryption key, or, in
   production, the `change-me` placeholders of `.env.example` (those keys decode to text starting with
   `change-me`). Errors name the variable and the constraint, never the value. The parsed keys are
   exposed by `AppConfigService.fieldEncryption` in private fields, out of JSON and `util.inspect`, and
@@ -79,6 +87,8 @@ value)`. The `purpose` string separates domains (the CURP fingerprint never equa
 - Every environment needs the three variables, including tests and the admin commands (they validate
   the whole API environment). Test and `.env.example` values are fake.
 - Searches on encrypted fields are exact only (by fingerprint); no partial or sorted queries on them.
-- The encryption service and the CURP fields come in the next tasks of B2; a re-encryption and a
+- The encryption service lives in `core/crypto` (`FieldEncryptionService`, `CryptoModule`, not global:
+  each module that handles encrypted fields imports it explicitly). The CURP fields come in the next
+  tasks of B2; a re-encryption and a
   fingerprint recompute command are future work.
 - Reading a CURP in clear is an explicit decrypt call, easy to audit and to keep out of responses.

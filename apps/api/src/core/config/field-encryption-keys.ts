@@ -19,7 +19,7 @@ const PLACEHOLDER_KEY_MARKER = Buffer.from('change-me', 'utf8');
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /** Why a keyring was rejected, used as the constraint name of the env error. */
-export type KeyringConstraint = 'malformedEntry' | 'invalidKeyId' | 'duplicateKeyId' | 'keyNot32Bytes';
+export type KeyringConstraint = 'malformedEntry' | 'invalidKeyId' | 'duplicateKeyId' | 'duplicateKey' | 'keyNot32Bytes';
 
 export type KeyringParseResult =
   | { readonly ok: true; readonly keys: ReadonlyMap<string, Buffer> }
@@ -55,9 +55,16 @@ export function parseFieldKeyring(value: string): KeyringParseResult {
     const key = decodeFieldKey(entry.slice(separator + 1));
     if (!FIELD_KEY_ID_PATTERN.test(id)) constraints.add('invalidKeyId');
     else if (keys.has(id)) constraints.add('duplicateKeyId');
-    if (key === undefined) constraints.add('keyNot32Bytes');
+    if (key === undefined) {
+      constraints.add('keyNot32Bytes');
+      continue;
+    }
+    // The same key under two ids: a rotation that did not really change the key.
+    if ([...keys].some(([otherId, other]) => otherId !== id && other.equals(key))) {
+      constraints.add('duplicateKey');
+    }
     // On any error the map is discarded, so the last entry winning on a duplicate does not matter.
-    else keys.set(id, key);
+    keys.set(id, key);
   }
 
   // A keyring of commas only: not caught by `IsNotEmpty`, and it has no key at all.

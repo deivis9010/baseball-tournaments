@@ -472,6 +472,7 @@ describe('validateEnv', () => {
       ['an id with capitals', `K1:${FAKE_FIELD_KEY_1}`, 'invalidKeyId'],
       ['an id longer than 16 characters', `${'k'.repeat(17)}:${FAKE_FIELD_KEY_1}`, 'invalidKeyId'],
       ['a duplicated id', `k1:${FAKE_FIELD_KEY_1},k1:${FAKE_FIELD_KEY_2}`, 'duplicateKeyId'],
+      ['the same key under two ids', `k1:${FAKE_FIELD_KEY_1},k2:${FAKE_FIELD_KEY_1}`, 'duplicateKey'],
       ['a key shorter than 32 bytes', `k1:${shortKey}`, 'keyNot32Bytes'],
       ['a key that is not base64', `k1:${'*'.repeat(44)}`, 'keyNot32Bytes'],
       ['an unpadded key', `k1:${FAKE_FIELD_KEY_1.replace(/=+$/, '')}`, 'keyNot32Bytes'],
