@@ -573,9 +573,9 @@ describe('validateEnv', () => {
 
     it('accepts the placeholder keys of .env.example outside production and refuses them in production', () => {
       const example = {
-        FIELD_ENCRYPTION_KEYS: 'k1:Y2hhbmdlLW1lLWZpZWxkLWVuY3J5cHRpb24ta2V5LTE=',
+        FIELD_ENCRYPTION_KEYS: `k1:${fakeFieldKey('change-me-field-encryption-key-1')}`,
         FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'k1',
-        FIELD_FINGERPRINT_KEY: 'Y2hhbmdlLW1lLWZpbmdlcnByaW50LWtleS14eHh4eHg=',
+        FIELD_FINGERPRINT_KEY: fakeFieldKey('change-me-fingerprint-key-xxxxxx'),
       };
 
       const inDevelopment = (): unknown => validateEnv(buildRawEnv(example));
