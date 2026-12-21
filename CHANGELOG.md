@@ -108,6 +108,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   within a group, and two looks only (a solid primary for the main action of a screen, an outline for the
   rest). Account, sign-in, error and admin screens use it too. The league home lists its sections as cards
   with an icon each.
+- Field encryption base (B2, part 1): `FieldEncryptionService` in `core/crypto` (AES-256-GCM bound to its
+  record, a keyring that allows rotation, and an HMAC fingerprint for unique indexes and exact search),
+  CURP helpers in the contracts (normalize, validate, mask) and CURP fields redacted from the logs. No
+  CURP is stored yet. The API now requires `FIELD_ENCRYPTION_KEYS`, `FIELD_ENCRYPTION_ACTIVE_KEY_ID` and
+  `FIELD_FINGERPRINT_KEY` in every environment and does not start without them.
+- ADR 0014: field encryption.
 
 ### Changed
 
