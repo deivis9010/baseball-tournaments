@@ -42,3 +42,11 @@ services:
         sync: false
       - key: EDGE_PROXY_SECRET
         sync: false
+      # Field encryption keys (ADR 0014): generated on the owner's machine and backed up in a password
+      # manager before they are set here. Losing them loses every encrypted value. See deploy guide.
+      - key: FIELD_ENCRYPTION_KEYS
+        sync: false
+      - key: FIELD_ENCRYPTION_ACTIVE_KEY_ID
+        sync: false
+      - key: FIELD_FINGERPRINT_KEY
+        sync: false

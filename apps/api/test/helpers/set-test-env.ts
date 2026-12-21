@@ -33,3 +33,8 @@ process.env.LOGIN_MAX_ATTEMPTS = '5';
 process.env.LOGIN_LOCKOUT_MINUTES = '15';
 process.env.AUTH_RATE_LIMIT_LIMIT = '10';
 process.env.AUTH_RATE_LIMIT_TTL_MS = '900000';
+// Test-only, low-entropy fake keys of 32 bytes (readable text, base64 encoded). Never real keys, and
+// not the change-me placeholders, so the tests that switch to production still start.
+process.env.FIELD_ENCRYPTION_KEYS = `k1:${Buffer.from('test-only-fake-field-key-1-xxxxx').toString('base64')}`;
+process.env.FIELD_ENCRYPTION_ACTIVE_KEY_ID = 'k1';
+process.env.FIELD_FINGERPRINT_KEY = Buffer.from('test-only-fake-fingerprint-key-x').toString('base64');

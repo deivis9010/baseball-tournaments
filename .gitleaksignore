@@ -6,3 +6,9 @@
 # The tests now build them at runtime; these fingerprints only cover the commit that added the literals.
 25adc8e7c1f864a0de25c412c1b734f03d7dd909:apps/web/test/core/auth/pages/ResetPasswordPage.spec.tsx:generic-api-key:17
 25adc8e7c1f864a0de25c412c1b734f03d7dd909:apps/web/test/core/auth/pages/password-pages-edges.spec.tsx:generic-api-key:17
+
+# Placeholder key of the example environment file: base64 of "change-me-fingerprint-key-xxxxxx", never a
+# real key (the API refuses it in production). The test now builds it at runtime; these fingerprints only
+# cover the commit that added the literals.
+7d1a286b6a426a86ce1059e3eb3526c2ff179348:apps/api/test/unit/core/config/validate-env.spec.ts:generic-api-key:577
+7d1a286b6a426a86ce1059e3eb3526c2ff179348:apps/api/.env.example:generic-api-key:87

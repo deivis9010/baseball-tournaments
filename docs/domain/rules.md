@@ -70,7 +70,10 @@ may exclude players who were already eligible [P].
   number). Players may wear other jerseys, so the number on the score sheet is not an identifier; see
   [player numbers](scoring.md#player-numbers-d).
 - [P] CURP is required to approve, not to play: the provisional player completes it before the deadline.
-- [P] Format and check digit are validated. That does not prove it belongs to the person.
+- [P] Format and check digit are validated. That does not prove it belongs to the person. The contracts
+  package (`isValidCurp`) checks the RENAPO structure, a birth date that exists (century from the
+  differentiator), the state code and the check digit, on the value normalized by `normalizeCurp`
+  (trimmed, uppercase, Unicode NFC). Sex `X` and `Ñ` are accepted.
 - [P] No CURP: board exception with a reason.
 - [P] The CURP reveals birth date, sex and state. It is stored encrypted, plus a keyed fingerprint (HMAC)
   for the unique index; masked on screen; never in the portal, printed lineups, logs or URLs.

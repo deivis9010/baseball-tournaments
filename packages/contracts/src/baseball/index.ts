@@ -1,10 +1,23 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
  * categories, seasons, tournaments (with their settings), venues and teams, plus the shared date and
- * status rules. This entry may import `../core`, never the other way round.
+ * status rules, the CURP helpers and the privacy notice version. This entry may import `../core`, never
+ * the other way round.
  */
 export { CATEGORY_LIMITS } from './categories.js';
 export type { CategoryResponse, CreateCategoryRequest, UpdateCategoryRequest } from './categories.js';
+export {
+  computeCurpCheckDigit,
+  CURP_LENGTH,
+  CURP_MASK_CHAR,
+  CURP_PATTERN,
+  CURP_STATE_CODES,
+  CURP_VISIBLE_CHARS,
+  isValidCurp,
+  maskCurp,
+  normalizeCurp,
+} from './curp.js';
+export type { CurpStateCode } from './curp.js';
 export {
   CALENDAR_DATE_PATTERN,
   isCalendarDate,
@@ -25,6 +38,8 @@ export {
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
+export { CURP_NOTICE_VERSION } from './privacy-notice.js';
+export type { CurpNoticeVersion } from './privacy-notice.js';
 export { LEAGUE_ROLES } from './roles.js';
 export type { LeagueMembership, LeagueRole } from './roles.js';
 export { SEASON_LIMITS, SEASON_STATUS_TRANSITIONS, SEASON_STATUSES, SEASON_YEAR_LIMITS } from './seasons.js';

@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-18. Phase: **domain base done** (B1), **visual identity done** (V1). Next: the next baseball module.
+Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 built. Next: B2 part 2, players and identity.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -91,7 +91,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## In progress
 
-- Nothing. Next: the next baseball module (see Next), or the manual visual checks listed below.
+- **B2 — Players and rosters**, in three pull requests:
+  - PR1 (tasks 1–3, built, pull request pending merge): field encryption keys and
+    `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
+    contracts. No screen and no stored CURP yet.
+  - PR2 (tasks 4–6, next): league players, the encrypted CURP with the privacy notice, reveal and
+    search by CURP.
+  - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
 
 ## Pending (deferred on purpose)
 
@@ -103,9 +109,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - The web reads the leagues and roles from `GET /api/me` once per session, so a role change shows after
   the next sign in. Only what the UI offers is stale: the API checks the role on every request.
 
-- **Field encryption (AES-256-GCM + HMAC fingerprint) is NOT done.** Deferred from H2 to the first
-  module that stores sensitive personal data (players' CURP). It must exist before any such field is
-  persisted.
+- **Field encryption keys in production:** set the three `FIELD_*` variables in Render before merging
+  B2 PR1 and back them up outside Render ([deploy guide](guides/deploy.md)); without them the new
+  deploy does not start. There is no command yet to re-encrypt values or to recompute fingerprints.
+- The CURP check accepts sex `X`; not confirmed yet with an official source.
 - The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
   `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
   needs its text, with the first web form that creates memberships.
@@ -163,12 +170,16 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                                                   |
-| --------- | ----------------------------------------------------------------------------------------- |
-| Domain    | Next baseball module ([docs/domain](domain/)); field encryption before any CURP is stored |
+| Milestone | Content                                                                           |
+| --------- | --------------------------------------------------------------------------------- |
+| B2        | PR2: players and identity; PR3: team entries and rosters ([docs/domain](domain/)) |
 
 ## Open questions with the league
 
 - Tie-break criteria in standings.
 - Minimum inning for a rain-shortened game to count.
+- Minors (children's category): is the consent of a parent or guardian needed to store their CURP? Needs
+  an answer before B2 PR2 stores any.
+- A manager registers a "new" player whose CURP already exists in the league: link to that player, or
+  leave it to the board?
 - Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.
