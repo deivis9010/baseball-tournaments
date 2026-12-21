@@ -197,3 +197,6 @@ cancelled; a postponed game stays pending for rescheduling.
 
 > Tu CURP se usa únicamente para identificarte como jugador y evitar registros duplicados entre torneos.
 > No se publica, no se comparte con otros equipos y no se usa para ningún otro fin.
+
+- **[P]** The CURP of a minor (under 18 today, in the league's time zone, by the birth date in the CURP)
+  is rejected and not stored until the league confirms how a parent or guardian gives consent.

@@ -1,6 +1,7 @@
 # Status
 
-Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 built. Next: B2 part 2, players and identity.
+Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 merged, part 2 (players and
+identity) in progress.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -76,7 +77,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     names in `GET /api/me`.
   - PR2 (#22, tasks 6–11): API modules for categories, seasons, tournaments with settings, venues and
     teams, with an OWASP review of the five modules. The new collections and indexes need
-    `sync-indexes --apply` in production (`autoIndex` is off there).
+    `sync-indexes --apply` in production (`autoIndex` is off there); applied on 2026-12-21.
   - PR3 (tasks 12–16): admin screens for the league, categories, seasons, tournaments, tournament
     settings, venues and teams; text lengths counted in code points in the web, DTOs and schemas.
     Browser steps in [manual testing](guides/manual-testing.md).
@@ -92,10 +93,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 ## In progress
 
 - **B2 — Players and rosters**, in three pull requests:
-  - PR1 (tasks 1–3, built, pull request pending merge): field encryption keys and
+  - PR1 (#30, tasks 1–3, merged 2026-12-21): field encryption keys and
     `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
     contracts. No screen and no stored CURP yet.
-  - PR2 (tasks 4–6, next): league players, the encrypted CURP with the privacy notice, reveal and
+  - PR2 (tasks 4–6, in progress): league players (task 4, done), the encrypted CURP with the privacy notice, reveal and
     search by CURP.
   - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
 
@@ -104,14 +105,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - **Visual identity checks not done yet (V1):** open the screens at 360 px and on a real phone in sunlight,
   check the red accent and the palette with the brand owner, and check the reduced-motion setting in the
   browser. The contrast of the text tokens is tested; the look is not.
-- **Production indexes for B1:** PR2 was merged on 2026-12-16. Run `sync-indexes --apply` against
-  production before the B1 screens are used there.
 - The web reads the leagues and roles from `GET /api/me` once per session, so a role change shows after
   the next sign in. Only what the UI offers is stale: the API checks the role on every request.
 
-- **Field encryption keys in production:** set the three `FIELD_*` variables in Render before merging
-  B2 PR1 and back them up outside Render ([deploy guide](guides/deploy.md)); without them the new
-  deploy does not start. There is no command yet to re-encrypt values or to recompute fingerprints.
+- **Field encryption keys:** set in Render on 2026-12-21 ([deploy guide](guides/deploy.md)); keep the
+  backup outside Render. There is no command yet to re-encrypt values or to recompute fingerprints.
+- A name made only of invisible characters (for example a zero-width space) is accepted: `@Trim` is
+  shared by every DTO, so fix it there in a separate task.
 - The CURP check accepts sex `X`; not confirmed yet with an official source.
 - The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
   `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
@@ -178,8 +178,8 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 - Tie-break criteria in standings.
 - Minimum inning for a rain-shortened game to count.
-- Minors (children's category): is the consent of a parent or guardian needed to store their CURP? Needs
-  an answer before B2 PR2 stores any.
+- Minors (children's category): is the consent of a parent or guardian needed to store their CURP?
+  Until the league answers, a minor's CURP is rejected, from task 5 on ([rules](domain/rules.md#curp-privacy)).
 - A manager registers a "new" player whose CURP already exists in the league: link to that player, or
   leave it to the board?
 - Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.
