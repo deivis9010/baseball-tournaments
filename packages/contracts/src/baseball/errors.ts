@@ -55,6 +55,12 @@ export const TEAM_ERROR_CODES = {
   TEAM_SLUG_TAKEN: 'TEAM_SLUG_TAKEN',
 } as const;
 
+/** Codes of players. `PLAYER_REVISION_CONFLICT`: someone else changed the player after it was read. */
+export const PLAYER_ERROR_CODES = {
+  PLAYER_NOT_FOUND: 'PLAYER_NOT_FOUND',
+  PLAYER_REVISION_CONFLICT: 'PLAYER_REVISION_CONFLICT',
+} as const;
+
 /** Every error code of the baseball domain, grouped by area above. */
 export const BASEBALL_ERROR_CODES = {
   ...CATEGORY_ERROR_CODES,
@@ -62,6 +68,7 @@ export const BASEBALL_ERROR_CODES = {
   ...TOURNAMENT_ERROR_CODES,
   ...VENUE_ERROR_CODES,
   ...TEAM_ERROR_CODES,
+  ...PLAYER_ERROR_CODES,
 } as const;
 
 export type BaseballErrorCode = (typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES];

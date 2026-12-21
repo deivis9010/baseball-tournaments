@@ -114,6 +114,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   CURP is stored yet. The API now requires `FIELD_ENCRYPTION_KEYS`, `FIELD_ENCRYPTION_ACTIVE_KEY_ID` and
   `FIELD_FINGERPRINT_KEY` in every environment and does not start without them.
 - ADR 0014: field encryption.
+- League players (B2, part 2): `/api/organizations/:organizationId/players` to list, search by name (any
+  word order, case and accents ignored), read, create and edit, with a `revision` that rejects an edit
+  based on old data (`409 PLAYER_REVISION_CONFLICT`); and the "Jugadores" screens under
+  `/admin/leagues/:leagueId/players` (list with search, and one screen per player). Board members add and
+  edit; other members read. No CURP is stored yet. New index: run `sync-indexes --apply` on deploy.
 
 ### Changed
 

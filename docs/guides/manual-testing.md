@@ -170,7 +170,7 @@ In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_
 | Step                                                                                            | Expected                                                                                            |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Sign in as the super admin, open "Administración"                                               | "Elige una liga" lists every organization (`ORG`, `ORG_B`); an inactive one would show "Inactiva"   |
-| Pick `ORG`                                                                                      | League home with its name as heading and links to the five sections                                 |
+| Pick `ORG`                                                                                      | League home with its name as heading and links to the six sections                                  |
 | Look at the navigation (header from md up, bottom bar on a phone)                               | Liga, Torneos, Equipos, Mi cuenta; "Liga" marked as current                                         |
 | Open "Equipos"                                                                                  | The "Equipos" screen (section 4.7); "Equipos" marked as current in the navigation                   |
 | Open `/admin/leagues/665f1c2a9b1e8a00ffffffff`                                                  | "No pudimos abrir la liga" and "No encontramos la organización…" (404), link to choose another      |
@@ -328,6 +328,30 @@ Teams are never deleted, only deactivated.
 | Sign in as the `scorer` account and open "Equipos"                         | The list with the colors, "solo la directiva puede cambiarlos", no buttons in the list                                                    |
 | Phone view (DevTools), keyboard only                                       | Buttons and the color pickers full size (44 px); the focus moves to the form heading, to a field error and to the result message          |
 | Switch to English                                                          | "Teams", "New team", "Primary color", "Inactive", "The team … was created."                                                               |
+
+### 4.8 Players (B2, Task 4)
+
+Signed in as `board@example.com`, open "Jugadores" from the league home of `ORG`. Use made-up names only.
+
+| Step                                                                                   | Expected                                                                                                                                  |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the screen without players                                                     | "Aún no hay jugadores. Agrega el primero.", the search box and "Nuevo jugador"                                                            |
+| "Nuevo jugador", "Guardar" with everything empty                                       | "Escribe el nombre del jugador." and "Escribe los apellidos del jugador."; the focus goes to "Nombre"                                     |
+| "Nombre" "Jugador", "Apellidos" "Prueba Uno", "Batea" "Zurdo", "Guardar"               | "Se agregó a «Jugador Prueba Uno».", and the list shows it with "Batea: Zurdo"                                                            |
+| Add "Jugadór" "Prueba Dos", then another "Jugador" "Prueba Uno"                        | Both are added: two players may share a name; sorted by name                                                                              |
+| Search "prueba"                                                                        | "Resultados de «prueba»: 3" and the three players                                                                                         |
+| Search "DOS jugador"                                                                   | Only "Jugadór Prueba Dos": any word order, case and accents ignored                                                                       |
+| Search "nadie"                                                                         | "Ningún jugador coincide con «nadie».", different from the empty list text                                                                |
+| "Ver todos"                                                                            | Every player again; the focus goes back to the search box                                                                                 |
+| Open "Jugador Prueba Uno"                                                              | Its screen: the name as heading, "Batea: Zurdo", "Lanza: Sin especificar", "Editar" and "Volver a los jugadores"                          |
+| "Editar", change "Apellidos" to "Prueba Tres", "Batea" to "Sin especificar", "Guardar" | "Se guardaron los datos de «Jugador Prueba Tres»."; the heading and the data change                                                       |
+| Open the same player in two tabs, "Editar" in both; save "Prueba Cuatro" in the first  | Saved in the first tab                                                                                                                    |
+| Save "Prueba Cinco" in the second tab                                                  | "Alguien más cambió los datos de este jugador mientras lo editabas…" above the form; "Prueba Cinco" stays typed                           |
+| "Cancelar" in the second tab                                                           | The current data ("Prueba Cuatro"); editing and saving again works                                                                        |
+| Add players until there are more than 20                                               | "Página 1 de 2" with "Anterior" and "Siguiente"                                                                                           |
+| Sign in as the `scorer` account and open "Jugadores" and one player                    | The list, the search and the data, "solo la directiva puede cambiarlos"; no "Nuevo jugador" or "Editar"                                   |
+| Phone view (DevTools), keyboard only                                                   | Buttons and rows full size (44 px), no horizontal scroll; the focus moves to the form heading, to a field error and to the result message |
+| Switch to English                                                                      | "Players", "New player", "Search by name", "Bats", "Throws"                                                                               |
 
 ## 5. Clean up
 

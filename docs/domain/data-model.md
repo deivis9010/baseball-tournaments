@@ -88,7 +88,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `teams`            | name, slug, colors, active, logo                                                                                                                     |
 | `teamEntries`      | tournamentId, teamId, joinedOn, withdrawnOn, status (active / disqualified)                                                                          |
-| `players`          | firstName, lastName, normalizedName, bats, throws, photoId, photoConsent, mergedInto                                                                 |
+| `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, photoId, photoConsent, mergedInto                                 |
 | `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt, exception {reason, by}                                                           |
 | `privacyNotices`   | version, text, effectiveFrom                                                                                                                         |
 | `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
@@ -97,6 +97,14 @@ extraInningsThenCoin, maxExtraInnings}.
 - `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
 - `teams.colors`: `{ primary, secondary? }`, each `#rrggbb` stored in lowercase, so `#AABBCC` and
   `#aabbcc` are the same value. An update sends the whole object: colors without `secondary` remove it.
+- `players`: never deleted, and two players of a league may share a name. `photoId`, `photoConsent` and
+  `mergedInto` are deferred until photos and merging exist.
+- `players.normalizedName`: first and last name in lowercase, without accents and with single spaces. It
+  serves the search and the order of the list, and the API never returns it.
+- `players.bats` and `players.throws`: `right` / `left` / `switch`, absent when unknown.
+- `players.revision`: starts at 1 and grows by one with every change. An update sends the revision it is
+  based on; an older one answers `409 PLAYER_REVISION_CONFLICT`, so nobody overwrites a change they have
+  not seen.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP.
@@ -152,6 +160,10 @@ extraInningsThenCoin, maxExtraInnings}.
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the
 `{leagueId, seasonId}` prefix of the name index, so there is no separate index for them.
+
+Players have a non-unique `{leagueId, normalizedName, _id}` index with the name collation: it serves the
+list, sorted by name and then `_id` (the tiebreaker between namesakes), without a sort in memory. The search looks for each word anywhere in `normalizedName`, so it scans the names of
+the whole league.
 
 **Name collation.** Names of categories, venues and teams are unique per league ignoring case (tournament
 names per season): their `{leagueId, name}` index uses the collation `{ locale: 'es', strength: 2 }` (`NAME_COLLATION` in

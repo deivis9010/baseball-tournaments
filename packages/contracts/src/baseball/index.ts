@@ -1,8 +1,8 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues and teams, plus the shared date and
- * status rules, the CURP helpers and the privacy notice version. This entry may import `../core`, never
- * the other way round.
+ * categories, seasons, tournaments (with their settings), venues, teams and players, plus the shared
+ * date and status rules, the CURP helpers and the privacy notice version. This entry may import
+ * `../core`, never the other way round.
  */
 export { CATEGORY_LIMITS } from './categories.js';
 export type { CategoryResponse, CreateCategoryRequest, UpdateCategoryRequest } from './categories.js';
@@ -31,6 +31,7 @@ export type { TournamentDateBounds, TournamentDatesErrorCode } from './dates.js'
 export {
   BASEBALL_ERROR_CODES,
   CATEGORY_ERROR_CODES,
+  PLAYER_ERROR_CODES,
   SEASON_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
@@ -38,6 +39,14 @@ export {
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
+export { HANDEDNESS, PLAYER_LIMITS } from './players.js';
+export type {
+  CreatePlayerRequest,
+  Handedness,
+  PlayerListQuery,
+  PlayerResponse,
+  UpdatePlayerRequest,
+} from './players.js';
 export { CURP_NOTICE_VERSION } from './privacy-notice.js';
 export type { CurpNoticeVersion } from './privacy-notice.js';
 export { LEAGUE_ROLES } from './roles.js';

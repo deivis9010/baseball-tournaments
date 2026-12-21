@@ -4,6 +4,7 @@ import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
+import { playersEs } from '../features/players/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
@@ -53,6 +54,7 @@ export const es = mergeMessages(coreEs, {
   tournaments: tournamentsEs,
   venues: venuesEs,
   teams: teamsEs,
+  players: playersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',
@@ -88,6 +90,9 @@ export const es = mergeMessages(coreEs, {
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
+    PLAYER_NOT_FOUND: 'No encontramos al jugador en esta liga.',
+    PLAYER_REVISION_CONFLICT:
+      'Alguien más cambió los datos de este jugador mientras lo editabas. Cancela para ver los datos actuales y vuelve a hacer tu cambio.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

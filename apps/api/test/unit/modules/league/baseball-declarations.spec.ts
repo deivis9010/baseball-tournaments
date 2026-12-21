@@ -27,6 +27,7 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'tournament.settingsChanged',
         'venue.deactivated',
         'team.activated',
+        'player.updated',
       ]),
     );
   });

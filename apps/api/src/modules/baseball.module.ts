@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CategoriesModule } from './categories/categories.module';
 import { LeagueModule } from './league/league.module';
+import { PlayersModule } from './players/players.module';
 import { SeasonsModule } from './seasons/seasons.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
@@ -11,6 +12,6 @@ import { VenuesModule } from './venues/venues.module';
  * Later areas are added here.
  */
 @Module({
-  imports: [LeagueModule, CategoriesModule, SeasonsModule, TournamentsModule, VenuesModule, TeamsModule],
+  imports: [LeagueModule, CategoriesModule, SeasonsModule, TournamentsModule, VenuesModule, TeamsModule, PlayersModule],
 })
 export class BaseballModule {}

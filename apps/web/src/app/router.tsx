@@ -18,6 +18,9 @@ import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
 import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
 import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
 import { useLeagueId } from '../features/leagues/use-league-id';
+import { PlayerPage } from '../features/players/pages/PlayerPage';
+import { PlayersPage } from '../features/players/pages/PlayersPage';
+import { PLAYER_ID_PARAM } from '../features/players/player-labels';
 import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
 import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
@@ -170,6 +173,8 @@ export const routes: RouteObject[] = [
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
                       { path: 'venues', element: <VenuesPage /> },
                       { path: 'teams', element: <TeamsPage /> },
+                      { path: 'players', element: <PlayersPage /> },
+                      { path: `players/:${PLAYER_ID_PARAM}`, element: <PlayerPage /> },
                       { path: '*', element: adminNotFound },
                     ],
                   },

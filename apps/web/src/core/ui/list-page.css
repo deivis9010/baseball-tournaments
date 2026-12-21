@@ -1,4 +1,4 @@
-/* Shared look of the admin list screens (teams, venues, categories, seasons, tournaments): a header
+/* Shared look of the admin list screens (teams, venues, players, categories, seasons...): a header
    with the title and the description, and an empty state. Colors come from the `--app-*` tokens. */
 
 .list-page-header h1 {

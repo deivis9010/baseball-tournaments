@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   CATEGORY_LIMITS,
+  HANDEDNESS,
+  PLAYER_LIMITS,
   SEASON_LIMITS,
   SEASON_YEAR_LIMITS,
   TEAM_LIMITS,
@@ -8,15 +10,19 @@ import {
   VENUE_LIMITS,
   SPORTS,
   type CategoryResponse,
+  type CreatePlayerRequest,
   type CreateSeasonRequest,
   type CreateTournamentRequest,
   type CreateVenueRequest,
   type GeoLocation,
+  type Handedness,
+  type PlayerResponse,
   type SeasonResponse,
   type Sport,
   type TeamResponse,
   type TournamentResponse,
   type UpdateCategoryRequest,
+  type UpdatePlayerRequest,
   type UpdateSeasonRequest,
   type UpdateTeamRequest,
   type UpdateTournamentRequest,
@@ -35,6 +41,13 @@ describe('SPORTS', () => {
   it('only has baseball', () => {
     expect(SPORTS).toEqual({ BASEBALL: 'baseball' });
     expectTypeOf<Sport>().toEqualTypeOf<'baseball'>();
+  });
+});
+
+describe('HANDEDNESS', () => {
+  it('has the stored values right, left and switch', () => {
+    expect(Object.values(HANDEDNESS)).toEqual(['right', 'left', 'switch']);
+    expectTypeOf<Handedness>().toEqualTypeOf<'right' | 'left' | 'switch'>();
   });
 });
 
@@ -69,6 +82,14 @@ describe('text limits', () => {
   it('limits team names to 1-60 characters', () => {
     expect(TEAM_LIMITS).toEqual({ name: { minLength: 1, maxLength: 60 } });
   });
+
+  it('limits player names to 1-80 characters and lets a search hold the longest full name', () => {
+    expect(PLAYER_LIMITS.firstName).toEqual({ minLength: 1, maxLength: 80 });
+    expect(PLAYER_LIMITS.lastName).toEqual({ minLength: 1, maxLength: 80 });
+    expect(PLAYER_LIMITS.search.maxLength).toBe(
+      PLAYER_LIMITS.firstName.maxLength + 1 + PLAYER_LIMITS.lastName.maxLength,
+    );
+  });
 });
 
 describe('entity shapes', () => {
@@ -78,6 +99,14 @@ describe('entity shapes', () => {
     expectTypeOf<TournamentResponse>().toExtend<LeagueRecord>();
     expectTypeOf<VenueResponse>().toExtend<LeagueRecord>();
     expectTypeOf<TeamResponse>().toExtend<LeagueRecord>();
+    expectTypeOf<PlayerResponse>().toExtend<LeagueRecord>();
+  });
+
+  it('updates a player only with the revision it was read at, and clears bats and throws with an empty text', () => {
+    expectTypeOf<UpdatePlayerRequest['revision']>().toEqualTypeOf<number>();
+    expectTypeOf<CreatePlayerRequest>().not.toHaveProperty('revision');
+    expectTypeOf<UpdatePlayerRequest['bats']>().toEqualTypeOf<Handedness | '' | undefined>();
+    expectTypeOf<PlayerResponse['bats']>().toEqualTypeOf<Handedness | undefined>();
   });
 
   it('creates a season with a year and an optional name and only renames it', () => {

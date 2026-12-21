@@ -3,6 +3,7 @@ import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
+import { playersEn } from '../features/players/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
 import { teamsEn } from '../features/teams/i18n/en';
 import { tournamentsEn } from '../features/tournaments/i18n/en';
@@ -49,6 +50,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   tournaments: tournamentsEn,
   venues: venuesEn,
   teams: teamsEn,
+  players: playersEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',
@@ -80,5 +82,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TEAM_NOT_FOUND: 'We could not find the team. It may have been deleted.',
     TEAM_NAME_TAKEN: 'A team with that name already exists. Choose another one.',
     TEAM_SLUG_TAKEN: 'A team with that identifier already exists. Choose another one.',
+    PLAYER_NOT_FOUND: 'We could not find the player in this league.',
+    PLAYER_REVISION_CONFLICT:
+      'Someone else changed this player while you were editing. Cancel to see the current data and make your change again.',
   },
 });

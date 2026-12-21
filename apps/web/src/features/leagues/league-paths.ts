@@ -7,7 +7,7 @@ export const LEAGUE_ID_PARAM = 'leagueId';
 export const LEAGUE_ROUTE = `/admin/leagues/:${LEAGUE_ID_PARAM}`;
 
 /** Sections of a league, in the order the league home lists them. Each one is a child path of the league. */
-export const LEAGUE_SECTIONS = ['categories', 'seasons', 'tournaments', 'venues', 'teams'] as const;
+export const LEAGUE_SECTIONS = ['categories', 'seasons', 'tournaments', 'venues', 'teams', 'players'] as const;
 
 export type LeagueSection = (typeof LEAGUE_SECTIONS)[number];
 
@@ -18,6 +18,7 @@ export const LEAGUE_SECTION_LABEL_KEYS: Readonly<Record<LeagueSection, Translati
   tournaments: 'leagues.sections.tournaments',
   venues: 'leagues.sections.venues',
   teams: 'leagues.sections.teams',
+  players: 'leagues.sections.players',
 };
 
 /** Path of a league's home, or of one of its sections. The id is encoded: it comes from the address. */
