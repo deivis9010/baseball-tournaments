@@ -3,7 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfigService } from '../../../../src/core/config/app-config.service';
 import type { EnvSchema } from '../../../../src/core/config/env.schema';
 import { validateEnv } from '../../../../src/core/config/validate-env';
-import { buildRawEnv } from '../../../builders/raw-env.builder';
+import { inspect } from 'node:util';
+import {
+  buildRawEnv,
+  FAKE_FIELD_KEY_1,
+  FAKE_FIELD_KEY_2,
+  FAKE_FINGERPRINT_KEY,
+} from '../../../builders/raw-env.builder';
 
 function buildAppConfig(overrides: Record<string, string> = {}): AppConfigService {
   const env = validateEnv(buildRawEnv(overrides));
@@ -88,5 +94,49 @@ describe('AppConfigService', () => {
     const values = [buildAppConfig({ EDGE_PROXY_SECRET: secret }).edgeProxy, buildAppConfig().edgeProxy];
 
     expect(values).toEqual([{ secret }, { secret: undefined }]);
+  });
+
+  describe('fieldEncryption', () => {
+    const keyring = {
+      FIELD_ENCRYPTION_KEYS: `k1:${FAKE_FIELD_KEY_1},k2:${FAKE_FIELD_KEY_2}`,
+      FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'k2',
+    };
+
+    it('exposes the keyring as decoded 32-byte keys by id, with the active id', () => {
+      const config = buildAppConfig(keyring);
+
+      const { activeKeyId, keyIds, keys } = config.fieldEncryption;
+
+      expect({ activeKeyId, keyIds }).toEqual({ activeKeyId: 'k2', keyIds: ['k1', 'k2'] });
+      expect(keys.get('k1')?.equals(Buffer.from(FAKE_FIELD_KEY_1, 'base64'))).toBe(true);
+      expect(keys.get('k2')?.length).toBe(32);
+    });
+
+    it('exposes the decoded fingerprint key', () => {
+      const config = buildAppConfig();
+
+      const { fingerprintKey } = config.fieldEncryption;
+
+      expect(fingerprintKey.equals(Buffer.from(FAKE_FINGERPRINT_KEY, 'base64'))).toBe(true);
+    });
+
+    it('parses the keys once and returns the same object afterwards', () => {
+      const config = buildAppConfig();
+
+      const [first, second] = [config.fieldEncryption, config.fieldEncryption];
+
+      expect(first).toBe(second);
+    });
+
+    it('keeps the key material out of JSON and of util.inspect', () => {
+      const config = buildAppConfig(keyring);
+
+      const json = JSON.stringify(config.fieldEncryption);
+      const inspected = inspect(config.fieldEncryption, { depth: 5, showHidden: true });
+
+      expect(JSON.parse(json)).toEqual({ activeKeyId: 'k2', keyIds: ['k1', 'k2'] });
+      expect(inspected).not.toContain('Buffer');
+      expect(inspected).toContain('k2');
+    });
   });
 });

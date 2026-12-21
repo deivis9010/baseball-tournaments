@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvSchema, LogLevel, NodeEnv } from './env.schema';
+import { buildFieldEncryptionKeys, type FieldEncryptionKeys } from './field-encryption-keys';
 
 export interface RateLimitConfig {
   ttlMs: number;
@@ -37,6 +38,9 @@ export interface EdgeProxyConfig {
 /** Typed, validated access to the configuration. The only way the app reads it. */
 @Injectable()
 export class AppConfigService {
+  /** Parsed once, on first use. A private field, so it never shows when the service is inspected. */
+  #fieldEncryption: FieldEncryptionKeys | undefined;
+
   constructor(private readonly config: ConfigService<EnvSchema, true>) {}
 
   get nodeEnv(): NodeEnv {
@@ -110,5 +114,15 @@ export class AppConfigService {
   /** The edge proxy in front of the API (see `createThrottleTracker`). */
   get edgeProxy(): EdgeProxyConfig {
     return { secret: this.config.get('EDGE_PROXY_SECRET', { infer: true }) };
+  }
+
+  /** Keys of the field encryption and of the blind index (ADR 0014). Never log the key buffers. */
+  get fieldEncryption(): FieldEncryptionKeys {
+    this.#fieldEncryption ??= buildFieldEncryptionKeys({
+      FIELD_ENCRYPTION_KEYS: this.config.get('FIELD_ENCRYPTION_KEYS', { infer: true }),
+      FIELD_ENCRYPTION_ACTIVE_KEY_ID: this.config.get('FIELD_ENCRYPTION_ACTIVE_KEY_ID', { infer: true }),
+      FIELD_FINGERPRINT_KEY: this.config.get('FIELD_FINGERPRINT_KEY', { infer: true }),
+    });
+    return this.#fieldEncryption;
   }
 }

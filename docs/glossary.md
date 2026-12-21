@@ -13,6 +13,7 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Nómina (cada jugador)        | `RosterEntry`         | A player on a team's roster for a tournament                                   | —                                    |
 | Jugador (ficha)              | `Player`              | The person, recognized across the league                                       | —                                    |
 | Identidad (CURP)             | `PlayerIdentity`      | Encrypted CURP and its HMAC fingerprint                                        | —                                    |
+| CURP enmascarada             | masked CURP           | `maskCurp`: only the last 4 characters visible                                 | `••••••••••••••XX09`                 |
 | Calendario                   | `Schedule`            | Format and draft of games                                                      | Round robin, one round               |
 | Partido                      | `Game`                | A scheduled or played game                                                     | Tigers vs Hawks                      |
 | Captura                      | `GameReport`          | One version of what was entered for a game                                     | Version 1, manual                    |
@@ -26,7 +27,7 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Bitácora de seguridad        | `AuditLog` (`auth.*`) | Sign ins, sign outs and failures; kept 365 days                                | `auth.login.failed`                  |
 | Organización                 | `Organization`        | Generic tenant of the platform; for us, the league                             | A neighborhood league                |
 | Membresía                    | `Membership`          | An account's role in one organization, maybe scoped                            | `board` in a league                  |
-| Aviso de privacidad          | `PrivacyNotice`       | Text accepted before giving a CURP                                             | Version 1                            |
+| Aviso de privacidad          | `PrivacyNotice`       | Text accepted before giving a CURP; `CURP_NOTICE_VERSION`                      | `v1`                                 |
 | Hoja de anotación            | score sheet           | The paper sheet scorers fill in during a game                                  | —                                    |
 | Número (en el equipo)        | `number`              | The player's team number, on the roster entry                                  | 23                                   |
 | Número en la hoja            | `sheetNumber`         | The number written on the sheet; not an identifier                             | 23/7                                 |

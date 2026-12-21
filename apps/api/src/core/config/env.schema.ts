@@ -14,6 +14,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { FIELD_KEY_ID_PATTERN } from './field-encryption-keys';
 import { IsOrigin } from './is-origin.validator';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -59,7 +60,8 @@ function toList({ value }: { value: unknown }): unknown {
 /**
  * Environment variables of the API, validated at startup.
  *
- * - Required: NODE_ENV, MONGODB_URI and JWT_ACCESS_SECRET always; CORS_ORIGINS only in production.
+ * - Required: NODE_ENV, MONGODB_URI, JWT_ACCESS_SECRET and the three FIELD_* keys always; CORS_ORIGINS
+ *   only in production.
  * - Optional without a default: EDGE_PROXY_SECRET.
  * - Every other variable has a default (the field initializer).
  * - Checks that involve several variables live in `validateEnv` (cross-field rules).
@@ -202,4 +204,27 @@ export class EnvSchema {
   @IsString()
   @MinLength(EDGE_PROXY_SECRET_MIN_LENGTH)
   EDGE_PROXY_SECRET?: string;
+
+  /**
+   * Required, no default (ADR 0014). Keyring of the field encryption: `id:base64` entries separated by
+   * commas, each key exactly 32 bytes. The format, the lengths and the cross-checks with the two
+   * variables below are in `fieldEncryptionEnvErrors`. Never log it.
+   */
+  @Expose()
+  @IsString()
+  @IsNotEmpty()
+  FIELD_ENCRYPTION_KEYS = '';
+
+  /** Required. Id of the keyring entry that encrypts new values; the others only decrypt. */
+  @Expose()
+  @IsString()
+  @IsNotEmpty()
+  @Matches(FIELD_KEY_ID_PATTERN)
+  FIELD_ENCRYPTION_ACTIVE_KEY_ID = '';
+
+  /** Required. Base64 HMAC-SHA256 key of the blind index, 32 bytes, unlike every encryption key. Never log it. */
+  @Expose()
+  @IsString()
+  @IsNotEmpty()
+  FIELD_FINGERPRINT_KEY = '';
 }

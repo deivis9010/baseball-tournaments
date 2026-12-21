@@ -1,6 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { PLACEHOLDER_SECRET_PREFIX, validateEnv } from '../../../../src/core/config/validate-env';
-import { buildRawEnv } from '../../../builders/raw-env.builder';
+import {
+  buildRawEnv,
+  FAKE_FIELD_KEY_1,
+  FAKE_FIELD_KEY_2,
+  FAKE_FINGERPRINT_KEY,
+  fakeFieldKey,
+} from '../../../builders/raw-env.builder';
 
 describe('validateEnv', () => {
   it('rejects a missing MONGODB_URI naming the variable', () => {
@@ -417,6 +423,168 @@ describe('validateEnv', () => {
       const act = (): unknown => validateEnv(raw);
 
       expect(act).not.toThrow();
+    });
+  });
+
+  describe('field encryption keys', () => {
+    const production = { NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' };
+    const placeholderKey = fakeFieldKey(`${PLACEHOLDER_SECRET_PREFIX}-xxxxxxxxxxxxxxxxxxxxxx`);
+    const shortKey = Buffer.from('fake-short-key-value').toString('base64');
+    /** 32 fake bytes whose base64 has `+` and `/`, written in base64url (`-` and `_`) instead. */
+    const base64urlKey = Buffer.alloc(32, 0xfb).toString('base64url');
+    /** Last character `R` has unused low bits set: `Buffer.from` still decodes 32 bytes, but not canonically. */
+    const nonCanonicalKey = `${Buffer.alloc(32, 1).toString('base64').slice(0, -2)}R=`;
+    /** Every test value that holds key material, so an error message can be checked against all of them. */
+    const keyValues = [FAKE_FIELD_KEY_1, FAKE_FIELD_KEY_2, FAKE_FINGERPRINT_KEY, placeholderKey, shortKey];
+
+    function expectNoKeyValue(act: () => unknown): void {
+      for (const value of keyValues) {
+        expect(act).not.toThrow(value);
+      }
+    }
+
+    it('accepts a keyring with an active key and a different fingerprint key', () => {
+      const raw = buildRawEnv({
+        FIELD_ENCRYPTION_KEYS: `k1:${FAKE_FIELD_KEY_1}, k2:${FAKE_FIELD_KEY_2},`,
+        FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'k2',
+      });
+
+      const env = validateEnv(raw);
+
+      expect(env.FIELD_ENCRYPTION_ACTIVE_KEY_ID).toBe('k2');
+    });
+
+    it.each(['FIELD_ENCRYPTION_KEYS', 'FIELD_ENCRYPTION_ACTIVE_KEY_ID', 'FIELD_FINGERPRINT_KEY'])(
+      'rejects a missing %s naming the variable',
+      (name) => {
+        const raw = buildRawEnv({ [name]: undefined });
+
+        const act = (): unknown => validateEnv(raw);
+
+        expect(act).toThrow(new RegExp(`${name} \\([^)]*isNotEmpty`));
+      },
+    );
+
+    it.each([
+      ['an entry without id', FAKE_FIELD_KEY_1, 'malformedEntry'],
+      ['an entry with an empty id', `:${FAKE_FIELD_KEY_1}`, 'malformedEntry'],
+      ['commas only', ' , ,', 'malformedEntry'],
+      ['an id with capitals', `K1:${FAKE_FIELD_KEY_1}`, 'invalidKeyId'],
+      ['an id longer than 16 characters', `${'k'.repeat(17)}:${FAKE_FIELD_KEY_1}`, 'invalidKeyId'],
+      ['a duplicated id', `k1:${FAKE_FIELD_KEY_1},k1:${FAKE_FIELD_KEY_2}`, 'duplicateKeyId'],
+      ['the same key under two ids', `k1:${FAKE_FIELD_KEY_1},k2:${FAKE_FIELD_KEY_1}`, 'duplicateKey'],
+      ['a key shorter than 32 bytes', `k1:${shortKey}`, 'keyNot32Bytes'],
+      ['a key that is not base64', `k1:${'*'.repeat(44)}`, 'keyNot32Bytes'],
+      ['an unpadded key', `k1:${FAKE_FIELD_KEY_1.replace(/=+$/, '')}`, 'keyNot32Bytes'],
+      ['an empty key', 'k1:', 'keyNot32Bytes'],
+      ['a base64url key', `k1:${base64urlKey}`, 'keyNot32Bytes'],
+      ['a non-canonical base64 key', `k1:${nonCanonicalKey}`, 'keyNot32Bytes'],
+      [
+        'a key with inner whitespace',
+        `k1:${FAKE_FIELD_KEY_1.slice(0, 20)} ${FAKE_FIELD_KEY_1.slice(20)}`,
+        'keyNot32Bytes',
+      ],
+    ])('rejects a keyring with %s without showing it', (_case, keyring, constraint) => {
+      const raw = buildRawEnv({ FIELD_ENCRYPTION_KEYS: keyring });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(new RegExp(`FIELD_ENCRYPTION_KEYS \\(${constraint}\\)`));
+      expectNoKeyValue(act);
+    });
+
+    it('rejects a key longer than 32 bytes', () => {
+      const raw = buildRawEnv({ FIELD_ENCRYPTION_KEYS: `k1:${Buffer.alloc(33, 7).toString('base64')}` });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_ENCRYPTION_KEYS \(keyNot32Bytes\)/);
+    });
+
+    it('rejects an active key id that is not in the keyring', () => {
+      const raw = buildRawEnv({ FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'k9' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_ENCRYPTION_ACTIVE_KEY_ID \(notInKeyring\)/);
+      expectNoKeyValue(act);
+    });
+
+    it('rejects an active key id with an invalid format', () => {
+      const raw = buildRawEnv({ FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'K-1' });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_ENCRYPTION_ACTIVE_KEY_ID \(matches\)/);
+    });
+
+    it('rejects a fingerprint key that is not 32 bytes without showing it', () => {
+      const raw = buildRawEnv({ FIELD_FINGERPRINT_KEY: shortKey });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_FINGERPRINT_KEY \(keyNot32Bytes\)/);
+      expectNoKeyValue(act);
+    });
+
+    it('rejects a fingerprint key equal to an encryption key without showing it', () => {
+      const raw = buildRawEnv({
+        FIELD_ENCRYPTION_KEYS: `k1:${FAKE_FIELD_KEY_1},k2:${FAKE_FIELD_KEY_2}`,
+        FIELD_FINGERPRINT_KEY: FAKE_FIELD_KEY_2,
+      });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_FINGERPRINT_KEY \(sameAsEncryptionKey\)/);
+      expectNoKeyValue(act);
+    });
+
+    it('rejects a placeholder encryption key in production without showing it', () => {
+      const raw = buildRawEnv({
+        ...production,
+        FIELD_ENCRYPTION_KEYS: `k1:${FAKE_FIELD_KEY_1},k0:${placeholderKey}`,
+      });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_ENCRYPTION_KEYS \(notPlaceholderInProduction\)/);
+      expectNoKeyValue(act);
+    });
+
+    it('rejects a placeholder fingerprint key in production without showing it', () => {
+      const raw = buildRawEnv({ ...production, FIELD_FINGERPRINT_KEY: placeholderKey });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).toThrow(/FIELD_FINGERPRINT_KEY \(notPlaceholderInProduction\)/);
+      expectNoKeyValue(act);
+    });
+
+    it('accepts the placeholder keys outside production', () => {
+      const raw = buildRawEnv({
+        FIELD_ENCRYPTION_KEYS: `k1:${placeholderKey}`,
+        FIELD_FINGERPRINT_KEY: FAKE_FIELD_KEY_2,
+      });
+
+      const act = (): unknown => validateEnv(raw);
+
+      expect(act).not.toThrow();
+    });
+
+    it('accepts the placeholder keys of .env.example outside production and refuses them in production', () => {
+      const example = {
+        FIELD_ENCRYPTION_KEYS: `k1:${fakeFieldKey('change-me-field-encryption-key-1')}`,
+        FIELD_ENCRYPTION_ACTIVE_KEY_ID: 'k1',
+        FIELD_FINGERPRINT_KEY: fakeFieldKey('change-me-fingerprint-key-xxxxxx'),
+      };
+
+      const inDevelopment = (): unknown => validateEnv(buildRawEnv(example));
+      const inProduction = (): unknown => validateEnv(buildRawEnv({ ...production, ...example }));
+
+      expect(inDevelopment).not.toThrow();
+      expect(inProduction).toThrow(
+        /FIELD_ENCRYPTION_KEYS \(notPlaceholderInProduction\).*FIELD_FINGERPRINT_KEY \(notPlaceholderInProduction\)/,
+      );
     });
   });
 });

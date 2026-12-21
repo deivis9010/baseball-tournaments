@@ -116,6 +116,43 @@ describe('buildLoggerParams', () => {
     expect(lines.join('')).not.toMatch(/fake-edge-proxy-secret-value|203\.0\.113\.77/);
   });
 
+  it('redacts the CURP of a request body and of a nested new player', async () => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({
+      body: { curp: 'FAKE000101HYNXXX01', newPlayer: { curp: 'FAKE000202MYNXXX02', firstName: 'Fake' } },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged: unknown = JSON.parse(lines.join(''));
+    expect(logged).toMatchObject({ body: { curp: LOG_CENSOR, newPlayer: { curp: LOG_CENSOR, firstName: 'Fake' } } });
+    expect(lines.join('')).not.toMatch(/FAKE000[12]0[12]/);
+  });
+
+  it.each(['curp', 'curpEncrypted', 'curpHash'])('redacts %s one level deep', async (field) => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({ player: { [field]: 'FAKE000303HYNXXX03', team: 'fake-team' } });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged: unknown = JSON.parse(lines.join(''));
+    expect(logged).toMatchObject({ player: { [field]: LOG_CENSOR, team: 'fake-team' } });
+    expect(lines.join('')).not.toContain('FAKE000303HYNXXX03');
+  });
+
+  it('redacts the field encryption variables at the top level and one level deep', async () => {
+    const { logger, lines } = buildMemoryLogger(pinoHttpOptionsOf('production').redact);
+
+    logger.info({
+      FIELD_ENCRYPTION_KEYS: 'fake-keyring-value',
+      FIELD_FINGERPRINT_KEY: 'fake-fingerprint-value',
+      env: { FIELD_ENCRYPTION_KEYS: 'fake-keyring-value', FIELD_FINGERPRINT_KEY: 'fake-fingerprint-value' },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(lines.join('')).not.toMatch(/fake-keyring-value|fake-fingerprint-value/);
+  });
+
   it('keeps the value of a MongoDB driver error out of a logged error', async () => {
     const lines: string[] = [];
     const stream = new Writable({
