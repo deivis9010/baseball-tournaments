@@ -1,7 +1,7 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, teams and players, plus the shared
- * date and status rules, the CURP helpers and the privacy notice version. This entry may import
+ * categories, seasons, tournaments (with their settings), venues, teams, players and their identity, plus
+ * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
 export { CATEGORY_LIMITS } from './categories.js';
@@ -13,6 +13,7 @@ export {
   CURP_PATTERN,
   CURP_STATE_CODES,
   CURP_VISIBLE_CHARS,
+  curpBirthDate,
   isValidCurp,
   maskCurp,
   normalizeCurp,
@@ -22,6 +23,7 @@ export {
   CALENDAR_DATE_PATTERN,
   isCalendarDate,
   isSeasonYearEnded,
+  isUnderAge,
   TOURNAMENT_END_YEARS_AFTER_SEASON,
   tournamentDateBounds,
   validateTournamentDates,
@@ -38,7 +40,10 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
+export { LEAGUE_TIME_ZONE, leagueToday } from './league-calendar.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
+export { CURP_ADULT_AGE, isCurpOfMinor } from './player-identity.js';
+export type { PlayerIdentityResponse, SetPlayerIdentityRequest } from './player-identity.js';
 export { HANDEDNESS, PLAYER_LIMITS } from './players.js';
 export type {
   CreatePlayerRequest,

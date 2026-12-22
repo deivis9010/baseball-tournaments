@@ -200,3 +200,5 @@ cancelled; a postponed game stays pending for rescheduling.
 
 - **[P]** The CURP of a minor (under 18 today, in the league's time zone, by the birth date in the CURP)
   is rejected and not stored until the league confirms how a parent or guardian gives consent.
+  Leagues do not store a time zone yet: `America/Merida` applies to all (`LEAGUE_TIME_ZONE` in the
+  contracts). Someone born on February 29 turns 18 on March 1 when that year is not a leap year.

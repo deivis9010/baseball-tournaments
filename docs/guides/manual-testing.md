@@ -353,6 +353,37 @@ Signed in as `board@example.com`, open "Jugadores" from the league home of `ORG`
 | Phone view (DevTools), keyboard only                                                   | Buttons and rows full size (44 px), no horizontal scroll; the focus moves to the form heading, to a field error and to the result message |
 | Switch to English                                                                      | "Players", "New player", "Search by name", "Bats", "Throws"                                                                               |
 
+### 4.9 Player CURP (B2, Task 5)
+
+Never type a real CURP, not even yours. These are fake (initials `XXXX`) and pass the validation:
+
+- Adult A: `XXXX000101HYNXXX09`. Adult B: `XXXX900615HYNXXX02`. Minor (born in 2015): `XXXX150615HYNXXXA9`.
+- For another one, change the date (`YYMMDD`) in the command and run it at the root of the repo. The last
+  character before the check digit is a digit for people born before 2000 and a letter from 2000 on:
+
+```bash
+node -e "import('@baseball-tournaments/contracts/baseball').then((c) => { const s = 'XXXX' + '850320' + 'HYNXXX' + '0'; console.log(s + c.computeCurpCheckDigit(s)); })"
+```
+
+Signed in as `board@example.com`, open "Jugadores" and a player.
+
+| Step                                                                                         | Expected                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the "Identidad" card                                                                 | "Este jugador aún no tiene CURP registrada." and "Agregar CURP"                                                                             |
+| "Agregar CURP", "Guardar CURP" with everything empty                                         | "Escribe la CURP del jugador." and "Para guardar la CURP, el jugador debe aceptar el aviso de privacidad."; the focus goes to "CURP"        |
+| Type adult A in lowercase, "Guardar CURP" without the checkbox                               | It is shown in uppercase; it is not saved and the focus goes to the checkbox                                                                |
+| Change the last character, "Guardar CURP"                                                    | "Esa CURP no es válida…" under the field                                                                                                    |
+| Type the minor's CURP                                                                        | "La CURP es de una persona menor de 18 años…"; nothing is sent                                                                              |
+| Adult A, check the box, "Guardar CURP"                                                       | "Se guardó la CURP.", `••••••••••••••XX09` and the version and date of the notice                                                           |
+| Reload the page                                                                              | The same masked CURP; the address and the tab title never show it                                                                           |
+| Open another player and add adult A                                                          | "Esa CURP ya está registrada en la liga con otro jugador." above the form, without saying who                                               |
+| Back to the first player, "Corregir CURP"                                                    | An empty field and the box unchecked                                                                                                        |
+| Adult B, check the box, "Guardar CURP"                                                       | "Se corrigió la CURP.", ending in `XX02`; adult A can now be added to the other player                                                      |
+| Open a player without CURP in two tabs, "Agregar CURP" in both; save a different one in each | The second tab says "Este jugador ya tiene una CURP registrada…"; "Cancelar" shows the one saved first                                      |
+| Sign in as the `scorer` account and open the player                                          | No "Identidad" card, and no `identity` request in the Network tab of DevTools                                                               |
+| Phone view (DevTools), keyboard only                                                         | Field, checkbox row and buttons full size (44 px), no horizontal scroll; the focus moves to the form heading, to an error and to the result |
+| Switch to English                                                                            | "Identity", "Add CURP", "Privacy notice"                                                                                                    |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

@@ -107,7 +107,14 @@ extraInningsThenCoin, maxExtraInnings}.
   not seen.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
-- `playerIdentities` is a separate collection so no ordinary query loads the CURP.
+- `playerIdentities` is a separate collection so no ordinary query loads the CURP. At most one per player;
+  `exception` is deferred until board exceptions exist.
+- `playerIdentities.curpEncrypted`: the normalized CURP, encrypted with the AAD
+  `player-identity:<leagueId>:<playerId>`, so copied to another document it does not decrypt. `curpHash`: its
+  fingerprint with the purpose `player.curp:<leagueId>`, only for the unique index
+  ([ADR 0014](../decisions/0014-field-encryption.md)). The API returns neither; it decrypts only to mask.
+- `playerIdentities.noticeVersion` and `noticeAcceptedAt`: the privacy notice accepted with the stored CURP.
+  Correcting the CURP requires accepting it again and overwrites both.
 
 ### Games
 
@@ -156,6 +163,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | Venue name in the league      | `venues {leagueId, name}`, name collation                               |
 | Team name in the league       | `teams {leagueId, name}`, name collation                                |
 | One season per year [D]       | `seasons {leagueId, year}`                                              |
+| One identity per player       | `playerIdentities {playerId}`                                           |
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

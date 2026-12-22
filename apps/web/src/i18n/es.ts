@@ -93,6 +93,13 @@ export const es = mergeMessages(coreEs, {
     PLAYER_NOT_FOUND: 'No encontramos al jugador en esta liga.',
     PLAYER_REVISION_CONFLICT:
       'Alguien más cambió los datos de este jugador mientras lo editabas. Cancela para ver los datos actuales y vuelve a hacer tu cambio.',
+    PLAYER_CURP_INVALID: 'Esa CURP no es válida. Revisa que esté completa y bien escrita.',
+    PLAYER_CURP_TAKEN: 'Esa CURP ya está registrada en la liga con otro jugador.',
+    PLAYER_CURP_ALREADY_SET:
+      'Este jugador ya tiene una CURP registrada. Cancela para verla y usa «Corregir CURP» si hay que cambiarla.',
+    PLAYER_CURP_MINOR: 'La CURP es de una persona menor de 18 años. Por ahora no podemos guardarla.',
+    PLAYER_NOTICE_NOT_ACCEPTED:
+      'Hay que aceptar el aviso de privacidad vigente. Si ya lo aceptaste, recarga la página para ver la versión actual.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

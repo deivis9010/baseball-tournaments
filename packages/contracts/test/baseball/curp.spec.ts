@@ -5,6 +5,7 @@ import {
   CURP_NOTICE_VERSION,
   CURP_PATTERN,
   CURP_STATE_CODES,
+  curpBirthDate,
   isValidCurp,
   maskCurp,
   normalizeCurp,
@@ -158,6 +159,17 @@ describe('isValidCurp', () => {
   it('accepts a typed CURP once normalized', () => {
     const typed = `  ${buildSyntheticCurp().toLowerCase()}\n`;
     expect(isValidCurp(normalizeCurp(typed))).toBe(true);
+  });
+});
+
+describe('curpBirthDate', () => {
+  it.each([
+    ['a digit as the 1900s', { birthDate: '991231', differentiator: '9' }, '1999-12-31'],
+    ['a letter as the 2000s', { birthDate: '000101', differentiator: 'A' }, '2000-01-01'],
+    ['the same year with a digit', { birthDate: '080615', differentiator: '0' }, '1908-06-15'],
+    ['the same year with a letter', { birthDate: '080615', differentiator: 'Z' }, '2008-06-15'],
+  ])('reads %s', (_label, parts, expected) => {
+    expect(curpBirthDate(buildSyntheticCurp(parts))).toBe(expected);
   });
 });
 

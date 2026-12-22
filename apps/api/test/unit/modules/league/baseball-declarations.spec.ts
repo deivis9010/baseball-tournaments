@@ -28,6 +28,8 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'venue.deactivated',
         'team.activated',
         'player.updated',
+        'playerIdentity.set',
+        'playerIdentity.replaced',
       ]),
     );
   });

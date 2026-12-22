@@ -105,6 +105,16 @@ export function computeCurpCheckDigit(first17: string): string {
 }
 
 /**
+ * Birth date `YYYY-MM-DD` in a normalized CURP. The two-digit year takes its century from the
+ * differentiator (character 17): a digit is a person born in 1900-1999, a letter from 2000 on. The date
+ * only surely exists when the CURP is valid (`isValidCurp`).
+ */
+export function curpBirthDate(curp: string): string {
+  const century = /\d/.test(curp.charAt(16)) ? '19' : '20';
+  return `${century}${curp.slice(4, 6)}-${curp.slice(6, 8)}-${curp.slice(8, 10)}`;
+}
+
+/**
  * Whether `value` is a well-formed CURP: `CURP_PATTERN`, a birth date that exists (century from the
  * differentiator: digit → 1900s, letter → 2000s, so February 29 only in leap years) and the right check
  * digit. Expects a normalized value (`normalizeCurp`) and does not normalize it, so lowercase or
@@ -112,10 +122,7 @@ export function computeCurpCheckDigit(first17: string): string {
  */
 export function isValidCurp(value: string): boolean {
   if (value.length !== CURP_LENGTH || !CURP_PATTERN.test(value)) return false;
-  const differentiator = value.charAt(16);
-  const century = /\d/.test(differentiator) ? '19' : '20';
-  const birthDate = `${century}${value.slice(4, 6)}-${value.slice(6, 8)}-${value.slice(8, 10)}`;
-  if (!isCalendarDate(birthDate)) return false;
+  if (!isCalendarDate(curpBirthDate(value))) return false;
   return computeCurpCheckDigit(value.slice(0, CURP_LENGTH - 1)) === value.charAt(CURP_LENGTH - 1);
 }
 

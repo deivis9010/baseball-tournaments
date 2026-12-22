@@ -1,6 +1,10 @@
 import '../../../core/ui/list-page.css';
 
-import { BASEBALL_ERROR_CODES, type PlayerResponse } from '@baseball-tournaments/contracts/baseball';
+import {
+  BASEBALL_ERROR_CODES,
+  type PlayerResponse,
+  type SetPlayerIdentityRequest,
+} from '@baseball-tournaments/contracts/baseball';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Container from 'react-bootstrap/Container';
 import { useParams } from 'react-router';
@@ -17,8 +21,10 @@ import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
 import { PlayerForm } from '../components/PlayerForm';
+import { PlayerIdentityCard } from '../components/PlayerIdentityCard';
 import { type PlayerFormValues, playerFormValuesOf, toUpdatePlayerRequest } from '../player-form';
 import { HANDEDNESS_TEXTS, PLAYER_ID_PARAM, playerFullName } from '../player-labels';
+import { fetchPlayerIdentity, savePlayerIdentity } from '../services/player-identity-api';
 import { fetchPlayer, updatePlayer } from '../services/players-api';
 
 /** One player of the league (`/admin/leagues/:leagueId/players/:playerId`). */
@@ -36,6 +42,7 @@ interface PlayerViewProps {
  * The player's data and, for an account that may write (board, super admin), the edit form. When
  * someone else changed the player meanwhile (`PLAYER_REVISION_CONFLICT`) the form keeps what was typed
  * and says so; closing it without a save then loads the current data, so the change can be made again.
+ * The same accounts also get the CURP card; the others neither see it nor request it.
  */
 function PlayerView({ playerId }: PlayerViewProps) {
   const { t } = useTranslation();
@@ -54,6 +61,10 @@ function PlayerView({ playerId }: PlayerViewProps) {
     [league.id, playerId],
   );
   const { state, retry } = useLoad(load);
+  const loadIdentity = useCallback(
+    (signal: AbortSignal) => fetchPlayerIdentity(apiClient, league.id, playerId, signal),
+    [league.id, playerId],
+  );
 
   useEffect(() => {
     if (saved !== null) {
@@ -144,6 +155,12 @@ function PlayerView({ playerId }: PlayerViewProps) {
             >
               {t('players.actions.edit')}
             </ActionButton>
+          ) : null}
+          {canWrite ? (
+            <PlayerIdentityCard
+              load={loadIdentity}
+              onSave={(body: SetPlayerIdentityRequest) => savePlayerIdentity(apiClient, league.id, playerId, body)}
+            />
           ) : null}
         </>
       ) : null}

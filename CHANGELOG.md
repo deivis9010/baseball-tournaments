@@ -118,7 +118,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   word order, case and accents ignored), read, create and edit, with a `revision` that rejects an edit
   based on old data (`409 PLAYER_REVISION_CONFLICT`); and the "Jugadores" screens under
   `/admin/leagues/:leagueId/players` (list with search, and one screen per player). Board members add and
-  edit; other members read. No CURP is stored yet. New index: run `sync-indexes --apply` on deploy.
+  edit; other members read. New index: run `sync-indexes --apply` on deploy.
+- Player CURP (B2, part 2): `GET` and `PUT /api/organizations/:organizationId/players/:id/identity`, board
+  only, and the "Identidad" card on the player screen. The CURP is stored encrypted in `playerIdentities`,
+  unique in the league, and only ever shown masked. Saving it requires accepting the current privacy notice;
+  correcting it is a separate action (`replace: true`); the CURP of a person under 18 is rejected. New
+  indexes: run `sync-indexes --apply` on deploy.
 
 ### Changed
 

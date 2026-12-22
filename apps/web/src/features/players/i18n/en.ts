@@ -55,6 +55,40 @@ export const playersEn: PlayersMessages = {
       maxLength: 'It can have up to {max} characters.',
     },
   },
+  identity: {
+    title: 'Identity',
+    loading: 'Loading the CURP…',
+    empty: 'This player has no CURP on record yet.',
+    curp: 'CURP',
+    maskedReading: 'Hidden, ends in {ending}',
+    noticeAccepted: 'Privacy notice accepted',
+    noticeAcceptedValue: 'Version {version}, on {date}',
+    actions: {
+      add: 'Add CURP',
+      correct: 'Correct CURP',
+    },
+    notice: {
+      title: 'Privacy notice',
+      text: 'Your CURP is used only to identify you as a player and to avoid duplicate records across tournaments. It is not published, not shared with other teams and not used for any other purpose.',
+      accept: 'The player has read and accepts this privacy notice.',
+    },
+    form: {
+      addTitle: 'Add CURP',
+      correctTitle: 'Correct CURP',
+      correctHelp: 'Enter the whole CURP. It will replace the one on record.',
+      curp: 'CURP',
+      curpHelp: 'The {length} characters, as shown on the document. Once saved, only the end will be visible.',
+      save: 'Save CURP',
+      problems: {
+        required: 'Enter the CURP of the player.',
+        notice: 'To save the CURP, the player must accept the privacy notice.',
+      },
+    },
+    done: {
+      added: 'The CURP was saved.',
+      corrected: 'The CURP was corrected.',
+    },
+  },
   done: {
     created: '“{name}” was added.',
     updated: 'The details of “{name}” were saved.',

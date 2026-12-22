@@ -85,5 +85,12 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     PLAYER_NOT_FOUND: 'We could not find the player in this league.',
     PLAYER_REVISION_CONFLICT:
       'Someone else changed this player while you were editing. Cancel to see the current data and make your change again.',
+    PLAYER_CURP_INVALID: 'That CURP is not valid. Check that it is complete and spelled correctly.',
+    PLAYER_CURP_TAKEN: 'That CURP is already registered in the league for another player.',
+    PLAYER_CURP_ALREADY_SET:
+      'This player already has a CURP on record. Cancel to see it and use “Correct CURP” if it needs to change.',
+    PLAYER_CURP_MINOR: 'The CURP belongs to a person under 18. We cannot save it for now.',
+    PLAYER_NOTICE_NOT_ACCEPTED:
+      'The current privacy notice must be accepted. If you already did, reload the page to see the current version.',
   },
 });

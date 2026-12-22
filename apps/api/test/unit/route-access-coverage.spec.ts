@@ -17,6 +17,7 @@ import { ExampleController } from '../../src/core/example/example.controller';
 import { HealthController } from '../../src/core/health/health.controller';
 import { OrganizationsController } from '../../src/core/organizations/organizations.controller';
 import { UsersController } from '../../src/core/users/users.controller';
+import { PlayerIdentityController } from '../../src/modules/players/identity/player-identity.controller';
 
 type ModuleImport = Type<unknown> | DynamicModule | Promise<DynamicModule> | undefined;
 
@@ -167,7 +168,7 @@ class FakeClassPolicyCoverageController {
 }
 
 describe('Route access coverage', () => {
-  it('finds the routes of the app, including the auth, account, administration, health and example controllers', async () => {
+  it('finds the routes of the app, including the auth, account, administration, health, example and player identity controllers', async () => {
     const routes = await routeAccessOfApp();
 
     const names = routes.map(({ route }) => route);
@@ -187,6 +188,8 @@ describe('Route access coverage', () => {
         `${OrganizationsController.name}.findMemberships`,
         `${HealthController.name}.check`,
         `${ExampleController.name}.create`,
+        `${PlayerIdentityController.name}.find`,
+        `${PlayerIdentityController.name}.set`,
       ]),
     );
   });

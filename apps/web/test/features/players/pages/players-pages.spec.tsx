@@ -27,6 +27,11 @@ const api = vi.hoisted(() => ({
 
 // The real routes and pages, with the player API calls replaced: no network.
 vi.mock('../../../../src/features/players/services/players-api', () => api);
+// The CURP card of the player page has its own spec (`player-identity.spec.tsx`).
+vi.mock('../../../../src/features/players/services/player-identity-api', () => ({
+  fetchPlayerIdentity: () => Promise.resolve({ hasCurp: false }),
+  savePlayerIdentity: vi.fn(),
+}));
 
 const LIST_PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/players`;
 const UNO = buildPlayer({ id: '665f1c2a9b1e8a00eeee0001', lastName: 'Prueba Uno', bats: 'left', throws: 'right' });

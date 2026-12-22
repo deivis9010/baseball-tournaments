@@ -53,6 +53,42 @@ export const playersEs = {
       maxLength: 'Puede tener hasta {max} caracteres.',
     },
   },
+  // The board only sees the CURP masked. The notice is version `v1` (`CURP_NOTICE_VERSION` of the contracts):
+  // when its meaning changes in any language, change the version too.
+  identity: {
+    title: 'Identidad',
+    loading: 'Cargando la CURP…',
+    empty: 'Este jugador aún no tiene CURP registrada.',
+    curp: 'CURP',
+    maskedReading: 'Oculta, termina en {ending}',
+    noticeAccepted: 'Aviso de privacidad aceptado',
+    noticeAcceptedValue: 'Versión {version}, el {date}',
+    actions: {
+      add: 'Agregar CURP',
+      correct: 'Corregir CURP',
+    },
+    notice: {
+      title: 'Aviso de privacidad',
+      text: 'Tu CURP se usa únicamente para identificarte como jugador y evitar registros duplicados entre torneos. No se publica, no se comparte con otros equipos y no se usa para ningún otro fin.',
+      accept: 'El jugador leyó y acepta este aviso de privacidad.',
+    },
+    form: {
+      addTitle: 'Agregar CURP',
+      correctTitle: 'Corregir CURP',
+      correctHelp: 'Escribe la CURP completa. Reemplazará a la registrada.',
+      curp: 'CURP',
+      curpHelp: 'Los {length} caracteres, como aparecen en el documento. Después de guardarla solo se verá el final.',
+      save: 'Guardar CURP',
+      problems: {
+        required: 'Escribe la CURP del jugador.',
+        notice: 'Para guardar la CURP, el jugador debe aceptar el aviso de privacidad.',
+      },
+    },
+    done: {
+      added: 'Se guardó la CURP.',
+      corrected: 'Se corrigió la CURP.',
+    },
+  },
   done: {
     created: 'Se agregó a «{name}».',
     updated: 'Se guardaron los datos de «{name}».',
