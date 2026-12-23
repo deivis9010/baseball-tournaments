@@ -134,6 +134,11 @@ export class TournamentsService {
     return { items, total, page: request.page, limit: request.limit };
   }
 
+  /** The tournaments of the league with these ids (a missing id or one of another league is left out). */
+  findByIds(leagueId: string, ids: readonly string[]): Promise<TournamentRecord[]> {
+    return this.repository.findByIds(leagueId, ids);
+  }
+
   async findById(leagueId: string, id: string): Promise<TournamentRecord> {
     const found = await this.repository.findById(leagueId, id);
     if (found === null) throw tournamentNotFound();

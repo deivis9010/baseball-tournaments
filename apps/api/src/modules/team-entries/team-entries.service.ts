@@ -109,6 +109,11 @@ export class TeamEntriesService {
     };
   }
 
+  /** Every entry of these teams in the league, in registration order (for the teams a manager manages). */
+  findByTeams(leagueId: string, teamIds: readonly string[]): Promise<TeamEntryRecord[]> {
+    return this.repository.findByTeams(leagueId, teamIds);
+  }
+
   async findById(leagueId: string, tournamentId: string, id: string): Promise<TeamEntryView> {
     await this.tournaments.findById(leagueId, tournamentId);
     const found = await this.repository.findById(leagueId, tournamentId, id);

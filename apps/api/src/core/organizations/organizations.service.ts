@@ -2,6 +2,7 @@ import {
   ERROR_CODES,
   type ErrorCode,
   type PaginatedResponse,
+  USER_STATUSES,
   type ValidationErrorDetails,
 } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -17,10 +18,14 @@ import { UsersRepository } from '../users/users.repository';
 import { MembershipsRepository } from './memberships.repository';
 import { ORGANIZATION_ROLE_CONSTRAINT, OrganizationRoles } from './organization-roles';
 import { OrganizationsRepository } from './organizations.repository';
+import type { UserRecord } from '../users/users.types';
 import type {
   ActiveMembershipRecord,
   CreateMembershipInput,
   CreateOrganizationInput,
+  DelegatedMembershipFilter,
+  DelegatedMembershipInput,
+  DelegatedMembershipRecord,
   MembershipRecord,
   OrganizationRecord,
 } from './organizations.types';
@@ -42,10 +47,19 @@ export const MEMBERSHIP_ENTITY_TYPE = 'membership';
  * Memberships are always addressed inside one organization (OWASP A01): a membership of another
  * organization answers the same 404 as a missing one.
  *
+ * Delegation: an organization admin grants and revokes the delegable roles (`OrganizationRoles`) through
+ * a domain endpoint, which checks its own resource and passes the scope; the core never knows what a
+ * scope means. The account is named by its exact email; a missing or inactive account is the same 404
+ * USER_NOT_FOUND, so the answer does not tell them apart. Those methods only see the memberships of the
+ * given role and scope: any other one answers 404 MEMBERSHIP_NOT_FOUND, like a missing one. A role that
+ * is not delegable is a 403 FORBIDDEN (fail closed: a domain endpoint can never grant an admin role).
+ * They accept the caller's `session`, so the domain checks its resource in the same transaction.
+ *
  * Errors: missing organization → 404 ORGANIZATION_NOT_FOUND; duplicate slug → 409
  * ORGANIZATION_SLUG_TAKEN; unregistered role → 400 VALIDATION_FAILED on `role`; missing account → 404
  * USER_NOT_FOUND; duplicate membership → 409 MEMBERSHIP_EXISTS; missing membership → 404
- * MEMBERSHIP_NOT_FOUND. A Mongoose `ValidationError` propagates (400 from the filter).
+ * MEMBERSHIP_NOT_FOUND; role not delegable → 403 FORBIDDEN. A Mongoose `ValidationError` propagates
+ * (400 from the filter).
  */
 @Injectable()
 export class OrganizationsService {
@@ -113,9 +127,7 @@ export class OrganizationsService {
     try {
       return await this.transactions.run(async (session) => {
         if ((await this.organizations.findById(organizationId, session)) === null) throw organizationNotFound();
-        if ((await this.users.findById(input.userId, session)) === null) {
-          throw new AppError(ERROR_CODES.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
-        }
+        if ((await this.users.findById(input.userId, session)) === null) throw userNotFound();
         const created = await this.memberships.create({ ...input, organizationId }, session);
         await this.auditLog.record(
           {
@@ -153,6 +165,102 @@ export class OrganizationsService {
     });
   }
 
+  /**
+   * An organization admin gives the account with `input.email` a delegable role with the scope the
+   * domain chose, and records `membership.created` (field names only: never the email). Runs in the
+   * caller's `session` when given, otherwise in a transaction of its own.
+   */
+  async addDelegatedMembership(
+    organizationId: string,
+    input: DelegatedMembershipInput,
+    context: AuditContext,
+    session?: ClientSession,
+  ): Promise<DelegatedMembershipRecord> {
+    this.assertDelegableRole(input.role);
+    try {
+      return await this.inTransaction(session, async (active) => {
+        if ((await this.organizations.findById(organizationId, active)) === null) throw organizationNotFound();
+        const user = await this.users.findByEmail(input.email, active);
+        // The same answer for a missing and an inactive account (OWASP A07: no account enumeration detail).
+        if (user?.status !== USER_STATUSES.ACTIVE) throw userNotFound();
+        const created = await this.memberships.create(
+          {
+            userId: user.id,
+            organizationId,
+            role: input.role,
+            ...(input.scope === undefined ? {} : { scope: input.scope }),
+          },
+          active,
+        );
+        await this.auditLog.record(
+          {
+            action: CORE_AUDIT_ACTIONS.MEMBERSHIP_CREATED,
+            ...auditContextFields(context),
+            organizationId,
+            entityType: MEMBERSHIP_ENTITY_TYPE,
+            entityId: created.id,
+            changedFields: created.scope === undefined ? ['userId', 'role'] : ['userId', 'role', 'scope'],
+          },
+          active,
+        );
+        return withAccount(created, user);
+      });
+    } catch (error) {
+      throw toConflict(error, ERROR_CODES.MEMBERSHIP_EXISTS);
+    }
+  }
+
+  /**
+   * An organization admin removes a membership of the delegable role and scope of `filter` and records
+   * `membership.deleted`. A membership of another organization, role or scope is not touched: 404
+   * MEMBERSHIP_NOT_FOUND, like a missing one (no IDOR through the delegation route).
+   */
+  async removeDelegatedMembership(
+    organizationId: string,
+    membershipId: string,
+    filter: DelegatedMembershipFilter,
+    context: AuditContext,
+    session?: ClientSession,
+  ): Promise<void> {
+    this.assertDelegableRole(filter.role);
+    await this.inTransaction(session, async (active) => {
+      const deleted = await this.memberships.deleteMatching(organizationId, membershipId, filter, active);
+      if (deleted === null) throw new AppError(ERROR_CODES.MEMBERSHIP_NOT_FOUND, HttpStatus.NOT_FOUND);
+      await this.auditLog.record(
+        {
+          action: CORE_AUDIT_ACTIONS.MEMBERSHIP_DELETED,
+          ...auditContextFields(context),
+          organizationId,
+          entityType: MEMBERSHIP_ENTITY_TYPE,
+          entityId: deleted.id,
+        },
+        active,
+      );
+    });
+  }
+
+  /**
+   * One page of the memberships of a delegable role and scope in the organization, oldest first, each
+   * with its account (email, display name, active). Two queries per page. The domain checks that the
+   * organization and its resource exist before calling it.
+   */
+  async listDelegatedMemberships(
+    organizationId: string,
+    filter: DelegatedMembershipFilter,
+    request: PageRequest,
+  ): Promise<PaginatedResponse<DelegatedMembershipRecord>> {
+    this.assertDelegableRole(filter.role);
+    const { items, total } = await this.memberships.findPageMatching(organizationId, filter, request);
+    const accounts = await this.users.findByIds([...new Set(items.map(({ userId }) => userId))]);
+    const byId = new Map(accounts.map((account) => [account.id, account]));
+    return {
+      items: items.map((membership) => withAccount(membership, byId.get(membership.userId))),
+      total,
+      page: request.page,
+      limit: request.limit,
+    };
+  }
+
   /** Every membership of an account, in one indexed query, whatever the state of its organizations. */
   findMembershipsOfUser(userId: string): Promise<MembershipRecord[]> {
     return this.memberships.findByUser(userId);
@@ -174,6 +282,19 @@ export class OrganizationsService {
     return { items, total, page: request.page, limit: request.limit };
   }
 
+  /** Throws 403 FORBIDDEN when an organization admin may not grant or revoke `role`. */
+  private assertDelegableRole(role: string): void {
+    if (!this.roles.isDelegableRole(role)) throw new AppError(ERROR_CODES.FORBIDDEN, HttpStatus.FORBIDDEN);
+  }
+
+  /** Runs `work` in the caller's transaction when there is one, otherwise in a new one. */
+  private inTransaction<T>(
+    session: ClientSession | undefined,
+    work: (session: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    return session === undefined ? this.transactions.run(work) : work(session);
+  }
+
   /** Throws 400 VALIDATION_FAILED on `role` when the role was not registered at composition. */
   private assertRegisteredRole(role: string): void {
     if (this.roles.isValidRole(role)) return;
@@ -182,6 +303,26 @@ export class OrganizationsService {
     };
     throw new AppError(ERROR_CODES.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, details);
   }
+}
+
+function userNotFound(): AppError {
+  return new AppError(ERROR_CODES.USER_NOT_FOUND, HttpStatus.NOT_FOUND);
+}
+
+/**
+ * The membership with the public fields of its account. Accounts are never deleted and the membership
+ * was written for an existing one, so a missing account is a broken invariant (500), not a client error.
+ */
+function withAccount(membership: MembershipRecord, user: UserRecord | undefined): DelegatedMembershipRecord {
+  if (user === undefined) throw new Error('A membership points to a missing account');
+  return {
+    ...membership,
+    account: {
+      email: user.email,
+      ...(user.displayName === undefined ? {} : { displayName: user.displayName }),
+      active: user.status === USER_STATUSES.ACTIVE,
+    },
+  };
 }
 
 function organizationNotFound(): AppError {

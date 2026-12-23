@@ -25,6 +25,8 @@ import { PlayersPage } from '../features/players/pages/PlayersPage';
 import { CURP_SEARCH_SEGMENT, PLAYER_ID_PARAM } from '../features/players/player-labels';
 import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
 import { TournamentTeamsPage } from '../features/team-entries/pages/TournamentTeamsPage';
+import { TeamManagersPage } from '../features/team-managers/pages/TeamManagersPage';
+import { MANAGERS_SEGMENT, TEAM_ID_PARAM } from '../features/team-managers/team-managers-paths';
 import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
@@ -182,7 +184,10 @@ export const routes: RouteObject[] = [
                       {
                         // Board only. A static segment, so it ranks above `players/:playerId`.
                         element: <RequireLeagueManager />,
-                        children: [{ path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> }],
+                        children: [
+                          { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
+                          { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
+                        ],
                       },
                       { path: '*', element: adminNotFound },
                     ],

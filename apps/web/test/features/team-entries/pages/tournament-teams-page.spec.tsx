@@ -263,6 +263,29 @@ describe('tournament teams page', () => {
     expect(screen.getByRole('button', { name: 'Inscribir' })).toBeEnabled();
   });
 
+  it('reloads the list and the selector when the team was registered elsewhere, and still says why', async () => {
+    entriesApi.createTeamEntry.mockImplementation(() => {
+      // Another tab registered the team meanwhile: the API now has it.
+      entries = [...entries, entryOf(BEARS)];
+      return Promise.reject(new ApiError({ status: 409, code: 'TEAM_ENTRY_EXISTS' }));
+    });
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+    const select = await openForm(user);
+    expect(entriesApi.fetchAllTeamEntries).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(select, 'Fake Bears');
+    await user.click(screen.getByRole('button', { name: 'Inscribir' }));
+
+    expect(await screen.findByText('Ese equipo ya está inscrito en el torneo.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listItems().map((text) => text.split('fake-')[0])).toEqual(['Fake Bears', 'Fake Lions']);
+    });
+    expect(entriesApi.fetchAllTeamEntries).toHaveBeenCalledTimes(2);
+    expect(optionsOf(screen.getByLabelText('Equipo'))).toEqual(['Elige un equipo', 'Fake Owls']);
+    expect(screen.getByLabelText('Equipo')).toHaveValue('');
+  });
+
   it('sends once when the button is clicked twice quickly', async () => {
     let finish: (entry: TeamEntryResponse) => void = () => undefined;
     entriesApi.createTeamEntry.mockImplementation(

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model } from 'mongoose';
+import mongoose, { type ClientSession, type Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { TeamEntry, type TeamEntryStored } from './schemas/team-entry.schema';
@@ -51,6 +51,21 @@ export class TeamEntriesRepository {
       .lean<TeamEntryStored>()
       .exec();
     return found === null ? null : toTeamEntryRecord(found);
+  }
+
+  /**
+   * Every entry of these teams in the league, in registration order, whatever the tournament. It uses
+   * the `leagueId` prefix of the unique index (a league has a handful of entries per team). The `$in` is
+   * wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findByTeams(leagueId: string, teamIds: readonly string[]): Promise<TeamEntryRecord[]> {
+    if (teamIds.length === 0) return [];
+    const found = await this.teamEntryModel
+      .find({ leagueId, teamId: mongoose.trusted({ $in: [...teamIds] }) })
+      .sort(DEFAULT_SORT)
+      .lean<TeamEntryStored[]>()
+      .exec();
+    return found.map(toTeamEntryRecord);
   }
 
   /** One page of the tournament's entries in registration order. */

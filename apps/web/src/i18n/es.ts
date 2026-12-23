@@ -7,6 +7,7 @@ import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
 import { teamEntriesEs } from '../features/team-entries/i18n/es';
+import { teamManagersEs } from '../features/team-managers/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
 import { venuesEs } from '../features/venues/i18n/es';
@@ -56,6 +57,7 @@ export const es = mergeMessages(coreEs, {
   venues: venuesEs,
   teams: teamsEs,
   teamEntries: teamEntriesEs,
+  teamManagers: teamManagersEs,
   players: playersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {

@@ -27,6 +27,7 @@ export const teamsEn: TeamsMessages = {
     edit: 'Edit',
     deactivate: 'Deactivate',
     reactivate: 'Reactivate',
+    managers: 'Managers of {name}',
   },
   form: {
     createTitle: 'New team',

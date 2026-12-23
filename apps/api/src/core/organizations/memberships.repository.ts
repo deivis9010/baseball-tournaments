@@ -4,7 +4,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { type ClientSession, type Model, Types } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { ActiveMembershipRecord, CreateMembershipData, MembershipRecord } from './organizations.types';
+import type {
+  ActiveMembershipRecord,
+  CreateMembershipData,
+  DelegatedMembershipFilter,
+  MembershipRecord,
+} from './organizations.types';
 import { Membership, type MembershipStored } from './schemas/membership.schema';
 import { ORGANIZATION_COLLECTION } from './schemas/organization.schema';
 
@@ -57,6 +62,43 @@ export class MembershipsRepository {
       .lean<MembershipStored>()
       .exec();
     return deleted === null ? null : toMembershipRecord(deleted);
+  }
+
+  /**
+   * Deletes the membership only if it belongs to `organizationId` and has exactly the role and scope of
+   * `filter`; returns it, or `null` when there was none (missing, another organization, role or scope).
+   */
+  async deleteMatching(
+    organizationId: string,
+    membershipId: string,
+    filter: DelegatedMembershipFilter,
+    session?: ClientSession,
+  ): Promise<MembershipRecord | null> {
+    const deleted = await this.membershipModel
+      .findOneAndDelete({ _id: membershipId, ...matching(organizationId, filter) }, { session })
+      .lean<MembershipStored>()
+      .exec();
+    return deleted === null ? null : toMembershipRecord(deleted);
+  }
+
+  /** One page of the memberships of `organizationId` with exactly the role and scope of `filter`, oldest first. */
+  async findPageMatching(
+    organizationId: string,
+    filter: DelegatedMembershipFilter,
+    request: PageRequest,
+  ): Promise<Page<MembershipRecord>> {
+    const query = matching(organizationId, filter);
+    const [found, total] = await Promise.all([
+      this.membershipModel
+        .find(query)
+        .sort(DEFAULT_SORT)
+        .skip(skipFor(request))
+        .limit(request.limit)
+        .lean<MembershipStored[]>()
+        .exec(),
+      this.membershipModel.countDocuments(query).exec(),
+    ]);
+    return { items: found.map(toMembershipRecord), total };
   }
 
   /** Every membership of an account (index `{ userId: 1 }`); an account holds a handful at most. */
@@ -113,6 +155,21 @@ export class MembershipsRepository {
     ]);
     return { items: found.map(toMembershipRecord), total };
   }
+}
+
+/**
+ * The filter of the memberships of one organization with this role and scope. Plain equality only (no
+ * operator, so `sanitizeFilter` keeps it as it is): `scope: null` matches the memberships without scope.
+ * It uses the `{ organizationId: 1 }` index.
+ */
+function matching(organizationId: string, filter: DelegatedMembershipFilter): Record<string, unknown> {
+  return {
+    organizationId,
+    role: filter.role,
+    ...(filter.scope === undefined
+      ? { scope: null }
+      : { 'scope.type': filter.scope.type, 'scope.id': filter.scope.id }),
+  };
 }
 
 /** A membership record plus the name and slug of its organization. */

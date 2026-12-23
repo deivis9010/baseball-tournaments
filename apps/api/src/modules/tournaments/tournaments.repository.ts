@@ -1,7 +1,7 @@
 import type { JsonValue, TournamentSettings, TournamentStatus } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type ClientSession, type Model, Types, type UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, Types, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
@@ -62,6 +62,19 @@ export class TournamentsRepository {
       .lean<TournamentStored>()
       .exec();
     return found === null ? null : toTournamentRecord(found);
+  }
+
+  /**
+   * The tournaments of the league with these ids, in no particular order; ids of another league are left
+   * out. The `$in` is wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findByIds(leagueId: string, ids: readonly string[]): Promise<TournamentRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.tournamentModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId })
+      .lean<TournamentStored[]>()
+      .exec();
+    return found.map(toTournamentRecord);
   }
 
   async findPage(

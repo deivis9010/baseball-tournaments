@@ -196,6 +196,23 @@ cancelled; a postponed game stays pending for rescheduling.
 - **[D]** Only `draft` and `active` tournaments change settings. A `finished` or `cancelled` tournament
   keeps them as they were (`TOURNAMENT_CLOSED`); the status of the season does not matter.
 
+## Team managers [D]
+
+- A manager is an account with the `manager` role scoped to one team of the league (membership scope
+  `{ type: 'team', id }`). An account may manage several teams; a team may have several managers.
+- The board of the league assigns and removes the managers of its teams ("Managers de …" on each team).
+  The account must already exist and be active: accounts are created only by a super admin. The board
+  names it by its exact email; an unknown or deactivated account gets the same answer (`USER_NOT_FOUND`).
+- A deactivated team cannot get new managers (`TEAM_INACTIVE`); its managers can still be removed.
+- A manager sees its own teams on the league home ("Mi equipo") with the draft or active tournaments they
+  are registered in, and acts only on its team: every endpoint that writes a team's data checks the scope
+  (`TeamAccessService.assertCanManageTeam`); the board and a super admin act on every team.
+- An assignment or removal takes effect on the manager's next request (memberships are read on every
+  request) and is audited as `membership.created` / `membership.deleted`, without the email.
+- Residual risk, accepted: the assignment answers whether an active account has an email, so a board
+  member could probe emails. It is limited by board access, by its own rate limit (30 per client in
+  15 minutes) and by the audit entries of the successful ones.
+
 ## CURP privacy
 
 - **[D]** The system shows a statement: the CURP is used only to identify the player across tournaments.

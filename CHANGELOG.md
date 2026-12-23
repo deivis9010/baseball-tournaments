@@ -143,9 +143,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   teams screen, with "Inscribir equipo" for the board. Deleting a draft tournament with registered teams
   answers `409 TOURNAMENT_HAS_TEAMS` (cancel it instead), also when a registration races the delete. New
   collection and index: run `sync-indexes --apply` on deploy.
+- Team managers (B2, team managers): the board assigns an existing, active account as manager of an active team
+  of its league by email (`POST /api/organizations/:organizationId/teams/:teamId/managers`), lists them
+  with their email (`GET`) and removes them (`DELETE .../:membershipId`). A manager is a core membership
+  of role `manager` with scope `{ type: 'team', id }`; creating accounts stays super admin only. Errors:
+  `404 TEAM_NOT_FOUND`, `409 TEAM_INACTIVE`, `404 USER_NOT_FOUND` (unknown or inactive account, one
+  answer), `409 MEMBERSHIP_EXISTS`, `404 MEMBERSHIP_NOT_FOUND` for any membership that is not a manager
+  of that team. The assignment has its own rate limit (30 per client in 15 minutes). The core gains
+  `delegableRoles` in `OrganizationsModule.forRoot` (roles an organization admin may grant: registered,
+  never an admin role) and `OrganizationsService.addDelegatedMembership` / `removeDelegatedMembership` /
+  `listDelegatedMemberships`, which never know what a scope means. `GET /api/organizations/:organizationId/my-teams`
+  gives any member the teams it manages there (empty for everyone else) with their draft or active
+  tournaments, and `TeamAccessService` (`managedTeamIds`, `assertCanManageTeam`) narrows a manager to its
+  team for the coming roster endpoints. On the web, "Mi equipo" on the league home for managers, and
+  "Managers de …" on each team (board) opens its managers screen. No new collection or index.
 
 ### Changed
 
+- The teams screen of a tournament reads the entries and the team selector again when registering
+  answers `409 TEAM_ENTRY_EXISTS` (the list was stale, for example after a registration in another tab):
+  the team shows as registered and leaves the selector, and the message stays.
 - Registering a team locks the tournament and the team for the rest of its transaction (a new internal
   `revision` counter on both, never returned and without moving `updatedAt`), so a concurrent status
   change, delete or deactivation conflicts with it instead of both committing.

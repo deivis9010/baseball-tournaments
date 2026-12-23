@@ -25,6 +25,7 @@ export const teamsEs = {
     edit: 'Editar',
     deactivate: 'Desactivar',
     reactivate: 'Reactivar',
+    managers: 'Managers de {name}',
   },
   form: {
     createTitle: 'Nuevo equipo',

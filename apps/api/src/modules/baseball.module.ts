@@ -4,6 +4,7 @@ import { LeagueModule } from './league/league.module';
 import { PlayersModule } from './players/players.module';
 import { SeasonsModule } from './seasons/seasons.module';
 import { TeamEntriesModule } from './team-entries/team-entries.module';
+import { TeamManagersModule } from './team-managers/team-managers.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
 import { VenuesModule } from './venues/venues.module';
@@ -21,6 +22,7 @@ import { VenuesModule } from './venues/venues.module';
     VenuesModule,
     TeamsModule,
     TeamEntriesModule,
+    TeamManagersModule,
     PlayersModule,
   ],
 })

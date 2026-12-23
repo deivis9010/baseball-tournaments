@@ -44,12 +44,15 @@ export function RegisterTeamForm({ teams, onSubmit, onCancel }: RegisterTeamForm
     }
   }, [error]);
 
+  // A chosen team that left the list (the page read it again) is no longer selected.
+  const selectedId = teams.some((team) => team.id === teamId) ? teamId : '';
+
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submittingRef.current) {
       return;
     }
-    const team = teams.find((candidate) => candidate.id === teamId);
+    const team = teams.find((candidate) => candidate.id === selectedId);
     if (team === undefined) {
       setMissing(true);
       selectRef.current?.focus();
@@ -95,7 +98,7 @@ export function RegisterTeamForm({ teams, onSubmit, onCancel }: RegisterTeamForm
             <Form.Select
               ref={selectRef}
               size="lg"
-              value={teamId}
+              value={selectedId}
               onChange={(event) => {
                 setTeamId(event.target.value);
                 setMissing(false);

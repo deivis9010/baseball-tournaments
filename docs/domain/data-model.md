@@ -98,6 +98,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
+- Team managers are not a collection: each one is a core membership `{ organizationId, userId, role: 'manager', scope: { type: 'team', id: teamId } }` (unique per account, league, role and scope), assigned by the board.
 - `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
 - `teams.revision` and `tournaments.revision`: internal counters, never returned. Registering a team in a
   tournament increases both in its transaction (without moving `updatedAt`), so a concurrent deactivation

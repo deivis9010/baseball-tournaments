@@ -13,7 +13,8 @@ import { TeamEntriesService } from './team-entries.service';
 /**
  * The teams registered in a tournament (team entries). Imports `TournamentsModule` and `TeamsModule` for
  * `lockOpenTournament`, `lockActiveTeam` and the teams an entry shows; neither imports this one, so
- * there is no module cycle. Rosters will hang off an entry.
+ * there is no module cycle. Exports `TeamEntriesService` for the teams a manager manages
+ * (`TeamManagersModule`). Rosters will hang off an entry.
  */
 @Module({
   imports: [
@@ -25,5 +26,6 @@ import { TeamEntriesService } from './team-entries.service';
   ],
   controllers: [TeamEntriesController],
   providers: [TeamEntriesRepository, TeamEntriesService, TransactionRunner],
+  exports: [TeamEntriesService],
 })
 export class TeamEntriesModule {}

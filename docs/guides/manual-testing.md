@@ -433,6 +433,35 @@ Signed in as `board@example.com`, have at least one tournament in `draft` or `ac
 | Phone view (DevTools), keyboard only                                                 | Buttons and the selector 44 px, no horizontal scroll; the focus moves to the form heading and to the result |
 | Switch to English                                                                    | "Teams of …", "Register team", "Back to tournaments", "Registered on …"                                     |
 
+### 4.12 Team managers and "Mi equipo" (B2, Task 8)
+
+Prerequisite: two extra accounts made by the super admin as in §2 steps 3 and 4, for example
+`manager@example.com` ("Manager Test") and `manager2@example.com`, each with its password set, but
+**without** any membership. Have two active teams and one deactivated team (4.7), and one of the active
+teams registered in a draft or active tournament (4.11). Signed in as `board@example.com`:
+
+| Step                                                                                        | Expected                                                                                                          |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| "Equipos" → on the registered team, "Managers de …"                                         | The "Managers de …" screen; the address ends in `/teams/<id>/managers`; "Volver a los equipos" goes back          |
+| Look at the screen without managers                                                         | "Este equipo aún no tiene managers. Asigna el primero." and "Asignar manager"                                     |
+| "Asignar manager", "Asignar" with the field empty                                           | "Escribe el correo de la cuenta."; the focus goes to the field; nothing is sent                                   |
+| Type `nadie@example.com`, "Asignar"                                                         | "No hay una cuenta activa con ese correo…" above the form; the email stays typed                                  |
+| Type ` MANAGER@example.com`, "Asignar"                                                      | "Se asignó a Manager Test como manager."; the list shows "Manager Test", `manager@example.com` and "Asignado: …"  |
+| "Asignar manager" with `manager@example.com` again                                          | "Esa cuenta ya es manager de este equipo."                                                                        |
+| Open the screen in two tabs; assign `manager2@example.com` in the first, then in the second | The second tab says "Esa cuenta ya es manager…" and its list now shows both                                       |
+| In a private window sign in as `manager@example.com` and open the league                    | "Mi equipo" with that team, its color and its tournament with its status; the tournament opens its teams screen   |
+| As the manager, type the managers address of the team, then "Equipos"                       | "Sin acceso" on the managers screen; in "Equipos" no "Managers de …" and no edit buttons                          |
+| Back as the board, on "Manager Test": "Quitar", then "Cancelar"                             | Nothing changes                                                                                                   |
+| "Quitar" → "Sí, quitar"                                                                     | "Se quitó a Manager Test como manager."; the item leaves the list                                                 |
+| In the private window, reload the league                                                    | The league no longer opens ("Sin acceso"): the account has no role left                                           |
+| Remove `manager2@example.com` in one tab, then try to remove it in the other                | "Ese manager ya no estaba asignado. Actualizamos la lista."                                                       |
+| Open "Managers de …" of the deactivated team                                                | "El equipo está desactivado: no se le pueden asignar managers…" and no "Asignar manager"                          |
+| Deactivate a team in another tab, then assign a manager to it in the first                  | "El equipo está desactivado. Reactívalo en Equipos para asignarle managers."                                      |
+| Sign in as the `scorer` account                                                             | No "Mi equipo" on the league home; no "Managers de …" in "Equipos"                                                |
+| In MongoDB, collections `memberships` and `auditLogs`                                       | A `manager` membership with `scope: { type: 'team', id: <team id> }`; `membership.created`/`deleted`, no email    |
+| Phone view (DevTools), keyboard only                                                        | Field and buttons 44 px, no horizontal scroll; the focus moves to the form heading, to an error and to the result |
+| Switch to English                                                                           | "Managers of …", "Assign manager", "Account email", "My team"                                                     |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

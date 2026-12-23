@@ -2,6 +2,7 @@ import '../../../core/ui/list-page.css';
 import '../../teams/teams.css';
 
 import {
+  BASEBALL_ERROR_CODES,
   TOURNAMENT_STATUSES,
   type TeamEntryResponse,
   type TeamResponse,
@@ -13,6 +14,7 @@ import Container from 'react-bootstrap/Container';
 import { Link, useParams } from 'react-router';
 
 import { apiClient } from '../../../app/session';
+import { ApiError } from '../../../core/http/api-error';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import { useLoad } from '../../../core/http/use-load';
 import { useTranslation } from '../../../core/i18n/use-translation';
@@ -38,6 +40,27 @@ interface TournamentTeams {
   readonly activeTeams: readonly TeamResponse[];
 }
 
+/** The entries of the tournament and, for an account that may write, the active teams of the selector. */
+async function loadLists(
+  leagueId: string,
+  tournamentId: string,
+  canWrite: boolean,
+  signal?: AbortSignal,
+): Promise<Pick<TournamentTeams, 'entries' | 'activeTeams'>> {
+  const [entries, activeTeams] = await Promise.all([
+    fetchAllTeamEntries(apiClient, leagueId, tournamentId, signal),
+    // Only a writer needs the teams of the selector.
+    canWrite
+      ? fetchAllPages((page, limit) => fetchTeamPage(apiClient, leagueId, { page, limit, filter: 'active' }, signal))
+      : Promise.resolve([]),
+  ]);
+  return { entries, activeTeams };
+}
+
+function isEntryExists(error: unknown): boolean {
+  return error instanceof ApiError && error.code === BASEBALL_ERROR_CODES.TEAM_ENTRY_EXISTS;
+}
+
 /**
  * The teams registered in one tournament (`/admin/leagues/:leagueId/tournaments/:tournamentId/teams`).
  * Everybody in the league sees the list, each team with its colors, sorted by name. An account that may
@@ -52,17 +75,11 @@ export function TournamentTeamsPage() {
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<TournamentTeams> => {
-      const [tournament, entries, activeTeams] = await Promise.all([
+      const [tournament, lists] = await Promise.all([
         fetchTournament(apiClient, league.id, tournamentId, signal),
-        fetchAllTeamEntries(apiClient, league.id, tournamentId, signal),
-        // Only a writer needs the teams of the selector.
-        canWrite
-          ? fetchAllPages((page, limit) =>
-              fetchTeamPage(apiClient, league.id, { page, limit, filter: 'active' }, signal),
-            )
-          : Promise.resolve([]),
+        loadLists(league.id, tournamentId, canWrite, signal),
       ]);
-      return { tournament, entries, activeTeams };
+      return { tournament, ...lists };
     },
     [league.id, tournamentId, canWrite],
   );
@@ -124,13 +141,16 @@ interface TournamentTeamsViewProps {
 
 /**
  * The loaded tournament and its teams. A registration adds the answered entry to the list, so the team
- * leaves the selector at once, and is announced.
+ * leaves the selector at once, and is announced. When the API answers `TEAM_ENTRY_EXISTS` the list was
+ * stale (the team was registered elsewhere, for example in another tab): the entries and the selector
+ * are read again, so the team shows as registered and leaves the selector, and the form still shows why.
  */
 function TournamentTeamsView({ initial, canWrite }: TournamentTeamsViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
-  const { tournament, activeTeams } = initial;
+  const { tournament } = initial;
   const [entries, setEntries] = useState(initial.entries);
+  const [activeTeams, setActiveTeams] = useState(initial.activeTeams);
   const [registering, setRegistering] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
@@ -165,10 +185,29 @@ function TournamentTeamsView({ initial, canWrite }: TournamentTeamsViewProps) {
   }, [entries, activeTeams]);
 
   async function handleRegister(team: TeamResponse) {
-    const created = await createTeamEntry(apiClient, league.id, tournament.id, { teamId: team.id });
+    let created: TeamEntryResponse;
+    try {
+      created = await createTeamEntry(apiClient, league.id, tournament.id, { teamId: team.id });
+    } catch (error: unknown) {
+      if (isEntryExists(error)) {
+        await reloadLists();
+      }
+      throw error;
+    }
     setEntries((current) => [...current, created]);
     setRegistering(false);
     setDone(created.team.name);
+  }
+
+  /** Reads the entries and the selector again; a failure keeps the current ones (the form shows the first error). */
+  async function reloadLists() {
+    try {
+      const lists = await loadLists(league.id, tournament.id, canWrite);
+      setEntries(lists.entries);
+      setActiveTeams(lists.activeTeams);
+    } catch {
+      // Best effort: the registration error is what the user needs to read.
+    }
   }
 
   return (
