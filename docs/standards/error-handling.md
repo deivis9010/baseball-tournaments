@@ -40,7 +40,9 @@ Every error response has the same body:
   database rejection to the field like a DTO one. A `StrictModeError` is a bug in
   our query and answers `500`.
 - Unknown errors return `500` with code `INTERNAL_ERROR` and are logged with a request id; the stack trace
-  never reaches the client. Every error response carries the `x-request-id` header.
+  never reaches the client. Every error response carries the `x-request-id` header and
+  `Cache-Control: no-store`, set by the filter, because guards (401, 403, 429) reject a request before a
+  handler's `@Header` runs.
 - Do not catch an error only to rethrow it unchanged. Catch only to add context or recover.
 
 ## Generic codes
@@ -106,3 +108,11 @@ Log with the structured logger (pino). Never log passwords, tokens, cookies or C
   driver errors (`Mongo*`), which quotes the offending value (`dup key: { email: "..." }`) or hosts.
 - Do not attach a driver error as `cause` of our own errors, and do not log objects such as `keyValue`
   or a request body directly: the serializer only protects what is logged as `err`.
+- Request paths are logged masked (`safePathOf` in `common/logging/logger-params.ts`): the query string is
+  dropped and each segment that is not a 24-character lowercase hex ObjectId or a route word (lowercase
+  letters joined by hyphens, such as `search-by-curp`) becomes `:masked`. A CURP always has digits, so it
+  is always masked, in any case. pino-http serializes the request when it arrives, before Express matches
+  the route, so the response line adds the template of the matched route as `route`
+  (`/api/organizations/:organizationId/players/:id`); a 404 has none. The filter masks the path of the
+  requests it logs itself the same way. Still, never design a route with personal data in the path: send
+  it in a body (`POST .../players/search-by-curp`).

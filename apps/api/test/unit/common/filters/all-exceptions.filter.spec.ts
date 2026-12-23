@@ -177,6 +177,16 @@ describe('AllExceptionsFilter', () => {
     expect(logger.errors).toEqual([{ obj: { err: error, reqId: 'fake-request-id' }, msg: 'Unexpected error' }]);
   });
 
+  it.each([
+    ['a guard rejection', new ForbiddenException()],
+    ['an AppError', new AppError(ERROR_CODES.CONFLICT, 409)],
+    ['an unknown error', new Error('fake')],
+  ])('marks %s as not cacheable', (_label, exception) => {
+    replyTo(exception);
+
+    expect(adapter.headers.get('Cache-Control')).toBe('no-store');
+  });
+
   it('does not log an expected 4xx error', () => {
     replyTo(new NotFoundException());
 

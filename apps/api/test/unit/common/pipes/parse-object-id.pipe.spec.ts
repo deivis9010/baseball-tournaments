@@ -26,10 +26,10 @@ describe('ParseObjectIdPipe', () => {
     expect(result).toBe(VALID_ID);
   });
 
-  it('accepts uppercase hexadecimal', () => {
+  it('accepts uppercase hexadecimal and returns it in the canonical lowercase form', () => {
     const result = new ParseObjectIdPipe().transform(VALID_ID.toUpperCase(), paramMetadata('teamId'));
 
-    expect(result).toBe(VALID_ID.toUpperCase());
+    expect(result).toBe(VALID_ID.toLowerCase());
   });
 
   it('rejects an id of the wrong length with VALIDATION_FAILED on the parameter', () => {

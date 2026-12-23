@@ -269,7 +269,8 @@ describe('tournament settings page', () => {
     });
   });
 
-  it('edits the ordered list of standings tie-breakers', async () => {
+  // Many typed keys and clicks: about 1.5 s alone, but over the default 5 s when every worker is busy.
+  it('edits the ordered list of standings tie-breakers', { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
     renderAppRoute(PATH, 'es', signedInAs('board'));
     await openForm();

@@ -22,6 +22,7 @@ export const leaguesEn: LeaguesMessages = {
     tournaments: 'Tournaments',
     venues: 'Venues',
     teams: 'Teams',
+    players: 'Players',
   },
   unavailable: {
     title: 'We could not open the league',

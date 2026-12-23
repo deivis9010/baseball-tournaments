@@ -170,7 +170,7 @@ In the browser at `http://localhost:5173`. Needs section 2 done: `ORG` and `ORG_
 | Step                                                                                            | Expected                                                                                            |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Sign in as the super admin, open "Administración"                                               | "Elige una liga" lists every organization (`ORG`, `ORG_B`); an inactive one would show "Inactiva"   |
-| Pick `ORG`                                                                                      | League home with its name as heading and links to the five sections                                 |
+| Pick `ORG`                                                                                      | League home with its name as heading and links to the six sections                                  |
 | Look at the navigation (header from md up, bottom bar on a phone)                               | Liga, Torneos, Equipos, Mi cuenta; "Liga" marked as current                                         |
 | Open "Equipos"                                                                                  | The "Equipos" screen (section 4.7); "Equipos" marked as current in the navigation                   |
 | Open `/admin/leagues/665f1c2a9b1e8a00ffffffff`                                                  | "No pudimos abrir la liga" and "No encontramos la organización…" (404), link to choose another      |
@@ -328,6 +328,86 @@ Teams are never deleted, only deactivated.
 | Sign in as the `scorer` account and open "Equipos"                         | The list with the colors, "solo la directiva puede cambiarlos", no buttons in the list                                                    |
 | Phone view (DevTools), keyboard only                                       | Buttons and the color pickers full size (44 px); the focus moves to the form heading, to a field error and to the result message          |
 | Switch to English                                                          | "Teams", "New team", "Primary color", "Inactive", "The team … was created."                                                               |
+
+### 4.8 Players (B2, Task 4)
+
+Signed in as `board@example.com`, open "Jugadores" from the league home of `ORG`. Use made-up names only.
+
+| Step                                                                                   | Expected                                                                                                                                  |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the screen without players                                                     | "Aún no hay jugadores. Agrega el primero.", the search box and "Nuevo jugador"                                                            |
+| "Nuevo jugador", "Guardar" with everything empty                                       | "Escribe el nombre del jugador." and "Escribe los apellidos del jugador."; the focus goes to "Nombre"                                     |
+| "Nombre" "Jugador", "Apellidos" "Prueba Uno", "Batea" "Zurdo", "Guardar"               | "Se agregó a «Jugador Prueba Uno».", and the list shows it with "Batea: Zurdo"                                                            |
+| Add "Jugadór" "Prueba Dos", then another "Jugador" "Prueba Uno"                        | Both are added: two players may share a name; sorted by name                                                                              |
+| Search "prueba"                                                                        | "Resultados de «prueba»: 3" and the three players                                                                                         |
+| Search "DOS jugador"                                                                   | Only "Jugadór Prueba Dos": any word order, case and accents ignored                                                                       |
+| Search "nadie"                                                                         | "Ningún jugador coincide con «nadie».", different from the empty list text                                                                |
+| "Ver todos"                                                                            | Every player again; the focus goes back to the search box                                                                                 |
+| Open "Jugador Prueba Uno"                                                              | Its screen: the name as heading, "Batea: Zurdo", "Lanza: Sin especificar", "Editar" and "Volver a los jugadores"                          |
+| "Editar", change "Apellidos" to "Prueba Tres", "Batea" to "Sin especificar", "Guardar" | "Se guardaron los datos de «Jugador Prueba Tres»."; the heading and the data change                                                       |
+| Open the same player in two tabs, "Editar" in both; save "Prueba Cuatro" in the first  | Saved in the first tab                                                                                                                    |
+| Save "Prueba Cinco" in the second tab                                                  | "Alguien más cambió los datos de este jugador mientras lo editabas…" above the form; "Prueba Cinco" stays typed                           |
+| "Cancelar" in the second tab                                                           | The current data ("Prueba Cuatro"); editing and saving again works                                                                        |
+| Add players until there are more than 20                                               | "Página 1 de 2" with "Anterior" and "Siguiente"                                                                                           |
+| Sign in as the `scorer` account and open "Jugadores" and one player                    | The list, the search and the data, "solo la directiva puede cambiarlos"; no "Nuevo jugador" or "Editar"                                   |
+| Phone view (DevTools), keyboard only                                                   | Buttons and rows full size (44 px), no horizontal scroll; the focus moves to the form heading, to a field error and to the result message |
+| Switch to English                                                                      | "Players", "New player", "Search by name", "Bats", "Throws"                                                                               |
+
+### 4.9 Player CURP (B2, Task 5)
+
+Never type a real CURP, not even yours. These are fake (initials `XXXX`) and pass the validation:
+
+- Adult A: `XXXX000101HYNXXX09`. Adult B: `XXXX900615HYNXXX02`. Minor (born in 2015): `XXXX150615HYNXXXA9`.
+- For another one, change the date (`YYMMDD`) in the command and run it at the root of the repo. The last
+  character before the check digit is a digit for people born before 2000 and a letter from 2000 on:
+
+```bash
+node -e "import('@baseball-tournaments/contracts/baseball').then((c) => { const s = 'XXXX' + '850320' + 'HYNXXX' + '0'; console.log(s + c.computeCurpCheckDigit(s)); })"
+```
+
+Signed in as `board@example.com`, open "Jugadores" and a player.
+
+| Step                                                                                         | Expected                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look at the "Identidad" card                                                                 | "Este jugador aún no tiene CURP registrada." and "Agregar CURP"                                                                             |
+| "Agregar CURP", "Guardar CURP" with everything empty                                         | "Escribe la CURP del jugador." and "Para guardar la CURP, el jugador debe aceptar el aviso de privacidad."; the focus goes to "CURP"        |
+| Type adult A in lowercase, "Guardar CURP" without the checkbox                               | It is shown in uppercase; it is not saved and the focus goes to the checkbox                                                                |
+| Change the last character, "Guardar CURP"                                                    | "Esa CURP no es válida…" under the field                                                                                                    |
+| Type the minor's CURP                                                                        | "La CURP es de una persona menor de 18 años…"; nothing is sent                                                                              |
+| Adult A, check the box, "Guardar CURP"                                                       | "Se guardó la CURP.", `••••••••••••••XX09` and the version and date of the notice                                                           |
+| Reload the page                                                                              | The same masked CURP; the address and the tab title never show it                                                                           |
+| Open another player and add adult A                                                          | "Esa CURP ya está registrada en la liga con otro jugador." above the form, without saying who                                               |
+| Back to the first player, "Corregir CURP"                                                    | An empty field and the box unchecked                                                                                                        |
+| Adult B, check the box, "Guardar CURP"                                                       | "Se corrigió la CURP.", ending in `XX02`; adult A can now be added to the other player                                                      |
+| Open a player without CURP in two tabs, "Agregar CURP" in both; save a different one in each | The second tab says "Este jugador ya tiene una CURP registrada…"; "Cancelar" shows the one saved first                                      |
+| Sign in as the `scorer` account and open the player                                          | No "Identidad" card, and no `identity` request in the Network tab of DevTools                                                               |
+| Phone view (DevTools), keyboard only                                                         | Field, checkbox row and buttons full size (44 px), no horizontal scroll; the focus moves to the form heading, to an error and to the result |
+| Switch to English                                                                            | "Identity", "Add CURP", "Privacy notice"                                                                                                    |
+
+### 4.10 Show the CURP and search by CURP (B2, Task 6)
+
+Use the fake CURPs of 4.9. Signed in as `board@example.com`, give adult A to one player (4.9) first.
+
+| Step                                                                                 | Expected                                                                                                       |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| "Jugadores" → "Buscar por CURP"                                                      | The "Buscar por CURP" screen; the address ends in `/players/search-by-curp`                                    |
+| "Buscar" with the field empty                                                        | "Escribe la CURP del jugador."; the focus goes to "CURP"                                                       |
+| Paste adult A in lowercase with spaces around, "Buscar"                              | "Este jugador de la liga tiene esa CURP:" and the player; the address bar never shows the CURP                 |
+| Change the last character, "Buscar"                                                  | "Esa CURP no es válida…" under the field; nothing is sent (Network tab)                                        |
+| Search adult B (nobody has it)                                                       | "Ningún jugador de la liga tiene esa CURP."                                                                    |
+| Search adult A again and open the player                                             | The player screen; Back in the browser shows an empty search (nothing kept in the history)                     |
+| On the "Identidad" card, "Ver CURP"                                                  | `XXXX000101HYNXXX09` in large monospaced type, "Se oculta en 30 s" counting down; the button becomes "Ocultar" |
+| Wait 30 seconds                                                                      | Masked again (`••••••••••••••XX09`); the focus stays on the button, now "Ver CURP"                             |
+| "Ver CURP", then "Ocultar"                                                           | Masked at once                                                                                                 |
+| "Ver CURP", switch to another tab and back                                           | Masked                                                                                                         |
+| "Ver CURP", then "Volver a los jugadores" and open the player again                  | Masked                                                                                                         |
+| DevTools → Network: the `reveal` and `search-by-curp` requests                       | `POST`, `Cache-Control: no-store`; the CURP only in the response or request body, never in a URL               |
+| A player without CURP                                                                | No "Ver CURP"                                                                                                  |
+| Sign in as `scorer`: "Jugadores", then type `/players/search-by-curp` in the address | No "Buscar por CURP" link; the page shows "Sin acceso"; no "Ver CURP" on any player                            |
+| In MongoDB, collection `auditLogs`                                                   | One `playerIdentity.revealed` per "Ver CURP", one `player.searchedByCurp` per search; no CURP or hash in them  |
+| API logs of the session                                                              | No CURP; a path such as `/api/organizations/<id>/players/XXXX…/identity` is logged as `…/players/:masked/…`    |
+| Phone view (DevTools), keyboard only                                                 | Buttons and field 44 px, no horizontal scroll; the full CURP readable without zooming                          |
+| Switch to English                                                                    | "Show CURP", "Hides in 30 s", "Search by CURP", "No player of the league has that CURP."                       |
 
 ## 5. Clean up
 

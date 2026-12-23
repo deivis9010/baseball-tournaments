@@ -3,6 +3,7 @@ import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
+import { playersEn } from '../features/players/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
 import { teamsEn } from '../features/teams/i18n/en';
 import { tournamentsEn } from '../features/tournaments/i18n/en';
@@ -49,6 +50,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   tournaments: tournamentsEn,
   venues: venuesEn,
   teams: teamsEn,
+  players: playersEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',
@@ -80,5 +82,16 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TEAM_NOT_FOUND: 'We could not find the team. It may have been deleted.',
     TEAM_NAME_TAKEN: 'A team with that name already exists. Choose another one.',
     TEAM_SLUG_TAKEN: 'A team with that identifier already exists. Choose another one.',
+    PLAYER_NOT_FOUND: 'We could not find the player in this league.',
+    PLAYER_REVISION_CONFLICT:
+      'Someone else changed this player while you were editing. Cancel to see the current data and make your change again.',
+    PLAYER_CURP_INVALID: 'That CURP is not valid. Check that it is complete and spelled correctly.',
+    PLAYER_CURP_TAKEN: 'That CURP is already registered in the league for another player.',
+    PLAYER_CURP_ALREADY_SET:
+      'This player already has a CURP on record. Cancel to see it and use “Correct CURP” if it needs to change.',
+    PLAYER_CURP_MINOR: 'The CURP belongs to a person under 18. We cannot save it for now.',
+    PLAYER_NOTICE_NOT_ACCEPTED:
+      'The current privacy notice must be accepted. If you already did, reload the page to see the current version.',
+    PLAYER_CURP_NOT_SET: 'This player has no CURP on record. Reload the page to see the current data.',
   },
 });

@@ -6,7 +6,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { toMongooseValidationDetails } from '../database/mongoose-validation-details';
 import { AppError } from '../errors/app-error';
 import type { DomainErrorCode } from '../errors/domain-error-codes';
-import { withoutQuery } from '../logging/logger-params';
+import { safePathOf } from '../logging/logger-params';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../logging/request-id';
 
 interface ErrorReply {
@@ -51,6 +51,9 @@ const CODE_BY_STATUS: Readonly<Partial<Record<number, ErrorCode>>> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: ERROR_CODES.SERVICE_UNAVAILABLE,
 };
 
+/** `Cache-Control` of every error response. */
+export const NO_STORE = 'no-store';
+
 const UNEXPECTED_ERROR_REPLY: ErrorReply = {
   status: HttpStatus.INTERNAL_SERVER_ERROR,
   body: { code: ERROR_CODES.INTERNAL_ERROR },
@@ -68,13 +71,13 @@ const UNEXPECTED_ERROR_REPLY: ErrorReply = {
  * `toMongooseValidationDetails`). Anything else that is not an AppError or HttpException, including
  * a Mongoose `StrictModeError` (a bug in our query), → 500 INTERNAL_ERROR.
  *
- * Every error response carries `x-request-id`. Errors raised before the logger middleware (invalid
+ * Every error response carries `x-request-id` and `Cache-Control: no-store`. Errors raised before the logger middleware (invalid
  * JSON, body too large) have no id yet, so one is resolved here. Unknown errors are logged at
  * `error` with the request id and the error (stack included). Expected errors are logged by the
  * request log of pino-http, except when the error came before its middleware (body-parser: 400
  * REQUEST_MALFORMED, 413 PAYLOAD_TOO_LARGE). Those requests have no `req.log` (the marker pino-http
- * sets on every request it sees), so the filter logs them at `warn` with only method, path (no
- * query string), request id and code. Detecting the missing marker, instead of listing codes, also
+ * sets on every request it sees), so the filter logs them at `warn` with only method, path (masked as
+ * in the request logs, see `safePathOf`), request id and code. Detecting the missing marker, instead of listing codes, also
  * covers any future error raised before the logger. The body and headers are never logged.
  * A 404 ROUTE_NOT_FOUND raised before the logger (a path outside `/api`, see `rejectOutsidePrefix`)
  * is logged at `debug` instead: those requests skip the rate limit, so a scanner could otherwise
@@ -108,6 +111,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
     const { httpAdapter } = this.adapterHost;
     httpAdapter.setHeader(response, REQUEST_ID_HEADER, requestId);
+    // An error is never stored by a browser or proxy: guards (401, 403, 429) reject before a handler's
+    // `@Header('Cache-Control', ...)` runs, so the filter sets it for every error.
+    httpAdapter.setHeader(response, 'Cache-Control', NO_STORE);
     httpAdapter.reply(response, body, status);
   }
 }
@@ -119,7 +125,7 @@ function requestIdOf(request: RequestWithId): string {
 
 function pathOf(request: RequestWithId): string | undefined {
   const url = typeof request.originalUrl === 'string' ? request.originalUrl : request.url;
-  return typeof url === 'string' ? withoutQuery(url) : undefined;
+  return typeof url === 'string' ? safePathOf(url) : undefined;
 }
 
 function toErrorReply(exception: unknown): ErrorReply {

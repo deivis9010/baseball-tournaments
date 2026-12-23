@@ -97,3 +97,13 @@ export function validateTournamentDates(
 export function isSeasonYearEnded(year: number, today: string): boolean {
   return yearOf(today) > year;
 }
+
+/**
+ * Whether a person born on `birthDate` is younger than `age` on `today` (both calendar dates
+ * `YYYY-MM-DD`). They reach the age on their birthday; one born on February 29 reaches it on March 1 when
+ * that year is not a leap year. A birth date after `today` counts as under age.
+ */
+export function isUnderAge(birthDate: string, age: number, today: string): boolean {
+  // Compared as text: a February 29 that does not exist sorts after February 28 and before March 1.
+  return today < `${paddedYear(yearOf(birthDate) + age)}${birthDate.slice(4)}`;
+}

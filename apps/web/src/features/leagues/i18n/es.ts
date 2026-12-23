@@ -21,6 +21,7 @@ export const leaguesEs = {
     tournaments: 'Torneos',
     venues: 'Estadios',
     teams: 'Equipos',
+    players: 'Jugadores',
   },
   unavailable: {
     title: 'No pudimos abrir la liga',

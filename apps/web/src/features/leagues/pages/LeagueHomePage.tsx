@@ -17,6 +17,7 @@ const SECTION_ICONS: Readonly<Record<LeagueSection, ActionIconName>> = {
   tournaments: 'tournaments',
   venues: 'venues',
   teams: 'teams',
+  players: 'players',
 };
 
 /** Home of a league: its name and a card for each of its sections. */

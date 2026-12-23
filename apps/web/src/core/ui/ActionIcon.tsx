@@ -16,12 +16,16 @@ export type ActionIconName =
   | 'logout'
   | 'login'
   | 'refresh'
+  | 'search'
+  | 'show'
+  | 'hide'
   | 'home'
   | 'categories'
   | 'seasons'
   | 'tournaments'
   | 'venues'
-  | 'teams';
+  | 'teams'
+  | 'players';
 
 export interface ActionIconProps {
   name: ActionIconName;
@@ -80,6 +84,21 @@ const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
   logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10" />,
   login: <path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9" />,
   refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m16 16 5 5" />
+    </>
+  ),
+  show: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  hide: (
+    <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  ),
   home: <path d="M3 11l9-8 9 8M5 10v10h14V10" />,
   categories: (
     <>
@@ -101,4 +120,10 @@ const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
     </>
   ),
   teams: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z" />,
+  players: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+    </>
+  ),
 };

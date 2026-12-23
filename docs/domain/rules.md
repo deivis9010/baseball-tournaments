@@ -78,6 +78,9 @@ may exclude players who were already eligible [P].
 - [P] The CURP reveals birth date, sex and state. It is stored encrypted, plus a keyed fingerprint (HMAC)
   for the unique index; masked on screen; never in the portal, printed lineups, logs or URLs.
 - [P] The manager enters it and afterwards only sees it masked; the board can see it and the access is audited.
+  Built for the board: "Ver CURP" shows the full value for 30 seconds (`playerIdentity.revealed`), and
+  "Buscar por CURP" finds the player of the league who has it (`player.searchedByCurp`). If the audit entry
+  cannot be written, the CURP or the player is not returned.
 - [P] If it is already registered, the manager only sees "already registered in the tournament"; the board sees the detail.
 - [D] Before a claim, the board can search the CURP in other tournaments of the league; the search is audited.
 
@@ -197,3 +200,8 @@ cancelled; a postponed game stays pending for rescheduling.
 
 > Tu CURP se usa únicamente para identificarte como jugador y evitar registros duplicados entre torneos.
 > No se publica, no se comparte con otros equipos y no se usa para ningún otro fin.
+
+- **[P]** The CURP of a minor (under 18 today, in the league's time zone, by the birth date in the CURP)
+  is rejected and not stored until the league confirms how a parent or guardian gives consent.
+  Leagues do not store a time zone yet: `America/Merida` applies to all (`LEAGUE_TIME_ZONE` in the
+  contracts). Someone born on February 29 turns 18 on March 1 when that year is not a leap year.

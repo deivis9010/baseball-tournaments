@@ -17,6 +17,8 @@ import { Organization } from '../../src/core/organizations/schemas/organization.
 import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
 import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
+import { Player } from '../../src/modules/players/schemas/player.schema';
 import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
@@ -34,6 +36,8 @@ const PRODUCTION_MODELS = [
   Organization.name,
   PasswordSetupToken.name,
   PlatformLock.name,
+  Player.name,
+  PlayerIdentity.name,
   RefreshToken.name,
   Season.name,
   Team.name,

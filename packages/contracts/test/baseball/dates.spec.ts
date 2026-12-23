@@ -3,6 +3,7 @@ import {
   CALENDAR_DATE_PATTERN,
   isCalendarDate,
   isSeasonYearEnded,
+  isUnderAge,
   TOURNAMENT_END_YEARS_AFTER_SEASON,
   tournamentDateBounds,
   validateTournamentDates,
@@ -136,5 +137,23 @@ describe('tournamentDateBounds', () => {
 
   it('lets a tournament end one year after its season', () => {
     expect(TOURNAMENT_END_YEARS_AFTER_SEASON).toBe(1);
+  });
+});
+
+describe('isUnderAge', () => {
+  it.each([
+    ['the day before the birthday', '2008-06-15', '2026-06-14', true],
+    ['on the birthday', '2008-06-15', '2026-06-15', false],
+    ['the last day of the year before', '2009-01-01', '2026-12-31', true],
+    ['with a birth date in the future', '2099-01-01', '2026-06-15', true],
+    ['born on February 29, on February 28 of a common year', '2008-02-29', '2026-02-28', true],
+    ['born on February 29, on March 1 of a common year', '2008-02-29', '2026-03-01', false],
+  ])('checks 18 years %s', (_label, birthDate, today, expected) => {
+    expect(isUnderAge(birthDate, 18, today)).toBe(expected);
+  });
+
+  it('uses February 29 itself when the birthday year is a leap year', () => {
+    expect(isUnderAge('2008-02-29', 20, '2028-02-28')).toBe(true);
+    expect(isUnderAge('2008-02-29', 20, '2028-02-29')).toBe(false);
   });
 });

@@ -15,6 +15,8 @@ const DEFAULT_FIELD = 'id';
  * It returns the id as a string, not as `Types.ObjectId`: controllers and services stay free of
  * Mongoose types (and the string is what response DTOs carry), while Mongoose casts it in the
  * repository. `Types.ObjectId.isValid` is not used because it also accepts any 12-character string.
+ * Uppercase hex is accepted and returned in lowercase, the canonical form `toHexString()` gives, so an id
+ * that services compare, put in an audit entry or bind into encrypted data (AAD) means one thing only.
  *
  * An invalid id → 400 VALIDATION_FAILED with `details.fields: [{ field, constraints: ['isMongoId'] }]`,
  * the same shape the global ValidationPipe reports, so the web handles both alike. The rejected
@@ -24,7 +26,7 @@ const DEFAULT_FIELD = 'id';
 export class ParseObjectIdPipe implements PipeTransform<unknown, string> {
   transform(value: unknown, metadata: ArgumentMetadata): string {
     if (typeof value === 'string' && OBJECT_ID_PATTERN.test(value)) {
-      return value;
+      return value.toLowerCase();
     }
     const field = metadata.data === undefined || metadata.data === '' ? DEFAULT_FIELD : toSafeField(metadata.data);
     const details: ValidationErrorDetails = { fields: [{ field, constraints: ['isMongoId'] }] };

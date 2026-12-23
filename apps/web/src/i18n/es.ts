@@ -4,6 +4,7 @@ import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
+import { playersEs } from '../features/players/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
@@ -53,6 +54,7 @@ export const es = mergeMessages(coreEs, {
   tournaments: tournamentsEs,
   venues: venuesEs,
   teams: teamsEs,
+  players: playersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',
@@ -88,6 +90,17 @@ export const es = mergeMessages(coreEs, {
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
+    PLAYER_NOT_FOUND: 'No encontramos al jugador en esta liga.',
+    PLAYER_REVISION_CONFLICT:
+      'Alguien más cambió los datos de este jugador mientras lo editabas. Cancela para ver los datos actuales y vuelve a hacer tu cambio.',
+    PLAYER_CURP_INVALID: 'Esa CURP no es válida. Revisa que esté completa y bien escrita.',
+    PLAYER_CURP_TAKEN: 'Esa CURP ya está registrada en la liga con otro jugador.',
+    PLAYER_CURP_ALREADY_SET:
+      'Este jugador ya tiene una CURP registrada. Cancela para verla y usa «Corregir CURP» si hay que cambiarla.',
+    PLAYER_CURP_MINOR: 'La CURP es de una persona menor de 18 años. Por ahora no podemos guardarla.',
+    PLAYER_NOTICE_NOT_ACCEPTED:
+      'Hay que aceptar el aviso de privacidad vigente. Si ya lo aceptaste, recarga la página para ver la versión actual.',
+    PLAYER_CURP_NOT_SET: 'Este jugador no tiene CURP registrada. Recarga la página para ver sus datos actuales.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

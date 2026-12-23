@@ -29,6 +29,14 @@ export const BASEBALL_ERROR_TEXTS = {
   TEAM_NOT_FOUND: 'baseballErrors.TEAM_NOT_FOUND',
   TEAM_NAME_TAKEN: 'baseballErrors.TEAM_NAME_TAKEN',
   TEAM_SLUG_TAKEN: 'baseballErrors.TEAM_SLUG_TAKEN',
+  PLAYER_NOT_FOUND: 'baseballErrors.PLAYER_NOT_FOUND',
+  PLAYER_REVISION_CONFLICT: 'baseballErrors.PLAYER_REVISION_CONFLICT',
+  PLAYER_CURP_INVALID: 'baseballErrors.PLAYER_CURP_INVALID',
+  PLAYER_CURP_TAKEN: 'baseballErrors.PLAYER_CURP_TAKEN',
+  PLAYER_CURP_ALREADY_SET: 'baseballErrors.PLAYER_CURP_ALREADY_SET',
+  PLAYER_CURP_MINOR: 'baseballErrors.PLAYER_CURP_MINOR',
+  PLAYER_NOTICE_NOT_ACCEPTED: 'baseballErrors.PLAYER_NOTICE_NOT_ACCEPTED',
+  PLAYER_CURP_NOT_SET: 'baseballErrors.PLAYER_CURP_NOT_SET',
 } as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey>>;
 
 const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);
