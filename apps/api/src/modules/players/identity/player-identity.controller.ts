@@ -11,9 +11,11 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ParseObjectIdPipe } from '../../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../../../core/auth/authenticated-user';
-import { OrganizationAdmin } from '../../../core/auth/decorators/access-policy.decorators';
+import { LEAGUE_ROLES } from '@baseball-tournaments/contracts/baseball';
+import { OrganizationAdmin, OrganizationRoles } from '../../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../../core/auth/request-context';
 import { PlayerIdentityResponseDto, toPlayerIdentityResponse } from './dto/player-identity-response.dto';
@@ -25,8 +27,16 @@ import { PlayerIdentityService } from './player-identity.service';
 export const PLAYER_IDENTITY_ROUTE = 'organizations/:organizationId/players/:id/identity';
 
 /**
- * The CURP of a player, for the board only (`@OrganizationAdmin()`; a super admin passes too). `GET` and
- * `PUT` answer the masked CURP; `POST .../reveal` answers the full one and is audited (a `POST`, because
+ * Limit of saving a CURP: at most 30 per client in 15 minutes, its own counter (it overrides the
+ * `default` throttler on this route only). `409 PLAYER_CURP_TAKEN` tells whether a CURP is registered,
+ * so this slows down anyone who tries CURPs; a manager's rejected attempts are also audited.
+ */
+export const PLAYER_IDENTITY_SET_RATE_LIMIT = { limit: 30, ttl: 15 * 60_000 } as const;
+
+/**
+ * The CURP of a player, for the board (`@OrganizationAdmin()`; a super admin passes too). `PUT` also takes
+ * a manager (`@OrganizationRoles(board, manager)`), whom the service lets save only the first CURP of a
+ * player on one of its teams' rosters. `GET` and `PUT` answer the masked CURP; `POST .../reveal` answers the full one and is audited (a `POST`, because
  * it writes an audit entry and must never be cached or prefetched). Every route answers
  * `Cache-Control: no-store`. HTTP only: the rules live in the service.
  */
@@ -56,6 +66,8 @@ export class PlayerIdentityController {
   }
 
   @Put()
+  @OrganizationRoles(LEAGUE_ROLES.BOARD, LEAGUE_ROLES.MANAGER)
+  @Throttle({ default: PLAYER_IDENTITY_SET_RATE_LIMIT })
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: PlayerIdentityResponseDto })
   @ApiBadRequestResponse({
@@ -71,6 +83,11 @@ export class PlayerIdentityController {
       'PLAYER_CURP_TAKEN: another player of the league has it. ' +
       'PLAYER_CURP_ALREADY_SET: the player has a CURP and `replace` is not `true`.',
   })
+  @ApiForbiddenResponse({
+    description:
+      'FORBIDDEN: neither board nor manager; or a manager whose teams do not have the player on an active ' +
+      'roster entry, or who sends `replace`. PASSWORD_CHANGE_REQUIRED: change it first.',
+  })
   async set(
     @CurrentOrganizationId() organizationId: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -78,7 +95,13 @@ export class PlayerIdentityController {
     @Body() dto: SetPlayerIdentityDto,
     @Req() req: AuthRequest,
   ): Promise<PlayerIdentityResponse> {
-    const saved = await this.identities.set(organizationId, id, toSetIdentityInput(dto), auditContextOf(user, req));
+    const saved = await this.identities.set(
+      organizationId,
+      id,
+      toSetIdentityInput(dto),
+      auditContextOf(user, req),
+      user,
+    );
     return toPlayerIdentityResponse(saved);
   }
 

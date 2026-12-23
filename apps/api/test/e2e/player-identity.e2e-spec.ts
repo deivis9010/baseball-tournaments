@@ -29,6 +29,7 @@ import { buildOrganizationInput } from '../builders/organization.builder';
 import { buildPlayerInput } from '../builders/player.builder';
 import { buildUserInput } from '../builders/user.builder';
 import { createTestApp } from '../helpers/create-test-app';
+import { UNTHROTTLED } from '../helpers/unthrottled';
 import { expectErrorBody } from '../helpers/expect-error-body';
 import { FAKE_CLOCK_START, FakeClock } from '../helpers/fake-clock';
 
@@ -117,6 +118,7 @@ describe('Player identity (e2e)', () => {
       config: { rateLimit: { ttlMs: 60_000, limit: 10_000 } },
       providers: [
         { provide: PARAMS_PROVIDER_TOKEN, useValue: params },
+        UNTHROTTLED,
         { provide: Clock, useValue: clock },
       ],
     });

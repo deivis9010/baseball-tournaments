@@ -44,6 +44,20 @@ export class TeamAccessService {
   }
 
   /**
+   * Passes for a super admin, a board member or a scorer of the league (they read every team's roster),
+   * or a manager of `teamId` in that league; anyone else → 403 FORBIDDEN. The caller still reads the
+   * team filtered by the league (404 otherwise).
+   */
+  assertCanReadTeam(user: AuthenticatedUser, leagueId: string, teamId: string): void {
+    const league = leagueId.toLowerCase();
+    const isScorer = user.memberships.some(
+      ({ organizationId, role }) => organizationId === league && role === LEAGUE_ROLES.SCORER,
+    );
+    if (isScorer) return;
+    this.assertCanManageTeam(user, leagueId, teamId);
+  }
+
+  /**
    * Passes for a super admin, a board member of the league, or a manager of `teamId` in that league;
    * anyone else → 403 FORBIDDEN. The caller still reads the team filtered by the league (404 otherwise).
    */

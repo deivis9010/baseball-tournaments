@@ -1,6 +1,7 @@
 import { leagueToday } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
 import { Clock } from '../../common/time/clock';
@@ -112,6 +113,22 @@ export class TeamEntriesService {
   /** Every entry of these teams in the league, in registration order (for the teams a manager manages). */
   findByTeams(leagueId: string, teamIds: readonly string[]): Promise<TeamEntryRecord[]> {
     return this.repository.findByTeams(leagueId, teamIds);
+  }
+
+  /**
+   * The entry without its team, for the modules that hang off an entry (rosters); with `session`, read in
+   * the caller's transaction. Missing entry, or one of another league or tournament → 404
+   * TEAM_ENTRY_NOT_FOUND (the tournament itself is not checked: the caller does it).
+   */
+  async findRecord(
+    leagueId: string,
+    tournamentId: string,
+    id: string,
+    session?: ClientSession,
+  ): Promise<TeamEntryRecord> {
+    const found = await this.repository.findById(leagueId, tournamentId, id, session);
+    if (found === null) throw new AppError(BASEBALL_ERRORS.TEAM_ENTRY_NOT_FOUND, HttpStatus.NOT_FOUND);
+    return found;
   }
 
   async findById(leagueId: string, tournamentId: string, id: string): Promise<TeamEntryView> {

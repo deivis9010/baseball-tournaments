@@ -34,4 +34,7 @@ export const BASEBALL_AUDIT_ACTIONS = defineAuditActions({
   PLAYER_IDENTITY_SET: 'playerIdentity.set',
   PLAYER_IDENTITY_REPLACED: 'playerIdentity.replaced',
   PLAYER_IDENTITY_REVEALED: 'playerIdentity.revealed',
+  PLAYER_IDENTITY_SET_REJECTED: 'playerIdentity.setRejected',
+  ROSTER_ENTRY_PROPOSED: 'rosterEntry.proposed',
+  ROSTER_ENTRY_PROPOSAL_REJECTED: 'rosterEntry.proposalRejected',
 });

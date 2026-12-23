@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CategoriesModule } from './categories/categories.module';
 import { LeagueModule } from './league/league.module';
 import { PlayersModule } from './players/players.module';
+import { RostersModule } from './rosters/rosters.module';
 import { SeasonsModule } from './seasons/seasons.module';
 import { TeamEntriesModule } from './team-entries/team-entries.module';
 import { TeamManagersModule } from './team-managers/team-managers.module';
@@ -24,6 +25,7 @@ import { VenuesModule } from './venues/venues.module';
     TeamEntriesModule,
     TeamManagersModule,
     PlayersModule,
+    RostersModule,
   ],
 })
 export class BaseballModule {}

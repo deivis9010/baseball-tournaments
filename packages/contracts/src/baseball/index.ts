@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, teams, team entries, team managers, players and their identity, plus
+ * categories, seasons, tournaments (with their settings), venues, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -35,6 +35,7 @@ export {
   BASEBALL_ERROR_CODES,
   CATEGORY_ERROR_CODES,
   PLAYER_ERROR_CODES,
+  ROSTER_ERROR_CODES,
   SEASON_ERROR_CODES,
   TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
@@ -61,6 +62,28 @@ export type {
 } from './players.js';
 export { CURP_NOTICE_VERSION } from './privacy-notice.js';
 export type { CurpNoticeVersion } from './privacy-notice.js';
+export {
+  ACTIVE_ROSTER_ENTRY_STATUSES,
+  isValidRosterNumber,
+  PLAYER_POSITIONS,
+  ROSTER_ENTRY_STATUSES,
+  ROSTER_LIMITS,
+  ROSTER_PLAYER_SOURCES,
+} from './rosters.js';
+export type {
+  NewRosterPlayer,
+  PlayerPosition,
+  ProposedRosterEntryResponse,
+  ProposeExistingPlayerRequest,
+  ProposeNewPlayerRequest,
+  ProposeRosterEntryRequest,
+  RosterEntryFields,
+  RosterEntryPlayer,
+  RosterEntryResponse,
+  RosterEntryStatus,
+  RosterPlayerRegisteredDetails,
+  RosterPlayerSource,
+} from './rosters.js';
 export { LEAGUE_ROLES, LEAGUE_SCOPE_TYPES } from './roles.js';
 export type { LeagueMembership, LeagueRole, LeagueScopeType } from './roles.js';
 export { SEASON_LIMITS, SEASON_STATUS_TRANSITIONS, SEASON_STATUSES, SEASON_YEAR_LIMITS } from './seasons.js';

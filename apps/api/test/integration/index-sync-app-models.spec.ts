@@ -19,6 +19,7 @@ import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
 import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
 import { Player } from '../../src/modules/players/schemas/player.schema';
+import { RosterEntry } from '../../src/modules/rosters/schemas/roster-entry.schema';
 import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { TeamEntry } from '../../src/modules/team-entries/schemas/team-entry.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
@@ -40,6 +41,7 @@ const PRODUCTION_MODELS = [
   Player.name,
   PlayerIdentity.name,
   RefreshToken.name,
+  RosterEntry.name,
   Season.name,
   Team.name,
   TeamEntry.name,

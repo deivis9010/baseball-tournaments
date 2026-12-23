@@ -58,7 +58,10 @@ export const TEAM_ERROR_CODES = {
   TEAM_INACTIVE: 'TEAM_INACTIVE',
 } as const;
 
-/** Codes of team entries (a team registered in a tournament). `TEAM_ENTRY_EXISTS`: the team is already registered. */
+/**
+ * Codes of team entries (a team registered in a tournament). `TEAM_ENTRY_EXISTS`: the team is already
+ * registered.
+ */
 export const TEAM_ENTRY_ERROR_CODES = {
   TEAM_ENTRY_NOT_FOUND: 'TEAM_ENTRY_NOT_FOUND',
   TEAM_ENTRY_EXISTS: 'TEAM_ENTRY_EXISTS',
@@ -83,6 +86,23 @@ export const PLAYER_ERROR_CODES = {
   PLAYER_CURP_NOT_SET: 'PLAYER_CURP_NOT_SET',
 } as const;
 
+/**
+ * Codes of roster entries. `ROSTER_PLAYER_ALREADY_REGISTERED`: the player has an active entry in the
+ * tournament (a manager never learns with which team). `ROSTER_TRANSFER_LIMIT_REACHED`: the player has
+ * been on as many teams of the tournament as `transfersPerPlayer` allows. `ROSTER_ONE_CATEGORY_PER_SEASON`:
+ * the tournament allows one category per season and the player is active in another tournament of the
+ * season. `ROSTER_NUMBER_INVALID`: not a whole number from 0 to 99. `ROSTER_NUMBER_TAKEN`: another
+ * active player of the team has that number.
+ */
+export const ROSTER_ERROR_CODES = {
+  ROSTER_ENTRY_NOT_FOUND: 'ROSTER_ENTRY_NOT_FOUND',
+  ROSTER_PLAYER_ALREADY_REGISTERED: 'ROSTER_PLAYER_ALREADY_REGISTERED',
+  ROSTER_TRANSFER_LIMIT_REACHED: 'ROSTER_TRANSFER_LIMIT_REACHED',
+  ROSTER_ONE_CATEGORY_PER_SEASON: 'ROSTER_ONE_CATEGORY_PER_SEASON',
+  ROSTER_NUMBER_INVALID: 'ROSTER_NUMBER_INVALID',
+  ROSTER_NUMBER_TAKEN: 'ROSTER_NUMBER_TAKEN',
+} as const;
+
 /** Every error code of the baseball domain, grouped by area above. */
 export const BASEBALL_ERROR_CODES = {
   ...CATEGORY_ERROR_CODES,
@@ -92,6 +112,7 @@ export const BASEBALL_ERROR_CODES = {
   ...TEAM_ERROR_CODES,
   ...TEAM_ENTRY_ERROR_CODES,
   ...PLAYER_ERROR_CODES,
+  ...ROSTER_ERROR_CODES,
 } as const;
 
 export type BaseballErrorCode = (typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES];
