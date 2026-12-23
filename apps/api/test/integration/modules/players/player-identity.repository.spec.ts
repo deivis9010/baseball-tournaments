@@ -98,6 +98,17 @@ describe('PlayerIdentityRepository (integration)', () => {
     expect(await duplicateFieldsOf(create(newOwner(), 'hash-1'))).toEqual(['leagueId', 'curpHash']);
   });
 
+  it('finds the player of a fingerprint only in its league, by exact match', async () => {
+    const owner = newOwner();
+    await create(owner, 'hash-1');
+    await create(newOwner(LEAGUE_B), 'hash-2');
+
+    expect(await repository.findPlayerIdByHash(LEAGUE_A, 'hash-1')).toBe(owner.playerId);
+    expect(await repository.findPlayerIdByHash(LEAGUE_B, 'hash-1')).toBeNull();
+    expect(await repository.findPlayerIdByHash(LEAGUE_A, 'hash-2')).toBeNull();
+    expect(await repository.findPlayerIdByHash(LEAGUE_A, 'hash')).toBeNull();
+  });
+
   it('accepts the same fingerprint in another league', async () => {
     await create(newOwner(), 'hash-1');
     await create(newOwner(LEAGUE_B), 'hash-1');

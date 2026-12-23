@@ -1,5 +1,5 @@
-import type { PlayerIdentityResponse } from '@baseball-tournaments/contracts/baseball';
-import { Body, Controller, Get, Header, Param, Put, Req } from '@nestjs/common';
+import type { PlayerIdentityResponse, RevealPlayerIdentityResponse } from '@baseball-tournaments/contracts/baseball';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -17,6 +17,7 @@ import { OrganizationAdmin } from '../../../core/auth/decorators/access-policy.d
 import { CurrentOrganizationId, CurrentUser } from '../../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../../core/auth/request-context';
 import { PlayerIdentityResponseDto, toPlayerIdentityResponse } from './dto/player-identity-response.dto';
+import { RevealPlayerIdentityResponseDto } from './dto/reveal-player-identity-response.dto';
 import { SetPlayerIdentityDto, toSetIdentityInput } from './dto/set-player-identity.dto';
 import { PlayerIdentityService } from './player-identity.service';
 
@@ -24,8 +25,10 @@ import { PlayerIdentityService } from './player-identity.service';
 export const PLAYER_IDENTITY_ROUTE = 'organizations/:organizationId/players/:id/identity';
 
 /**
- * The CURP of a player, for the board only (`@OrganizationAdmin()`; a super admin passes too). Both routes
- * answer the masked CURP and `Cache-Control: no-store`. HTTP only: the rules live in the service.
+ * The CURP of a player, for the board only (`@OrganizationAdmin()`; a super admin passes too). `GET` and
+ * `PUT` answer the masked CURP; `POST .../reveal` answers the full one and is audited (a `POST`, because
+ * it writes an audit entry and must never be cached or prefetched). Every route answers
+ * `Cache-Control: no-store`. HTTP only: the rules live in the service.
  */
 @ApiTags('players')
 @ApiBearerAuth()
@@ -77,5 +80,23 @@ export class PlayerIdentityController {
   ): Promise<PlayerIdentityResponse> {
     const saved = await this.identities.set(organizationId, id, toSetIdentityInput(dto), auditContextOf(user, req));
     return toPlayerIdentityResponse(saved);
+  }
+
+  @Post('reveal')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: RevealPlayerIdentityResponseDto })
+  @ApiBadRequestResponse({ description: 'VALIDATION_FAILED: invalid organization id or id (`details.fields`).' })
+  @ApiNotFoundResponse({
+    description:
+      'PLAYER_NOT_FOUND: no player with this id in this league. PLAYER_CURP_NOT_SET: the player has no CURP.',
+  })
+  async reveal(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Req() req: AuthRequest,
+  ): Promise<RevealPlayerIdentityResponse> {
+    return { curp: await this.identities.reveal(organizationId, id, auditContextOf(user, req)) };
   }
 }

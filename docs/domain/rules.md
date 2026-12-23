@@ -78,6 +78,9 @@ may exclude players who were already eligible [P].
 - [P] The CURP reveals birth date, sex and state. It is stored encrypted, plus a keyed fingerprint (HMAC)
   for the unique index; masked on screen; never in the portal, printed lineups, logs or URLs.
 - [P] The manager enters it and afterwards only sees it masked; the board can see it and the access is audited.
+  Built for the board: "Ver CURP" shows the full value for 30 seconds (`playerIdentity.revealed`), and
+  "Buscar por CURP" finds the player of the league who has it (`player.searchedByCurp`). If the audit entry
+  cannot be written, the CURP or the player is not returned.
 - [P] If it is already registered, the manager only sees "already registered in the tournament"; the board sees the detail.
 - [D] Before a claim, the board can search the CURP in other tournaments of the league; the search is audited.
 

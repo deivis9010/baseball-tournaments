@@ -31,6 +31,8 @@ const playersApi = vi.hoisted(() => ({
 const identityApi = vi.hoisted(() => ({
   fetchPlayerIdentity: vi.fn<() => Promise<PlayerIdentityResponse>>(),
   savePlayerIdentity: vi.fn<SaveIdentity>(),
+  revealPlayerIdentity: vi.fn(),
+  searchPlayerByCurp: vi.fn(),
 }));
 
 // The real route and page, with the API calls replaced: no network.

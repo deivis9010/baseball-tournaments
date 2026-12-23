@@ -1,7 +1,12 @@
 // A file of its own: nestjs-pino keeps the first recording stream of the module registry (see
 // `auth-logs.e2e-spec.ts`), and these tests break pieces of the app on purpose (spies on the audit log).
 import { Writable } from 'node:stream';
-import { computeCurpCheckDigit, CURP_NOTICE_VERSION, LEAGUE_ROLES } from '@baseball-tournaments/contracts/baseball';
+import {
+  computeCurpCheckDigit,
+  CURP_INPUT_MAX_LENGTH,
+  CURP_NOTICE_VERSION,
+  LEAGUE_ROLES,
+} from '@baseball-tournaments/contracts/baseball';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -252,7 +257,6 @@ describe('Player identity, hardening (e2e)', () => {
       ['full-width letters', CURP.replace(/X/g, '\uFF38')],
       ['a Cyrillic lookalike', CURP.replace('X', '\u0425')],
       ['an inner space', `${CURP.slice(0, 9)} ${CURP.slice(9)}`],
-      ['a very long text', CURP.repeat(4000)],
       ['a zero-width space', `${CURP.slice(0, 5)}\u200B${CURP.slice(5)}`],
     ])('rejects %s as PLAYER_CURP_INVALID and stores nothing', async (_label, curp) => {
       const response = await send('put', identityOf(playerId), body(curp));
@@ -262,12 +266,34 @@ describe('Player identity, hardening (e2e)', () => {
       expect(await identityModel.countDocuments().exec()).toBe(0);
     });
 
+    it('rejects a text longer than CURP_INPUT_MAX_LENGTH as VALIDATION_FAILED before normalizing it', async () => {
+      const response = await send(
+        'put',
+        identityOf(playerId),
+        body(` ${CURP} `.padEnd(CURP_INPUT_MAX_LENGTH + 1, ' ')),
+      );
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body as unknown, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field: 'curp', constraints: ['maxLength'] }],
+      });
+      expect(response.text).not.toMatch(ANY_CURP);
+      expect(await identityModel.countDocuments().exec()).toBe(0);
+    });
+
+    it('accepts a CURP with outer spaces up to CURP_INPUT_MAX_LENGTH', async () => {
+      const response = await send('put', identityOf(playerId), body(` ${CURP}`.padEnd(CURP_INPUT_MAX_LENGTH, ' ')));
+
+      expect(response.status).toBe(200);
+    });
+
     it.each([123456789, null, true])('rejects the non-text %j as VALIDATION_FAILED', async (curp) => {
       const response = await send('put', identityOf(playerId), body(curp));
 
       expect(response.status).toBe(400);
+      // The length check fails for a non-text too, as in every DTO with `MaxTextLength`.
       expect(expectErrorBody(response.body as unknown, 'VALIDATION_FAILED').details).toEqual({
-        fields: [{ field: 'curp', constraints: ['isString'] }],
+        fields: [{ field: 'curp', constraints: ['isString', 'maxLength'] }],
       });
     });
   });

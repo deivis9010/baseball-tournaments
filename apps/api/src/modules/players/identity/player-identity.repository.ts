@@ -24,6 +24,18 @@ export class PlayerIdentityRepository {
     return found === null ? null : toIdentityRecord(found);
   }
 
+  /**
+   * The player of the league whose CURP has this fingerprint, or `null`. An exact match on the unique
+   * index `{ leagueId, curpHash }`: nothing is decrypted and no pattern is evaluated.
+   */
+  async findPlayerIdByHash(leagueId: string, curpHash: string): Promise<string | null> {
+    const found = await this.identityModel
+      .findOne({ leagueId, curpHash }, { playerId: 1 })
+      .lean<Pick<PlayerIdentity, 'playerId'>>()
+      .exec();
+    return found === null ? null : found.playerId.toHexString();
+  }
+
   /** Stores the first CURP of a player. */
   async create(owner: IdentityOwner, data: IdentityData, session: ClientSession): Promise<void> {
     try {

@@ -110,9 +110,16 @@ extraInningsThenCoin, maxExtraInnings}.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP. At most one per player;
   `exception` is deferred until board exceptions exist.
 - `playerIdentities.curpEncrypted`: the normalized CURP, encrypted with the AAD
-  `player-identity:<leagueId>:<playerId>`, so copied to another document it does not decrypt. `curpHash`: its
+  `player-identity:<leagueId>:<playerId>` (the lowercase ids of the stored player, never the text of the
+  route), so copied to another document it does not decrypt. `curpHash`: its
   fingerprint with the purpose `player.curp:<leagueId>`, only for the unique index
-  ([ADR 0014](../decisions/0014-field-encryption.md)). The API returns neither; it decrypts only to mask.
+  ([ADR 0014](../decisions/0014-field-encryption.md)) and the search by CURP. The API returns neither. It
+  decrypts to mask and, for the board, to reveal the full CURP (`POST .../identity/reveal`), which records
+  `playerIdentity.revealed` before answering.
+- Search by CURP (`POST .../players/search-by-curp`, board): exact match on `{leagueId, curpHash}`, never
+  a decryption loop or a pattern. It records `player.searchedByCurp` with `reason` `found` (and the
+  player as `entityId`) or `notFound`, never the CURP or its fingerprint; a text that is not a CURP is
+  rejected before the lookup and records nothing.
 - `playerIdentities.noticeVersion` and `noticeAcceptedAt`: the privacy notice accepted with the stored CURP.
   Correcting the CURP requires accepting it again and overwrites both.
 

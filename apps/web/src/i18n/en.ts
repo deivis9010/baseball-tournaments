@@ -92,5 +92,6 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     PLAYER_CURP_MINOR: 'The CURP belongs to a person under 18. We cannot save it for now.',
     PLAYER_NOTICE_NOT_ACCEPTED:
       'The current privacy notice must be accepted. If you already did, reload the page to see the current version.',
+    PLAYER_CURP_NOT_SET: 'This player has no CURP on record. Reload the page to see the current data.',
   },
 });

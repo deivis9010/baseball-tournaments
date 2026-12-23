@@ -68,4 +68,18 @@ describe('LeagueContextService', () => {
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
   });
+
+  it('finds the canonical id of an existing organization', async () => {
+    await expect(service.findLeagueId(ORGANIZATION_ID.toUpperCase())).resolves.toBe(ORGANIZATION_ID);
+  });
+
+  it('answers null for a missing organization and passes on any other error', async () => {
+    organizations.findById.mockRejectedValueOnce(
+      new AppError(ERROR_CODES.ORGANIZATION_NOT_FOUND, HttpStatus.NOT_FOUND),
+    );
+    organizations.findById.mockRejectedValueOnce(new Error('fake outage'));
+
+    await expect(service.findLeagueId(ORGANIZATION_ID)).resolves.toBeNull();
+    await expect(service.findLeagueId(ORGANIZATION_ID)).rejects.toThrow('fake outage');
+  });
 });

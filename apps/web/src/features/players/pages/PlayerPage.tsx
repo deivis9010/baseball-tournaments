@@ -24,7 +24,7 @@ import { PlayerForm } from '../components/PlayerForm';
 import { PlayerIdentityCard } from '../components/PlayerIdentityCard';
 import { type PlayerFormValues, playerFormValuesOf, toUpdatePlayerRequest } from '../player-form';
 import { HANDEDNESS_TEXTS, PLAYER_ID_PARAM, playerFullName } from '../player-labels';
-import { fetchPlayerIdentity, savePlayerIdentity } from '../services/player-identity-api';
+import { fetchPlayerIdentity, revealPlayerIdentity, savePlayerIdentity } from '../services/player-identity-api';
 import { fetchPlayer, updatePlayer } from '../services/players-api';
 
 /** One player of the league (`/admin/leagues/:leagueId/players/:playerId`). */
@@ -160,6 +160,7 @@ function PlayerView({ playerId }: PlayerViewProps) {
             <PlayerIdentityCard
               load={loadIdentity}
               onSave={(body: SetPlayerIdentityRequest) => savePlayerIdentity(apiClient, league.id, playerId, body)}
+              onReveal={() => revealPlayerIdentity(apiClient, league.id, playerId)}
             />
           ) : null}
         </>

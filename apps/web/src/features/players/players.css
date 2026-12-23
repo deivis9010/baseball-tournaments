@@ -18,3 +18,9 @@
   flex: 1;
   padding-block: 0.625rem;
 }
+
+/* The full CURP while it is shown: large and spaced, so it can be read and copied from a phone. */
+.curp-revealed {
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+}

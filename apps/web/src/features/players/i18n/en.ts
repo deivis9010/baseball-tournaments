@@ -32,6 +32,7 @@ export const playersEn: PlayersMessages = {
   actions: {
     create: 'New player',
     edit: 'Edit',
+    searchByCurp: 'Search by CURP',
   },
   detail: {
     titleLoading: 'Player',
@@ -66,7 +67,16 @@ export const playersEn: PlayersMessages = {
     actions: {
       add: 'Add CURP',
       correct: 'Correct CURP',
+      reveal: 'Show CURP',
+      revealing: 'Opening…',
+      hide: 'Hide',
     },
+    reveal: {
+      shown: 'The full CURP is shown for {seconds} seconds.',
+      countdown: 'Hides in {seconds} s',
+      hidden: 'The CURP is hidden again.',
+    },
+    loadFailedHelp: 'If the stored CURP cannot be read, correct it by entering it in full again.',
     notice: {
       title: 'Privacy notice',
       text: 'Your CURP is used only to identify you as a player and to avoid duplicate records across tournaments. It is not published, not shared with other teams and not used for any other purpose.',
@@ -88,6 +98,17 @@ export const playersEn: PlayersMessages = {
       added: 'The CURP was saved.',
       corrected: 'The CURP was corrected.',
     },
+  },
+  curpSearch: {
+    title: 'Search by CURP',
+    description: 'Find the player of the league who has a CURP. Every search is recorded.',
+    curp: 'CURP',
+    curpHelp: 'The {length} characters, as shown on the document.',
+    submit: 'Search',
+    searching: 'Searching…',
+    found: 'This player of the league has that CURP:',
+    notFound: 'No player of the league has that CURP.',
+    back: 'Back to the players',
   },
   done: {
     created: '“{name}” was added.',

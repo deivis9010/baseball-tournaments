@@ -36,3 +36,20 @@ export interface SetPlayerIdentityRequest {
   /** Must be `true` to correct a CURP already stored; without it the API answers 409. */
   readonly replace?: boolean;
 }
+
+/**
+ * Answer of `POST .../players/:id/identity/reveal` (board): the full, normalized CURP. Every reveal is
+ * audited; the web shows it for a short time and keeps it only in the state of the screen.
+ */
+export interface RevealPlayerIdentityResponse {
+  readonly curp: string;
+}
+
+/**
+ * Body of `POST .../players/search-by-curp` (board). A `POST` so the CURP never goes in a URL. The answer is
+ * the player (`PlayerResponse`) or `404 PLAYER_NOT_FOUND`.
+ */
+export interface SearchPlayerByCurpRequest {
+  /** As typed: the API normalizes it (`normalizeCurp`) and answers `PLAYER_CURP_INVALID` when it is not a CURP. */
+  readonly curp: string;
+}

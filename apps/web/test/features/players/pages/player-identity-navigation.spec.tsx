@@ -35,6 +35,8 @@ const playersApi = vi.hoisted(() => ({
 const identityApi = vi.hoisted(() => ({
   fetchPlayerIdentity: vi.fn<FetchIdentity>(),
   savePlayerIdentity: vi.fn<SaveIdentity>(),
+  revealPlayerIdentity: vi.fn(),
+  searchPlayerByCurp: vi.fn(),
 }));
 
 vi.mock('../../../../src/features/players/services/players-api', () => playersApi);

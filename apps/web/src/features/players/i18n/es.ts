@@ -30,6 +30,7 @@ export const playersEs = {
   actions: {
     create: 'Nuevo jugador',
     edit: 'Editar',
+    searchByCurp: 'Buscar por CURP',
   },
   detail: {
     titleLoading: 'Jugador',
@@ -66,7 +67,17 @@ export const playersEs = {
     actions: {
       add: 'Agregar CURP',
       correct: 'Corregir CURP',
+      reveal: 'Ver CURP',
+      revealing: 'Abriendo…',
+      hide: 'Ocultar',
     },
+    // The full CURP is on screen for a short time only; each reveal is recorded by the API.
+    reveal: {
+      shown: 'Se muestra la CURP completa durante {seconds} segundos.',
+      countdown: 'Se oculta en {seconds} s',
+      hidden: 'La CURP volvió a ocultarse.',
+    },
+    loadFailedHelp: 'Si la CURP guardada no se puede leer, corrígela escribiéndola completa otra vez.',
     notice: {
       title: 'Aviso de privacidad',
       text: 'Tu CURP se usa únicamente para identificarte como jugador y evitar registros duplicados entre torneos. No se publica, no se comparte con otros equipos y no se usa para ningún otro fin.',
@@ -88,6 +99,18 @@ export const playersEs = {
       added: 'Se guardó la CURP.',
       corrected: 'Se corrigió la CURP.',
     },
+  },
+  // The typed CURP lives only in the state of the screen: never in the address, the history or storage.
+  curpSearch: {
+    title: 'Buscar por CURP',
+    description: 'Encuentra al jugador de la liga que tiene una CURP. Cada búsqueda queda registrada.',
+    curp: 'CURP',
+    curpHelp: 'Los {length} caracteres, como aparecen en el documento.',
+    submit: 'Buscar',
+    searching: 'Buscando…',
+    found: 'Este jugador de la liga tiene esa CURP:',
+    notFound: 'Ningún jugador de la liga tiene esa CURP.',
+    back: 'Volver a los jugadores',
   },
   done: {
     created: 'Se agregó a «{name}».',

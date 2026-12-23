@@ -124,8 +124,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unique in the league, and only ever shown masked. Saving it requires accepting the current privacy notice;
   correcting it is a separate action (`replace: true`); the CURP of a person under 18 is rejected. New
   indexes: run `sync-indexes --apply` on deploy.
+- Reveal and search by CURP (B2, part 3), board only and audited: `POST .../players/:id/identity/reveal`
+  answers the full CURP (`playerIdentity.revealed`; `404 PLAYER_CURP_NOT_SET` without one) and
+  `POST .../players/search-by-curp` finds the player by the fingerprint of the CURP sent in the body
+  (`player.searchedByCurp` with `reason` `found`/`notFound`; under an organization that does not exist,
+  `404 PLAYER_NOT_FOUND` like the other reads). The audit entry is written before answering;
+  if it fails, nothing is returned. On the web, "Ver CURP" on the "Identidad" card shows it for 30 seconds
+  (hidden earlier with "Ocultar", a hidden tab or leaving), and "Buscar por CURP" on "Jugadores" opens the
+  new search screen. When the stored CURP cannot be read, the card offers "Corregir CURP" next to
+  "Intentar de nuevo".
 
 ### Changed
+
+- Request logs keep no personal data typed in a path: every segment that is not an ObjectId or a lowercase
+  route word is logged as `:masked`, and the response line adds the matched route template as `route`.
+  The early logs of the exception filter mask the path the same way.
+- `ParseObjectIdPipe` returns ids in lowercase (uppercase hex is still accepted), and the CURP is bound
+  (AAD, fingerprint, audit entry) to the ids of the stored player, so an id written in uppercase no longer
+  stores a CURP that the lowercase id cannot decrypt. Nothing was in production, so no data needs fixing.
+- Every error response carries `Cache-Control: no-store`, set by the exception filter (401, 403 and 429
+  lacked it).
+- A typed CURP longer than 64 characters (`CURP_INPUT_MAX_LENGTH`) is `400 VALIDATION_FAILED`
+  (`maxLength`) in `PUT .../identity` and in the search by CURP.
 
 - The local MongoDB of Docker Compose listens on port 27019 (was 27017), published on `127.0.0.1` only,
   and pins the `mongo:8.2` image (was `mongo:8`), the same version as the test server.

@@ -8,7 +8,7 @@ import { apiClient } from '../../../app/session';
 import { useLoad } from '../../../core/http/use-load';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
-import { ActionButton } from '../../../core/ui/ActionButton';
+import { ActionButton, ActionLink } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { ListPagination } from '../../../core/ui/ListPagination';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
@@ -18,13 +18,14 @@ import { PlayerForm } from '../components/PlayerForm';
 import { PlayerItem } from '../components/PlayerItem';
 import { PlayerSearch } from '../components/PlayerSearch';
 import { EMPTY_PLAYER_FORM, type PlayerFormValues, toCreatePlayerRequest } from '../player-form';
-import { playerFullName, playerPath } from '../player-labels';
+import { curpSearchPath, playerFullName, playerPath } from '../player-labels';
 import { createPlayer, fetchPlayerPage } from '../services/players-api';
 
 /**
  * The league's players (`/admin/leagues/:leagueId/players`). Everybody in the league sees the list,
  * searched by name and paged with "previous / next"; each player links to their own screen, where they
- * are edited. An account that may write (board, super admin) also adds players. `useLoad` drops the
+ * are edited. An account that may write (board, super admin) also adds players and opens the search by
+ * CURP. `useLoad` drops the
  * answer of an older search, so a slow one never replaces a newer one.
  */
 export function PlayersPage() {
@@ -100,6 +101,11 @@ export function PlayersPage() {
             >
               {t('players.actions.create')}
             </ActionButton>
+          ) : null}
+          {canWrite ? (
+            <ActionLink to={curpSearchPath(league.id)} icon="search" className="w-100 mb-3">
+              {t('players.actions.searchByCurp')}
+            </ActionLink>
           ) : null}
           <PlayerSearch
             applied={search}

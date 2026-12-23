@@ -4,6 +4,7 @@ import { AuditLogModule } from '../../core/audit-log/audit-log.module';
 import { CryptoModule } from '../../core/crypto/crypto.module';
 import { TransactionRunner } from '../../core/database/transaction-runner';
 import { LeagueModule } from '../league/league.module';
+import { PlayerCurpSearchController } from './identity/player-curp-search.controller';
 import { PlayerIdentityController } from './identity/player-identity.controller';
 import { PlayerIdentityRepository } from './identity/player-identity.repository';
 import { PlayerIdentityService } from './identity/player-identity.service';
@@ -24,7 +25,8 @@ import { Player, PlayerSchema } from './schemas/player.schema';
     CryptoModule,
     LeagueModule,
   ],
-  controllers: [PlayersController, PlayerIdentityController],
+  // The search first: its literal `players/search-by-curp` must be matched before any `players/:id`.
+  controllers: [PlayerCurpSearchController, PlayersController, PlayerIdentityController],
   providers: [PlayersRepository, PlayersService, PlayerIdentityRepository, PlayerIdentityService, TransactionRunner],
 })
 export class PlayersModule {}

@@ -384,6 +384,31 @@ Signed in as `board@example.com`, open "Jugadores" and a player.
 | Phone view (DevTools), keyboard only                                                         | Field, checkbox row and buttons full size (44 px), no horizontal scroll; the focus moves to the form heading, to an error and to the result |
 | Switch to English                                                                            | "Identity", "Add CURP", "Privacy notice"                                                                                                    |
 
+### 4.10 Show the CURP and search by CURP (B2, Task 6)
+
+Use the fake CURPs of 4.9. Signed in as `board@example.com`, give adult A to one player (4.9) first.
+
+| Step                                                                                 | Expected                                                                                                       |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| "Jugadores" → "Buscar por CURP"                                                      | The "Buscar por CURP" screen; the address ends in `/players/search-by-curp`                                    |
+| "Buscar" with the field empty                                                        | "Escribe la CURP del jugador."; the focus goes to "CURP"                                                       |
+| Paste adult A in lowercase with spaces around, "Buscar"                              | "Este jugador de la liga tiene esa CURP:" and the player; the address bar never shows the CURP                 |
+| Change the last character, "Buscar"                                                  | "Esa CURP no es válida…" under the field; nothing is sent (Network tab)                                        |
+| Search adult B (nobody has it)                                                       | "Ningún jugador de la liga tiene esa CURP."                                                                    |
+| Search adult A again and open the player                                             | The player screen; Back in the browser shows an empty search (nothing kept in the history)                     |
+| On the "Identidad" card, "Ver CURP"                                                  | `XXXX000101HYNXXX09` in large monospaced type, "Se oculta en 30 s" counting down; the button becomes "Ocultar" |
+| Wait 30 seconds                                                                      | Masked again (`••••••••••••••XX09`); the focus stays on the button, now "Ver CURP"                             |
+| "Ver CURP", then "Ocultar"                                                           | Masked at once                                                                                                 |
+| "Ver CURP", switch to another tab and back                                           | Masked                                                                                                         |
+| "Ver CURP", then "Volver a los jugadores" and open the player again                  | Masked                                                                                                         |
+| DevTools → Network: the `reveal` and `search-by-curp` requests                       | `POST`, `Cache-Control: no-store`; the CURP only in the response or request body, never in a URL               |
+| A player without CURP                                                                | No "Ver CURP"                                                                                                  |
+| Sign in as `scorer`: "Jugadores", then type `/players/search-by-curp` in the address | No "Buscar por CURP" link; the page shows "Sin acceso"; no "Ver CURP" on any player                            |
+| In MongoDB, collection `auditLogs`                                                   | One `playerIdentity.revealed` per "Ver CURP", one `player.searchedByCurp` per search; no CURP or hash in them  |
+| API logs of the session                                                              | No CURP; a path such as `/api/organizations/<id>/players/XXXX…/identity` is logged as `…/players/:masked/…`    |
+| Phone view (DevTools), keyboard only                                                 | Buttons and field 44 px, no horizontal scroll; the full CURP readable without zooming                          |
+| Switch to English                                                                    | "Show CURP", "Hides in 30 s", "Search by CURP", "No player of the league has that CURP."                       |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

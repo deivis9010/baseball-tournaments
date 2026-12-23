@@ -26,14 +26,18 @@ const INPUT = { curp: CURP, noticeVersion: CURP_NOTICE_VERSION, noticeAccepted: 
 
 /** The orchestration with fakes; the rules end to end are in `player-identity.e2e-spec.ts`. */
 describe('PlayerIdentityService', () => {
-  let repository: jest.Mocked<Pick<PlayerIdentityRepository, 'findByPlayer' | 'create' | 'replace'>>;
+  let repository: jest.Mocked<
+    Pick<PlayerIdentityRepository, 'findByPlayer' | 'findPlayerIdByHash' | 'create' | 'replace'>
+  >;
   let encryption: jest.Mocked<Pick<FieldEncryptionService, 'encrypt' | 'decrypt' | 'fingerprint'>>;
   let record: jest.Mock;
+  let leagueContext: jest.Mocked<Pick<LeagueContextService, 'assertLeagueExists' | 'findLeagueId'>>;
   let service: PlayerIdentityService;
 
   beforeEach(async () => {
     repository = {
       findByPlayer: jest.fn(() => Promise.resolve<IdentityRecord | null>(null)),
+      findPlayerIdByHash: jest.fn(() => Promise.resolve<string | null>(null)),
       create: jest.fn(() => Promise.resolve()),
       replace: jest.fn(() => Promise.resolve()),
     };
@@ -43,6 +47,10 @@ describe('PlayerIdentityService', () => {
       fingerprint: jest.fn(() => 'fake-hash'),
     };
     record = jest.fn(() => Promise.resolve());
+    leagueContext = {
+      assertLeagueExists: jest.fn(() => Promise.resolve()),
+      findLeagueId: jest.fn(() => Promise.resolve<string | null>(LEAGUE_ID)),
+    };
     const transactions: Pick<TransactionRunner, 'run'> = {
       run: <T>(work: (session: ClientSession) => Promise<T>): Promise<T> => work(FAKE_SESSION),
     };
@@ -50,9 +58,13 @@ describe('PlayerIdentityService', () => {
       providers: [
         PlayerIdentityService,
         { provide: PlayerIdentityRepository, useValue: repository },
-        { provide: PlayersRepository, useValue: { findById: () => Promise.resolve({ id: PLAYER_ID }) } },
+        // The stored player, with its canonical (lowercase) ids whatever the case of the request.
+        {
+          provide: PlayersRepository,
+          useValue: { findById: () => Promise.resolve({ id: PLAYER_ID, leagueId: LEAGUE_ID }) },
+        },
         { provide: FieldEncryptionService, useValue: encryption },
-        { provide: LeagueContextService, useValue: { assertLeagueExists: () => Promise.resolve() } },
+        { provide: LeagueContextService, useValue: leagueContext },
         { provide: AuditLogService, useValue: { record } },
         { provide: TransactionRunner, useValue: transactions },
         { provide: Clock, useValue: new FakeClock() },
@@ -111,6 +123,154 @@ describe('PlayerIdentityService', () => {
       curpMasked: `${'•'.repeat(14)}${CURP.slice(-4)}`,
       noticeVersion: 'v0',
       noticeAcceptedAt,
+    });
+  });
+
+  describe('reveal', () => {
+    const STORED: IdentityRecord = {
+      curpEncrypted: 'fake-ciphertext',
+      noticeVersion: CURP_NOTICE_VERSION,
+      noticeAcceptedAt: FAKE_CLOCK_START,
+    };
+
+    it('decrypts with the AAD of the player and records the reveal before answering, without the value', async () => {
+      repository.findByPlayer.mockResolvedValue(STORED);
+
+      const curp = await service.reveal(LEAGUE_ID, PLAYER_ID, CONTEXT);
+
+      expect(curp).toBe(CURP);
+      expect(encryption.decrypt).toHaveBeenCalledWith('fake-ciphertext', AAD);
+      expect(record).toHaveBeenCalledWith({
+        action: 'playerIdentity.revealed',
+        actorType: 'system',
+        organizationId: LEAGUE_ID,
+        entityType: 'playerIdentity',
+        entityId: PLAYER_ID,
+      });
+    });
+
+    it('answers nothing when the audit entry fails', async () => {
+      repository.findByPlayer.mockResolvedValue(STORED);
+      record.mockImplementationOnce(() => Promise.reject(new Error('fake audit outage')));
+
+      await expect(service.reveal(LEAGUE_ID, PLAYER_ID, CONTEXT)).rejects.toThrow('fake audit outage');
+    });
+
+    it('answers 404 PLAYER_CURP_NOT_SET for a player without a CURP, and records nothing', async () => {
+      await expect(service.reveal(LEAGUE_ID, PLAYER_ID, CONTEXT)).rejects.toMatchObject({
+        code: 'PLAYER_CURP_NOT_SET',
+        status: 404,
+      });
+      expect(record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findPlayerByCurp', () => {
+    it('looks the player up by the fingerprint of the normalized CURP, scoped to the league', async () => {
+      repository.findPlayerIdByHash.mockResolvedValue(PLAYER_ID);
+
+      const found = await service.findPlayerByCurp(LEAGUE_ID, ` ${CURP.toLowerCase()} `, CONTEXT);
+
+      expect(found).toMatchObject({ id: PLAYER_ID });
+      expect(encryption.fingerprint).toHaveBeenCalledWith(`player.curp:${LEAGUE_ID}`, CURP);
+      expect(repository.findPlayerIdByHash).toHaveBeenCalledWith(LEAGUE_ID, 'fake-hash');
+      expect(encryption.decrypt).not.toHaveBeenCalled();
+      expect(record).toHaveBeenCalledWith({
+        action: 'player.searchedByCurp',
+        actorType: 'system',
+        organizationId: LEAGUE_ID,
+        entityType: 'player',
+        entityId: PLAYER_ID,
+        reason: 'found',
+      });
+    });
+
+    it('records notFound, without an entity, and answers 404 PLAYER_NOT_FOUND', async () => {
+      await expect(service.findPlayerByCurp(LEAGUE_ID, CURP, CONTEXT)).rejects.toMatchObject({
+        code: 'PLAYER_NOT_FOUND',
+        status: 404,
+      });
+      expect(record).toHaveBeenCalledWith({
+        action: 'player.searchedByCurp',
+        actorType: 'system',
+        organizationId: LEAGUE_ID,
+        entityType: 'player',
+        reason: 'notFound',
+      });
+    });
+
+    it('rejects a text that is not a CURP before any lookup, and records nothing', async () => {
+      await expect(service.findPlayerByCurp(LEAGUE_ID, 'not-a-curp', CONTEXT)).rejects.toMatchObject({
+        code: 'PLAYER_CURP_INVALID',
+        status: 400,
+      });
+      expect(encryption.fingerprint).not.toHaveBeenCalled();
+      expect(repository.findPlayerIdByHash).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('answers nothing when the audit entry fails', async () => {
+      repository.findPlayerIdByHash.mockResolvedValue(PLAYER_ID);
+      record.mockImplementationOnce(() => Promise.reject(new Error('fake audit outage')));
+
+      await expect(service.findPlayerByCurp(LEAGUE_ID, CURP, CONTEXT)).rejects.toThrow('fake audit outage');
+    });
+  });
+
+  describe('canonical ids', () => {
+    const UPPER_LEAGUE = LEAGUE_ID.toUpperCase();
+    const UPPER_PLAYER = PLAYER_ID.toUpperCase();
+    const STORED: IdentityRecord = {
+      curpEncrypted: 'fake-ciphertext',
+      noticeVersion: CURP_NOTICE_VERSION,
+      noticeAcceptedAt: FAKE_CLOCK_START,
+    };
+
+    it('binds the AAD, the fingerprint and the audit entry to the stored ids, whatever the case of the request', async () => {
+      await service.set(UPPER_LEAGUE, UPPER_PLAYER, INPUT, CONTEXT);
+
+      expect(encryption.encrypt).toHaveBeenCalledWith(CURP, AAD);
+      expect(encryption.fingerprint).toHaveBeenCalledWith(`player.curp:${LEAGUE_ID}`, CURP);
+      expect(repository.create).toHaveBeenCalledWith(
+        { leagueId: LEAGUE_ID, playerId: PLAYER_ID },
+        expect.anything(),
+        FAKE_SESSION,
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: LEAGUE_ID, entityId: PLAYER_ID }),
+        FAKE_SESSION,
+      );
+    });
+
+    it('decrypts with the canonical AAD when reading or revealing through an uppercase id', async () => {
+      repository.findByPlayer.mockResolvedValue(STORED);
+
+      await service.find(UPPER_LEAGUE, UPPER_PLAYER);
+      await service.reveal(UPPER_LEAGUE, UPPER_PLAYER, CONTEXT);
+
+      expect(encryption.decrypt.mock.calls).toEqual([
+        ['fake-ciphertext', AAD],
+        ['fake-ciphertext', AAD],
+      ]);
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ organizationId: LEAGUE_ID, entityId: PLAYER_ID }));
+    });
+
+    it('searches with the fingerprint of the canonical league id', async () => {
+      await service.findPlayerByCurp(UPPER_LEAGUE, CURP, CONTEXT).catch(() => undefined);
+
+      expect(encryption.fingerprint).toHaveBeenCalledWith(`player.curp:${LEAGUE_ID}`, CURP);
+      expect(repository.findPlayerIdByHash).toHaveBeenCalledWith(LEAGUE_ID, 'fake-hash');
+    });
+
+    it('answers PLAYER_NOT_FOUND, with no lookup and no entry, under an organization that does not exist', async () => {
+      leagueContext.findLeagueId.mockResolvedValueOnce(null);
+
+      await expect(service.findPlayerByCurp(LEAGUE_ID, CURP, CONTEXT)).rejects.toMatchObject({
+        code: 'PLAYER_NOT_FOUND',
+        status: 404,
+      });
+      expect(repository.findPlayerIdByHash).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
     });
   });
 });

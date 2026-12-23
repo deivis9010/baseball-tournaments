@@ -8,6 +8,7 @@ export { CATEGORY_LIMITS } from './categories.js';
 export type { CategoryResponse, CreateCategoryRequest, UpdateCategoryRequest } from './categories.js';
 export {
   computeCurpCheckDigit,
+  CURP_INPUT_MAX_LENGTH,
   CURP_LENGTH,
   CURP_MASK_CHAR,
   CURP_PATTERN,
@@ -43,7 +44,12 @@ export type { BaseballErrorCode } from './errors.js';
 export { LEAGUE_TIME_ZONE, leagueToday } from './league-calendar.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
 export { CURP_ADULT_AGE, isCurpOfMinor } from './player-identity.js';
-export type { PlayerIdentityResponse, SetPlayerIdentityRequest } from './player-identity.js';
+export type {
+  PlayerIdentityResponse,
+  RevealPlayerIdentityResponse,
+  SearchPlayerByCurpRequest,
+  SetPlayerIdentityRequest,
+} from './player-identity.js';
 export { HANDEDNESS, PLAYER_LIMITS } from './players.js';
 export type {
   CreatePlayerRequest,

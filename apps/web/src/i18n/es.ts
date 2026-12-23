@@ -100,6 +100,7 @@ export const es = mergeMessages(coreEs, {
     PLAYER_CURP_MINOR: 'La CURP es de una persona menor de 18 años. Por ahora no podemos guardarla.',
     PLAYER_NOTICE_NOT_ACCEPTED:
       'Hay que aceptar el aviso de privacidad vigente. Si ya lo aceptaste, recarga la página para ver la versión actual.',
+    PLAYER_CURP_NOT_SET: 'Este jugador no tiene CURP registrada. Recarga la página para ver sus datos actuales.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

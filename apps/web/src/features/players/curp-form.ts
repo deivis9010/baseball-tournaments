@@ -23,15 +23,24 @@ export interface CurpFormProblems {
   readonly notice?: TranslationKey;
 }
 
-function curpProblem(typed: string, today: string): TranslationKey | undefined {
+/**
+ * What is wrong with a typed CURP as such (empty or not a CURP), with the rules of the contracts; the
+ * search by CURP uses it alone. Only a convenience: the API checks it again.
+ */
+export function checkTypedCurp(typed: string): TranslationKey | undefined {
   const curp = normalizeCurp(typed);
   if (curp === '') {
     return 'players.identity.form.problems.required';
   }
-  if (!isValidCurp(curp)) {
-    return 'baseballErrors.PLAYER_CURP_INVALID';
+  return isValidCurp(curp) ? undefined : 'baseballErrors.PLAYER_CURP_INVALID';
+}
+
+function curpProblem(typed: string, today: string): TranslationKey | undefined {
+  const problem = checkTypedCurp(typed);
+  if (problem !== undefined) {
+    return problem;
   }
-  return isCurpOfMinor(curp, today) ? 'baseballErrors.PLAYER_CURP_MINOR' : undefined;
+  return isCurpOfMinor(normalizeCurp(typed), today) ? 'baseballErrors.PLAYER_CURP_MINOR' : undefined;
 }
 
 /**

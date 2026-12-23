@@ -3,7 +3,15 @@ import { describe, expect, it } from '@jest/globals';
 import { mongo } from 'mongoose';
 import { pino, type LoggerOptions } from 'pino';
 import type { Options } from 'pino-http';
-import { buildLoggerParams, levelForResponse, serializeRequest } from '../../../../src/common/logging/logger-params';
+import {
+  buildLoggerParams,
+  levelForResponse,
+  MASKED_PATH_SEGMENT,
+  routeProps,
+  routeTemplateOf,
+  safePathOf,
+  serializeRequest,
+} from '../../../../src/common/logging/logger-params';
 import { LOG_CENSOR, LOG_REDACT_PATHS } from '../../../../src/common/logging/log-redaction';
 
 const fakeRequest = {};
@@ -217,6 +225,90 @@ describe('serializeRequest', () => {
     const serialized = serializeRequest({ url: '/fake' });
 
     expect(serialized.url).toBe('/fake');
+  });
+
+  it('masks a segment that is not an ObjectId or a route literal', () => {
+    const serialized = serializeRequest({ url: '/api/players/FAKE900615HYNXXX09/identity?curp=FAKE900615HYNXXX09' });
+
+    expect(serialized.url).toBe(`/api/players/${MASKED_PATH_SEGMENT}/identity`);
+  });
+
+  it('leaves a url that is not a text as it is', () => {
+    const serialized = serializeRequest({ url: 42 });
+
+    expect(serialized.url).toBe(42);
+  });
+
+  it('works with what pino-http hands it, also when the Express route is still unknown', async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback): void {
+        lines.push(chunk.toString());
+        callback();
+      },
+    });
+    const logger = pino({ level: 'info', serializers: pinoHttpOptionsOf('production').serializers }, stream);
+
+    logger.child({ req: { method: 'GET', url: '/api/fake/fake900615hynxxx09', headers: {}, socket: {} } }).info('x');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(lines.join('')).toContain(`"url":"/api/fake/${MASKED_PATH_SEGMENT}"`);
+    expect(lines.join('')).not.toContain('900615');
+  });
+});
+
+describe('safePathOf', () => {
+  it.each([
+    ['/api/organizations/665f1c2e8a1b2c3d4e5f6a70/players', '/api/organizations/665f1c2e8a1b2c3d4e5f6a70/players'],
+    ['/api/organizations/665f1c2e8a1b2c3d4e5f6a70/players/search-by-curp', 'same'],
+    ['/api/health/', 'same'],
+    ['/api/not-a-route', 'same'],
+    ['/', 'same'],
+  ])('keeps %s', (path, expected) => {
+    expect(safePathOf(path)).toBe(expected === 'same' ? path : expected);
+  });
+
+  it.each([
+    ['an uppercase CURP', '/api/FAKE900615HYNXXX09'],
+    ['a lowercase CURP', '/api/fake900615hynxxx09'],
+    ['an email', '/api/fake.person@example.test'],
+    ['a phone', '/api/9990000000'],
+    ['an encoded text', '/api/fake%20value'],
+    ['an uppercase ObjectId', '/api/665F1C2E8A1B2C3D4E5F6A70'],
+    ['an underscore', '/api/fake_value'],
+    ['a dot segment', '/api/..'],
+  ])('masks %s', (_label, path) => {
+    expect(safePathOf(path)).toBe(`/api/${MASKED_PATH_SEGMENT}`);
+  });
+
+  it('drops the query string and masks every unsafe segment', () => {
+    expect(safePathOf('/api/A1/players/B2/identity?q=fake')).toBe(
+      `/api/${MASKED_PATH_SEGMENT}/players/${MASKED_PATH_SEGMENT}/identity`,
+    );
+  });
+});
+
+describe('routeTemplateOf and routeProps', () => {
+  it('reads the template of the route Express matched, with the base url', () => {
+    const req = { baseUrl: '', route: { path: '/api/organizations/:organizationId/players/:id' } };
+
+    expect(routeTemplateOf(req)).toBe('/api/organizations/:organizationId/players/:id');
+    expect(routeProps(req)).toEqual({ route: '/api/organizations/:organizationId/players/:id' });
+  });
+
+  it.each([
+    ['no route', {}],
+    ['the wildcard route of the logger middleware', { route: { path: '/api{/*splat}' } }],
+    ['a route path that is not a text', { route: { path: /fake/ } }],
+    ['a route that is not an object', { route: 'fake' }],
+    ['no request', undefined],
+  ])('adds nothing for %s', (_label, req) => {
+    expect(routeTemplateOf(req)).toBeUndefined();
+    expect(routeProps(req)).toEqual({});
+  });
+
+  it('is the customProps of pino-http', () => {
+    expect(pinoHttpOptionsOf('production').customProps).toBe(routeProps);
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  CURP_INPUT_MAX_LENGTH,
   CURP_LENGTH,
   CURP_NOTICE_VERSION,
   type SetPlayerIdentityRequest,
@@ -6,6 +7,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsString } from 'class-validator';
 import { IsOptionalButNotNull } from '../../../../common/validation/is-optional-but-not-null.decorator';
+import { MaxTextLength } from '../../../../common/validation/text-length.decorator';
 import type { SetIdentityInput } from '../player-identity.types';
 
 /**
@@ -16,7 +18,9 @@ import type { SetIdentityInput } from '../player-identity.types';
 export class SetPlayerIdentityDto implements Omit<SetPlayerIdentityRequest, 'noticeAccepted'> {
   @ApiProperty({
     description: `The ${String(CURP_LENGTH)} characters of the CURP; case and outer spaces do not matter.`,
+    maxLength: CURP_INPUT_MAX_LENGTH,
   })
+  @MaxTextLength(CURP_INPUT_MAX_LENGTH)
   @IsString()
   readonly curp!: string;
 

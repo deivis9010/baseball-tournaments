@@ -36,6 +36,7 @@ export const BASEBALL_ERROR_TEXTS = {
   PLAYER_CURP_ALREADY_SET: 'baseballErrors.PLAYER_CURP_ALREADY_SET',
   PLAYER_CURP_MINOR: 'baseballErrors.PLAYER_CURP_MINOR',
   PLAYER_NOTICE_NOT_ACCEPTED: 'baseballErrors.PLAYER_NOTICE_NOT_ACCEPTED',
+  PLAYER_CURP_NOT_SET: 'baseballErrors.PLAYER_CURP_NOT_SET',
 } as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey>>;
 
 const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);

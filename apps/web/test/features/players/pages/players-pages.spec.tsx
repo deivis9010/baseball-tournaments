@@ -31,6 +31,8 @@ vi.mock('../../../../src/features/players/services/players-api', () => api);
 vi.mock('../../../../src/features/players/services/player-identity-api', () => ({
   fetchPlayerIdentity: () => Promise.resolve({ hasCurp: false }),
   savePlayerIdentity: vi.fn(),
+  revealPlayerIdentity: vi.fn(),
+  searchPlayerByCurp: vi.fn(),
 }));
 
 const LIST_PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/players`;

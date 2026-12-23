@@ -8,6 +8,13 @@ import { isCalendarDate } from './dates.js';
 export const CURP_LENGTH = 18;
 
 /**
+ * Longest text the API accepts where a CURP is typed (`curp` of the identity and of the search by CURP):
+ * room for surrounding spaces, which `normalizeCurp` trims. A longer one is `400 VALIDATION_FAILED`
+ * (`maxLength`) before any normalization or hashing.
+ */
+export const CURP_INPUT_MAX_LENGTH = 64;
+
+/**
  * State-of-birth codes of the CURP (positions 12-13), as RENAPO publishes them. Mexico City keeps `DF`;
  * `NE` (nacido en el extranjero) is a person born abroad.
  */

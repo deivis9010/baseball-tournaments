@@ -1,5 +1,7 @@
+import { ERROR_CODES } from '@baseball-tournaments/contracts/core';
 import { Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
+import { AppError } from '../../common/errors/app-error';
 import { OrganizationsService } from '../../core/organizations/organizations.service';
 
 /**
@@ -19,5 +21,18 @@ export class LeagueContextService {
    */
   async assertLeagueExists(organizationId: string, session?: ClientSession): Promise<void> {
     await this.organizations.findById(organizationId, session);
+  }
+
+  /**
+   * The canonical id (lowercase hex) of the organization, or `null` when it does not exist. For a read
+   * that answers "not found" like the other reads instead of `ORGANIZATION_NOT_FOUND`.
+   */
+  async findLeagueId(organizationId: string, session?: ClientSession): Promise<string | null> {
+    try {
+      return (await this.organizations.findById(organizationId, session)).id;
+    } catch (error: unknown) {
+      if (error instanceof AppError && error.code === ERROR_CODES.ORGANIZATION_NOT_FOUND) return null;
+      throw error;
+    }
   }
 }

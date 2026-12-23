@@ -30,6 +30,8 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'player.updated',
         'playerIdentity.set',
         'playerIdentity.replaced',
+        'playerIdentity.revealed',
+        'player.searchedByCurp',
       ]),
     );
   });

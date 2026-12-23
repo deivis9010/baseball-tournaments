@@ -60,7 +60,8 @@ export const TEAM_ERROR_CODES = {
  * `PLAYER_CURP_TAKEN`: another player of the league has that CURP (never says who).
  * `PLAYER_CURP_ALREADY_SET`: the player has a CURP and the request does not ask to replace it.
  * `PLAYER_CURP_MINOR`: the person is under 18 today. `PLAYER_NOTICE_NOT_ACCEPTED`: the privacy notice was
- * not accepted, or its version is not the current one.
+ * not accepted, or its version is not the current one. `PLAYER_CURP_NOT_SET`: the player exists but has no
+ * CURP, so there is nothing to reveal.
  */
 export const PLAYER_ERROR_CODES = {
   PLAYER_NOT_FOUND: 'PLAYER_NOT_FOUND',
@@ -70,6 +71,7 @@ export const PLAYER_ERROR_CODES = {
   PLAYER_CURP_ALREADY_SET: 'PLAYER_CURP_ALREADY_SET',
   PLAYER_CURP_MINOR: 'PLAYER_CURP_MINOR',
   PLAYER_NOTICE_NOT_ACCEPTED: 'PLAYER_NOTICE_NOT_ACCEPTED',
+  PLAYER_CURP_NOT_SET: 'PLAYER_CURP_NOT_SET',
 } as const;
 
 /** Every error code of the baseball domain, grouped by area above. */

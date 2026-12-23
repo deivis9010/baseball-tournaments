@@ -22,3 +22,11 @@ export const PLAYER_ID_PARAM = 'playerId';
 export function playerPath(leagueId: string, playerId: string): string {
   return `${leaguePath(leagueId, 'players')}/${encodeURIComponent(playerId)}`;
 }
+
+/** Child path, under the players of a league, of the search by CURP (board only). */
+export const CURP_SEARCH_SEGMENT = 'search-by-curp';
+
+/** Path of the search by CURP. The CURP never goes in it: it lives only in the state of the screen. */
+export function curpSearchPath(leagueId: string): string {
+  return `${leaguePath(leagueId, 'players')}/${CURP_SEARCH_SEGMENT}`;
+}
