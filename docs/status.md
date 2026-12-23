@@ -1,7 +1,7 @@
 # Status
 
 Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 merged, part 2 (players and
-identity) in progress.
+identity) built, pull request open.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -96,11 +96,23 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - PR1 (#30, tasks 1–3, merged 2026-12-21): field encryption keys and
     `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
     contracts. No screen and no stored CURP yet.
-  - PR2 (tasks 4–6, in progress): league players (task 4, done), the encrypted CURP with the privacy notice, reveal and
-    search by CURP.
+  - PR2 (tasks 4–6, built, pull request pending merge): league players with search by name, the CURP
+    encrypted with the privacy notice and shown masked (a minor's CURP is rejected), reveal for 30 s and
+    search by CURP, both audited. Logged paths mask segments that could hold personal data and every
+    error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
   - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
 
 ## Pending (deferred on purpose)
+
+- **Production indexes for B2 PR2:** after merging, run `sync-indexes` (diff, `--apply`, diff) against
+  production as in [deploy guide](guides/deploy.md) 4.5, before the players screens are used there.
+  Expected to create `players {leagueId, normalizedName, _id}` (name collation, not unique),
+  `playerIdentities {playerId}` (unique) and `playerIdentities {leagueId, curpHash}` (unique, partial).
+  Without them a CURP is not unique in the league. In Git Bash, call `command node` inside `$(...)`,
+  because `node` may be an alias of `winpty node` there and returns nothing when captured.
+- **Browser checks of B2 PR2 not done yet:** manual testing 4.8–4.10, phone view and keyboard.
+- A focused API test run during the B2 task 6 review hung for over an hour once and passed on rerun;
+  watch for an open handle if it repeats.
 
 - **Visual identity checks not done yet (V1):** open the screens at 360 px and on a real phone in sunlight,
   check the red accent and the palette with the brand owner, and check the reduced-motion setting in the
@@ -170,9 +182,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                                           |
-| --------- | --------------------------------------------------------------------------------- |
-| B2        | PR2: players and identity; PR3: team entries and rosters ([docs/domain](domain/)) |
+| Milestone | Content                                                |
+| --------- | ------------------------------------------------------ |
+| B2        | PR3: team entries and rosters ([docs/domain](domain/)) |
 
 ## Open questions with the league
 
