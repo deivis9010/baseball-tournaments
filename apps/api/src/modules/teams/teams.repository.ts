@@ -1,7 +1,7 @@
 import type { TeamColors } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
@@ -69,6 +69,37 @@ export class TeamsRepository {
   }
 
   /**
+   * The teams of the league with these ids, in no particular order; ids of another league are left out.
+   * The connection has `sanitizeFilter` on, so the `$in` built here is wrapped with `mongoose.trusted()`;
+   * the ids are stored ids (lowercase hex), never raw input.
+   */
+  async findByIds(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<TeamRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.teamModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId }, undefined, { session })
+      .lean<TeamStored[]>()
+      .exec();
+    return found.map(toTeamRecord);
+  }
+
+  /**
+   * Only increases `revision` and returns the team, so the caller's transaction conflicts with any other
+   * transaction that writes this team (a lock for the rest of the transaction). `updatedAt` stays as it
+   * is: nothing visible changed.
+   */
+  async bumpRevision(leagueId: string, id: string, session?: ClientSession): Promise<TeamRecord | null> {
+    const updated = await this.teamModel
+      .findOneAndUpdate(
+        { _id: id, leagueId },
+        { $inc: { revision: 1 } },
+        { returnDocument: 'after', timestamps: false, session },
+      )
+      .lean<TeamStored>()
+      .exec();
+    return updated === null ? null : toTeamRecord(updated);
+  }
+
+  /**
    * Sets the given fields (`colors` as a whole object, so an absent `secondary` is removed), runs the
    * schema validators on the changed fields and returns the updated record.
    */
@@ -113,7 +144,7 @@ function copyColors(colors: TeamColors): TeamColors {
   };
 }
 
-/** Copies only the public fields, so no internal key (`_id`...) leaves the repository. */
+/** Copies only the public fields, so no internal key (`_id`, `revision`...) leaves the repository. */
 function toTeamRecord(stored: TeamStored): TeamRecord {
   return {
     id: stored._id.toHexString(),

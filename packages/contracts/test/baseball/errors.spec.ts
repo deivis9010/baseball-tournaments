@@ -4,6 +4,7 @@ import {
   CATEGORY_ERROR_CODES,
   PLAYER_ERROR_CODES,
   SEASON_ERROR_CODES,
+  TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
   VENUE_ERROR_CODES,
@@ -19,6 +20,7 @@ const GROUPS = [
   ['TOURNAMENT_', TOURNAMENT_ERROR_CODES],
   ['VENUE_', VENUE_ERROR_CODES],
   ['TEAM_', TEAM_ERROR_CODES],
+  ['TEAM_ENTRY_', TEAM_ENTRY_ERROR_CODES],
   ['PLAYER_', PLAYER_ERROR_CODES],
 ] as const;
 
@@ -53,7 +55,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(32);
+    expect(combinedCount).toBe(36);
   });
 
   it('does not repeat a core code', () => {

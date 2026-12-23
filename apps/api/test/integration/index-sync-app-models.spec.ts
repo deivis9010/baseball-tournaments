@@ -20,6 +20,7 @@ import { Category } from '../../src/modules/categories/schemas/category.schema';
 import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
 import { Player } from '../../src/modules/players/schemas/player.schema';
 import { Season } from '../../src/modules/seasons/schemas/season.schema';
+import { TeamEntry } from '../../src/modules/team-entries/schemas/team-entry.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
 import { Venue } from '../../src/modules/venues/schemas/venue.schema';
@@ -41,6 +42,7 @@ const PRODUCTION_MODELS = [
   RefreshToken.name,
   Season.name,
   Team.name,
+  TeamEntry.name,
   Tournament.name,
   User.name,
   Venue.name,

@@ -27,6 +27,7 @@ export const BASEBALL_AUDIT_ACTIONS = defineAuditActions({
   TEAM_UPDATED: 'team.updated',
   TEAM_ACTIVATED: 'team.activated',
   TEAM_DEACTIVATED: 'team.deactivated',
+  TEAM_ENTRY_CREATED: 'teamEntry.created',
   PLAYER_CREATED: 'player.created',
   PLAYER_UPDATED: 'player.updated',
   PLAYER_SEARCHED_BY_CURP: 'player.searchedByCurp',

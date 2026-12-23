@@ -99,7 +99,7 @@ describe('Tournaments (integration)', () => {
     return { ...buildTournamentInput(refs, overrides), leagueId };
   }
 
-  async function revisionOf(model: Model<Season> | Model<Category>, id: string): Promise<unknown> {
+  async function revisionOf(model: Model<Season> | Model<Category> | Model<Tournament>, id: string): Promise<unknown> {
     const stored = await model.collection.findOne({ _id: new Types.ObjectId(id) });
     return stored?.revision;
   }
@@ -565,6 +565,29 @@ describe('Tournaments (integration)', () => {
       expect(otherLeague).toMatchObject({ code: 'CATEGORY_NOT_FOUND', status: 404 });
       expect(await revisionOf(categoryModel, references.categoryId)).toBe(0);
       expect(await revisionOf(categoryModel, ofB.categoryId)).toBe(0);
+    });
+  });
+
+  describe('lockOpenTournament', () => {
+    it('increases revision inside the transaction without moving updatedAt', async () => {
+      const created = await repository.create(buildData());
+
+      const locked = await transactions.run((session) => service.lockOpenTournament(leagueA, created.id, session));
+
+      expect(locked).toEqual(created);
+      expect(await revisionOf(tournamentModel, created.id)).toBe(1);
+    });
+
+    it('answers 409 TOURNAMENT_CLOSED for a finished tournament and keeps the revision', async () => {
+      const created = await repository.create(buildData());
+      await repository.setStatus(leagueA, created.id, 'finished');
+
+      const error = await errorOf(
+        transactions.run((session) => service.lockOpenTournament(leagueA, created.id, session)),
+      );
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED', status: 409 });
+      expect(await revisionOf(tournamentModel, created.id)).toBe(0);
     });
   });
 

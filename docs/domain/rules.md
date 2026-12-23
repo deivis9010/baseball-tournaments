@@ -149,6 +149,10 @@ games behind. Tie-breakers: pending with the league.
   tournament never changes.
 - Season states: `planned` → `active` → `finished`. Tournament states: `draft` → `active` → `finished`,
   or `cancelled` from `draft` or `active`. No way back in either.
+- Only a `draft` tournament is deleted (`TOURNAMENT_NOT_DRAFT` otherwise), and only while no team is
+  registered in it (`TOURNAMENT_HAS_TEAMS`); otherwise it is cancelled. Teams join only a `draft` or
+  `active` tournament, and only while they are active (`TEAM_INACTIVE`). A team deactivated after it
+  joined keeps its entry: the check applies when it joins, not afterwards.
 
 ## Schedule generation
 

@@ -143,6 +143,23 @@ export class TournamentsRepository {
     );
   }
 
+  /**
+   * Only increases `revision` and returns the tournament, so the caller's transaction conflicts with any
+   * other transaction that writes this tournament (a lock for the rest of the transaction). `updatedAt`
+   * stays as it is: nothing visible changed.
+   */
+  async bumpRevision(leagueId: string, id: string, session?: ClientSession): Promise<TournamentRecord | null> {
+    const updated = await this.tournamentModel
+      .findOneAndUpdate(
+        { _id: id, leagueId },
+        { $inc: { revision: 1 } },
+        { returnDocument: 'after', timestamps: false, session },
+      )
+      .lean<TournamentStored>()
+      .exec();
+    return updated === null ? null : toTournamentRecord(updated);
+  }
+
   /** True when the tournament existed in the league and was deleted. */
   async delete(leagueId: string, id: string, session?: ClientSession): Promise<boolean> {
     const { deletedCount } = await this.tournamentModel.deleteOne({ _id: id, leagueId }, { session }).exec();
@@ -163,7 +180,7 @@ export class TournamentsRepository {
   }
 }
 
-/** Copies only the public fields, so no internal key (`_id`...) leaves the repository. */
+/** Copies only the public fields, so no internal key (`_id`, `revision`...) leaves the repository. */
 function toTournamentRecord(stored: TournamentStored): TournamentRecord {
   return {
     id: stored._id.toHexString(),

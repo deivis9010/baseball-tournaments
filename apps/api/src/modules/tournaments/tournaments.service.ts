@@ -6,7 +6,7 @@ import {
   validateTournamentDates,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
@@ -23,6 +23,7 @@ import { LeagueContextService } from '../league/league-context.service';
 import { toConflict } from '../league/to-conflict';
 import { SeasonsService } from '../seasons/seasons.service';
 import { diffSettings, noSettingChanges } from './tournament-settings-diff';
+import { TOURNAMENT_TEAM_USAGE, type TournamentTeamUsage } from './tournament-team-usage';
 import { TournamentsRepository } from './tournaments.repository';
 import type {
   ChangeSettingsInput,
@@ -79,7 +80,8 @@ const CLOSED_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.FINISH
  * inactive category → 409 CATEGORY_INACTIVE; dates → 400 with the code of `validateTournamentDates`;
  * duplicate slug in the league → 409 TOURNAMENT_SLUG_TAKEN; duplicate name in the season → 409
  * TOURNAMENT_NAME_TAKEN; a transition the table does not allow → 409 TOURNAMENT_STATUS_TRANSITION_INVALID;
- * deleting a tournament that is not a draft → 409 TOURNAMENT_NOT_DRAFT; changing the settings of a
+ * deleting a tournament that is not a draft → 409 TOURNAMENT_NOT_DRAFT; deleting a draft with registered
+ * teams → 409 TOURNAMENT_HAS_TEAMS; changing the settings of a
  * `finished` or `cancelled` tournament → 409 TOURNAMENT_CLOSED; a settings change that changes nothing →
  * 400 VALIDATION_FAILED (`atLeastOneField`).
  */
@@ -90,6 +92,7 @@ export class TournamentsService {
     private readonly leagueContext: LeagueContextService,
     private readonly seasons: SeasonsService,
     private readonly categories: CategoriesService,
+    @Inject(TOURNAMENT_TEAM_USAGE) private readonly teamUsage: TournamentTeamUsage,
     private readonly auditLog: AuditLogService,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock,
@@ -248,9 +251,27 @@ export class TournamentsService {
   }
 
   /**
+   * For the modules that write under a tournament (team entries), inside their transaction: increases
+   * the tournament's `revision` with `session`, so a concurrent status change, settings change or delete
+   * conflicts with the caller instead of both committing, and returns the tournament. A missing
+   * tournament or one of another league → 404 TOURNAMENT_NOT_FOUND; a `finished` or `cancelled` one →
+   * 409 TOURNAMENT_CLOSED (the caller's transaction aborts, so the increase is not kept).
+   */
+  async lockOpenTournament(leagueId: string, id: string, session: ClientSession): Promise<TournamentRecord> {
+    const locked = await this.repository.bumpRevision(leagueId, id, session);
+    if (locked === null) throw tournamentNotFound();
+    if (CLOSED_STATUSES.includes(locked.status)) {
+      throw new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT);
+    }
+    return locked;
+  }
+
+  /**
    * Deletes a `draft` tournament and records `tournament.deleted`; any other status → 409
-   * TOURNAMENT_NOT_DRAFT (cancel it instead). The status check and the delete run in one transaction,
-   * and a concurrent status change writes the same document, so one of the two conflicts.
+   * TOURNAMENT_NOT_DRAFT, and a draft with registered teams → 409 TOURNAMENT_HAS_TEAMS (cancel it
+   * instead). The checks and the delete run in one transaction. A concurrent status change, or a team
+   * registration (which locks the tournament with `lockOpenTournament`), writes the same document, so
+   * one of the two conflicts and is retried: no entry is left without its tournament.
    */
   async delete(leagueId: string, id: string, context: AuditContext): Promise<void> {
     await this.transactions.run(async (session) => {
@@ -259,6 +280,9 @@ export class TournamentsService {
       if (found === null) throw tournamentNotFound();
       if (found.status !== TOURNAMENT_STATUSES.DRAFT) {
         throw new AppError(BASEBALL_ERRORS.TOURNAMENT_NOT_DRAFT, HttpStatus.CONFLICT);
+      }
+      if (await this.teamUsage.hasTeams(leagueId, found.id, session)) {
+        throw new AppError(BASEBALL_ERRORS.TOURNAMENT_HAS_TEAMS, HttpStatus.CONFLICT);
       }
       if (!(await this.repository.delete(leagueId, found.id, session))) throw tournamentNotFound();
       await this.record(BASEBALL_AUDIT_ACTIONS.TOURNAMENT_DELETED, leagueId, found.id, context, session);

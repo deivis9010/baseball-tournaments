@@ -24,6 +24,7 @@ import { PlayerPage } from '../features/players/pages/PlayerPage';
 import { PlayersPage } from '../features/players/pages/PlayersPage';
 import { CURP_SEARCH_SEGMENT, PLAYER_ID_PARAM } from '../features/players/player-labels';
 import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
+import { TournamentTeamsPage } from '../features/team-entries/pages/TournamentTeamsPage';
 import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
@@ -173,6 +174,7 @@ export const routes: RouteObject[] = [
                       { path: 'seasons', element: <SeasonsPage /> },
                       { path: 'tournaments', element: <TournamentsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
+                      { path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams`, element: <TournamentTeamsPage /> },
                       { path: 'venues', element: <VenuesPage /> },
                       { path: 'teams', element: <TeamsPage /> },
                       { path: 'players', element: <PlayersPage /> },

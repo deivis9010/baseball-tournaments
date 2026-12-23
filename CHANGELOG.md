@@ -133,8 +133,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (hidden earlier with "Ocultar", a hidden tab or leaving), and "Buscar por CURP" on "Jugadores" opens the
   new search screen. When the stored CURP cannot be read, the card offers "Corregir CURP" next to
   "Intentar de nuevo".
+- Teams registered in a tournament (B2, part 4, team entries): `POST` and `GET` under
+  `/api/organizations/:organizationId/tournaments/:tournamentId/team-entries` (and `GET .../:id`). The board
+  registers an active team of the league in a `draft` or `active` tournament; each entry stores `joinedOn`
+  (the league's today) and status `active`, answers the team's name, slug and colors, and records
+  `teamEntry.created`. New codes `TEAM_INACTIVE` (409), `TEAM_ENTRY_EXISTS` (409, also between concurrent
+  requests, by the unique index `{leagueId, tournamentId, teamId}`) and `TEAM_ENTRY_NOT_FOUND`; a closed
+  tournament answers `409 TOURNAMENT_CLOSED`. On the web, "Equipos de …" on each tournament opens its
+  teams screen, with "Inscribir equipo" for the board. Deleting a draft tournament with registered teams
+  answers `409 TOURNAMENT_HAS_TEAMS` (cancel it instead), also when a registration races the delete. New
+  collection and index: run `sync-indexes --apply` on deploy.
 
 ### Changed
+
+- Registering a team locks the tournament and the team for the rest of its transaction (a new internal
+  `revision` counter on both, never returned and without moving `updatedAt`), so a concurrent status
+  change, delete or deactivation conflicts with it instead of both committing.
+- The text of `TOURNAMENT_CLOSED` no longer speaks only of the rules: "El torneo está terminado o
+  cancelado y ya no acepta cambios."
 
 - Request logs keep no personal data typed in a path: every segment that is not an ObjectId or a lowercase
   route word is logged as `:masked`, and the response line adds the matched route template as `route`.

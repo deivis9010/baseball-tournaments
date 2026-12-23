@@ -212,4 +212,34 @@ describe('TeamsRepository (integration)', () => {
       expect(onUpdate).toMatchObject({ name: 'ValidationError' });
     });
   });
+
+  describe('locks and lookups', () => {
+    it('increases revision without moving updatedAt and returns the public record', async () => {
+      const created = await repository.create(buildData());
+
+      const locked = await repository.bumpRevision(LEAGUE_A, created.id);
+
+      expect(locked).toEqual(created);
+      expect((await storedOf(created.id))?.revision).toBe(1);
+    });
+
+    it('does not lock a team of another league', async () => {
+      const ofB = await repository.create(buildData({}, LEAGUE_B));
+
+      expect(await repository.bumpRevision(LEAGUE_A, ofB.id)).toBeNull();
+      expect((await storedOf(ofB.id))?.revision).toBe(0);
+    });
+
+    it('finds the teams of the league by id and leaves the others out', async () => {
+      const first = await repository.create(buildData());
+      const second = await repository.create(buildData());
+      const ofB = await repository.create(buildData({}, LEAGUE_B));
+
+      const found = await repository.findByIds(LEAGUE_A, [first.id, second.id, ofB.id]);
+      const none = await repository.findByIds(LEAGUE_A, []);
+
+      expect(found.map(({ id }) => id).sort()).toEqual([first.id, second.id].sort());
+      expect(none).toEqual([]);
+    });
+  });
 });

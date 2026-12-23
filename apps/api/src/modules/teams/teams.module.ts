@@ -8,10 +8,14 @@ import { TeamsController } from './teams.controller';
 import { TeamsRepository } from './teams.repository';
 import { TeamsService } from './teams.service';
 
-/** The league's teams (the clubs). Tournament registrations and rosters will reference them by id. */
+/**
+ * The league's teams (the clubs). Exports `TeamsService` so team entries can call `lockActiveTeam`
+ * inside their transactions and read the registered teams; rosters will reference them by id too.
+ */
 @Module({
   imports: [MongooseModule.forFeature([{ name: Team.name, schema: TeamSchema }]), AuditLogModule, LeagueModule],
   controllers: [TeamsController],
   providers: [TeamsRepository, TeamsService, TransactionRunner],
+  exports: [TeamsService],
 })
 export class TeamsModule {}

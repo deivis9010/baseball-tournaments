@@ -330,6 +330,20 @@ describe('tournaments page', () => {
     expect(api.deleteTournament).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, DRAFT.id);
   });
 
+  it('shows the translated TOURNAMENT_HAS_TEAMS when the draft has registered teams', async () => {
+    const user = userEvent.setup();
+    api.deleteTournament.mockRejectedValueOnce(new ApiError({ status: 409, code: 'TOURNAMENT_HAS_TEAMS' }));
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+    await screen.findByRole('list', { name: 'Torneos' });
+
+    await user.click(within(actionsOf('Fake Draft Cup')).getByRole('button', { name: 'Eliminar' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+
+    expect(await within(itemOf('Fake Draft Cup')).findByRole('alert')).toHaveTextContent(
+      'El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo.',
+    );
+  });
+
   it('shows the translated TOURNAMENT_NOT_DRAFT when the deletion is refused', async () => {
     const user = userEvent.setup();
     api.deleteTournament.mockRejectedValueOnce(new ApiError({ status: 409, code: 'TOURNAMENT_NOT_DRAFT' }));
@@ -582,6 +596,15 @@ describe('tournaments page', () => {
 
     expect(router.state.location.pathname).toBe(`${PATH}/${DRAFT.id}/settings`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Reglas de Fake Draft Cup' })).toBeInTheDocument();
+  });
+
+  it('links each tournament to its registered teams screen', async () => {
+    renderAppRoute(PATH, 'es', signedInAs('scorer'));
+    await screen.findByRole('list', { name: 'Torneos' });
+
+    const link = screen.getByRole('link', { name: 'Equipos de Fake Draft Cup' });
+
+    expect(link).toHaveAttribute('href', `${PATH}/${DRAFT.id}/teams`);
   });
 
   it('shows a scorer the tournaments read-only', async () => {

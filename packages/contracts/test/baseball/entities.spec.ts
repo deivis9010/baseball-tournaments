@@ -5,6 +5,7 @@ import {
   PLAYER_LIMITS,
   SEASON_LIMITS,
   SEASON_YEAR_LIMITS,
+  TEAM_ENTRY_STATUSES,
   TEAM_LIMITS,
   TOURNAMENT_LIMITS,
   VENUE_LIMITS,
@@ -19,6 +20,7 @@ import {
   type PlayerResponse,
   type SeasonResponse,
   type Sport,
+  type TeamEntryStatus,
   type TeamResponse,
   type TournamentResponse,
   type UpdateCategoryRequest,
@@ -48,6 +50,13 @@ describe('HANDEDNESS', () => {
   it('has the stored values right, left and switch', () => {
     expect(Object.values(HANDEDNESS)).toEqual(['right', 'left', 'switch']);
     expectTypeOf<Handedness>().toEqualTypeOf<'right' | 'left' | 'switch'>();
+  });
+});
+
+describe('TEAM_ENTRY_STATUSES', () => {
+  it('has only the stored value active for now', () => {
+    expect(TEAM_ENTRY_STATUSES).toEqual({ ACTIVE: 'active' });
+    expectTypeOf<TeamEntryStatus>().toEqualTypeOf<'active'>();
   });
 });
 

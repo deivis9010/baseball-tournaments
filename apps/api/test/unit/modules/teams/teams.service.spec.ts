@@ -29,7 +29,10 @@ const CREATED_AT = new Date('2026-01-15T10:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
-type RepositoryPort = Pick<TeamsRepository, 'create' | 'findById' | 'findPage' | 'update'>;
+type RepositoryPort = Pick<
+  TeamsRepository,
+  'create' | 'findById' | 'findPage' | 'update' | 'bumpRevision' | 'findByIds'
+>;
 
 function buildRecord(overrides: Partial<TeamRecord> = {}): TeamRecord {
   return {
@@ -58,6 +61,12 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
     ),
     update: jest.fn((_leagueId: string, _id: string, patch: UpdateTeamInput, _session?: ClientSession) =>
       Promise.resolve<TeamRecord | null>(buildRecord({ ...patch })),
+    ),
+    bumpRevision: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) =>
+      Promise.resolve<TeamRecord | null>(buildRecord()),
+    ),
+    findByIds: jest.fn((_leagueId: string, _ids: readonly string[], _session?: ClientSession) =>
+      Promise.resolve([buildRecord()]),
     ),
   };
 }
@@ -311,6 +320,40 @@ describe('TeamsService', () => {
 
       expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
       expect(repository.findById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lockActiveTeam', () => {
+    it('locks an active team with the session and returns it', async () => {
+      const locked = await service.lockActiveTeam(LEAGUE_ID, TEAM_ID, FAKE_SESSION);
+
+      expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, TEAM_ID, FAKE_SESSION);
+      expect(locked).toMatchObject({ id: TEAM_ID, active: true });
+    });
+
+    it('answers 409 TEAM_INACTIVE for a deactivated team', async () => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ active: false }));
+
+      const error = await errorOf(service.lockActiveTeam(LEAGUE_ID, TEAM_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TEAM_INACTIVE', status: 409 });
+    });
+
+    it('answers 404 TEAM_NOT_FOUND when the team is missing or of another league', async () => {
+      repository.bumpRevision.mockResolvedValue(null);
+
+      const error = await errorOf(service.lockActiveTeam(LEAGUE_ID, TEAM_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TEAM_NOT_FOUND', status: 404 });
+    });
+  });
+
+  describe('findByIds', () => {
+    it('reads the teams of the league with the given ids', async () => {
+      const found = await service.findByIds(LEAGUE_ID, [TEAM_ID]);
+
+      expect(repository.findByIds).toHaveBeenCalledWith(LEAGUE_ID, [TEAM_ID]);
+      expect(found).toEqual([buildRecord()]);
     });
   });
 });

@@ -409,6 +409,30 @@ Use the fake CURPs of 4.9. Signed in as `board@example.com`, give adult A to one
 | Phone view (DevTools), keyboard only                                                 | Buttons and field 44 px, no horizontal scroll; the full CURP readable without zooming                          |
 | Switch to English                                                                    | "Show CURP", "Hides in 30 s", "Search by CURP", "No player of the league has that CURP."                       |
 
+### 4.11 Teams of a tournament (B2, Task 7)
+
+Signed in as `board@example.com`, have at least one tournament in `draft` or `active` (4.4) and three teams
+(4.7), one of them deactivated.
+
+| Step                                                                                 | Expected                                                                                                    |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| "Torneos" → on a tournament, "Equipos de …"                                          | The "Equipos de …" screen; the address ends in `/tournaments/<id>/teams`; "Volver a los torneos" goes back  |
+| Look at the screen without teams                                                     | "Aún no hay equipos inscritos en este torneo. Inscribe el primero." and "Inscribir equipo"                  |
+| "Inscribir equipo"                                                                   | The form; the focus goes to its heading; "Equipo" lists only the active teams, by name                      |
+| "Inscribir" without choosing                                                         | "Elige el equipo que quieres inscribir."; the focus goes to "Equipo"; nothing is sent                       |
+| Choose a team, "Inscribir"                                                           | "Se inscribió el equipo «…»."; the team appears with its color bar, its color squares and "Inscrito el …"   |
+| "Inscribir equipo" again                                                             | The registered team is no longer in "Equipo"                                                                |
+| Register the other active team, then open "Inscribir equipo"                         | "Todos los equipos activos ya están inscritos…" and only "Cancelar"                                         |
+| Open the screen in two tabs, choose the same team in both, "Inscribir"               | The second tab says "Ese equipo ya está inscrito en el torneo."; the form stays                             |
+| Double-click "Inscribir" quickly (Network tab)                                       | One `POST .../team-entries`                                                                                 |
+| In a second tab deactivate a team in "Equipos"; register it in the first             | "El equipo está desactivado. Reactívalo en Equipos para inscribirlo."                                       |
+| With teams registered in a draft tournament, "Torneos" → "Eliminar" → "Sí, eliminar" | "El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo."; the tournament stays        |
+| Finish (or cancel) the tournament in "Torneos" and open "Equipos de …"               | The list without "Inscribir equipo" and "El torneo está terminado: ya no se pueden inscribir equipos."      |
+| Sign in as the `scorer` account and open "Equipos de …"                              | The list, "solo la directiva puede inscribir equipos", no "Inscribir equipo"                                |
+| In MongoDB, collection `auditLogs`                                                   | One `teamEntry.created` per registration with `changedFields` only, no team names                           |
+| Phone view (DevTools), keyboard only                                                 | Buttons and the selector 44 px, no horizontal scroll; the focus moves to the form heading and to the result |
+| Switch to English                                                                    | "Teams of …", "Register team", "Back to tournaments", "Registered on …"                                     |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

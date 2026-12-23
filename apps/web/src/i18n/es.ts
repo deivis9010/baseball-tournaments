@@ -6,6 +6,7 @@ import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
+import { teamEntriesEs } from '../features/team-entries/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
 import { venuesEs } from '../features/venues/i18n/es';
@@ -54,6 +55,7 @@ export const es = mergeMessages(coreEs, {
   tournaments: tournamentsEs,
   venues: venuesEs,
   teams: teamsEs,
+  teamEntries: teamEntriesEs,
   players: playersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
@@ -84,12 +86,16 @@ export const es = mergeMessages(coreEs, {
     TOURNAMENT_STATUS_TRANSITION_INVALID:
       'El torneo no puede pasar a ese estado. Recarga la página y revisa su estado.',
     TOURNAMENT_NOT_DRAFT: 'Este cambio solo se permite mientras el torneo es un borrador.',
-    TOURNAMENT_CLOSED: 'El torneo está terminado o cancelado; sus reglas ya no se pueden cambiar.',
+    TOURNAMENT_CLOSED: 'El torneo está terminado o cancelado y ya no acepta cambios.',
+    TOURNAMENT_HAS_TEAMS: 'El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo.',
     VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
     VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
+    TEAM_INACTIVE: 'El equipo está desactivado. Reactívalo en Equipos para inscribirlo.',
+    TEAM_ENTRY_NOT_FOUND: 'No encontramos la inscripción de ese equipo en el torneo.',
+    TEAM_ENTRY_EXISTS: 'Ese equipo ya está inscrito en el torneo.',
     PLAYER_NOT_FOUND: 'No encontramos al jugador en esta liga.',
     PLAYER_REVISION_CONFLICT:
       'Alguien más cambió los datos de este jugador mientras lo editabas. Cancela para ver los datos actuales y vuelve a hacer tu cambio.',

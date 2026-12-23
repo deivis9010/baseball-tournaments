@@ -69,6 +69,10 @@ extraInningsThenCoin, maxExtraInnings}.
   `seasons.status`: `planned` → `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
 - `tournaments.status` [D]: `draft` → `active` → `finished`, plus `cancelled` from `draft` or `active`.
   No way back.
+- A tournament is deleted only while it is a `draft` without team entries (`409 TOURNAMENT_HAS_TEAMS`
+  otherwise, through the `TOURNAMENT_TEAM_USAGE` port that team entries provide). The check runs in the
+  delete transaction, and a registration locks the tournament, so the two conflict and never leave an entry
+  without its tournament.
 - `tournaments.startsOn` and `endsOn` are dates `YYYY-MM-DD`. [D] A tournament belongs to the season of
   the year it starts in; `endsOn` may fall in the next year. No tournament is created in, or moved to, a
   `finished` season ([seasons and tournament dates](rules.md#seasons-and-tournament-dates-d)).
@@ -87,7 +91,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | Collection         | Main fields                                                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `teams`            | name, slug, colors, active, logo                                                                                                                     |
-| `teamEntries`      | tournamentId, teamId, joinedOn, withdrawnOn, status (active / disqualified)                                                                          |
+| `teamEntries`      | tournamentId, teamId, joinedOn, status (active); withdrawnOn and `disqualified` come with withdrawals                                                |
 | `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, photoId, photoConsent, mergedInto                                 |
 | `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt, exception {reason, by}                                                           |
 | `privacyNotices`   | version, text, effectiveFrom                                                                                                                         |
@@ -95,6 +99,16 @@ extraInningsThenCoin, maxExtraInnings}.
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
 - `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
+- `teams.revision` and `tournaments.revision`: internal counters, never returned. Registering a team in a
+  tournament increases both in its transaction (without moving `updatedAt`), so a concurrent deactivation
+  of the team, or a status change, settings change or delete of the tournament, conflicts with the
+  registration instead of both committing.
+- `teamEntries` [D]: a team of the league registered in a tournament of the same league. Only an `active`
+  team joins a `draft` or `active` tournament (`409 TEAM_INACTIVE` / `TOURNAMENT_CLOSED`). `joinedOn` is
+  the calendar date `YYYY-MM-DD` of the registration in the league's time zone (`leagueToday`). `status`
+  is `active` for now; the enum grows with `disqualified` and `withdrawnOn` when withdrawals exist, so no
+  stored value changes. The list answers each entry with its team's name, slug and colors, read with one
+  query per page. There is no delete or withdrawal yet.
 - `teams.colors`: `{ primary, secondary? }`, each `#rrggbb` stored in lowercase, so `#AABBCC` and
   `#aabbcc` are the same value. An update sends the whole object: colors without `secondary` remove it.
 - `players`: never deleted, and two players of a league may share a name. `photoId`, `photoConsent` and
@@ -157,7 +171,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists |
 | One team per tournament [D]   | `rosterEntries {tournamentId, playerId}`, partial `active: true`        |
 | Unique number in the team     | `rosterEntries {teamEntryId, number}`, partial `status: approved`       |
-| Team registered once          | `teamEntries {tournamentId, teamId}`                                    |
+| Team registered once          | `teamEntries {leagueId, tournamentId, teamId}`                          |
 | One line per player and game  | `boxScoreLines {gameId, playerId}`                                      |
 | One appearance per game       | `appearances {gameId, playerId}`                                        |
 | Capture version               | `gameReports {gameId, version}`                                         |
@@ -175,6 +189,10 @@ extraInningsThenCoin, maxExtraInnings}.
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the
 `{leagueId, seasonId}` prefix of the name index, so there is no separate index for them.
+
+Team entries lead with `leagueId` like every other domain index, so the tenant filter of every query
+uses it; the `{leagueId, tournamentId}` prefix of the unique index serves the list of a tournament's
+entries, sorted by `_id` (registration order) in memory: a tournament has a few dozen teams at most.
 
 Players have a non-unique `{leagueId, normalizedName, _id}` index with the name collation: it serves the
 list, sorted by name and then `_id` (the tiebreaker between namesakes), without a sort in memory. The search looks for each word anywhere in `normalizedName`, so it scans the names of

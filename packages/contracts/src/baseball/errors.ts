@@ -28,7 +28,8 @@ export const SEASON_ERROR_CODES = {
  * `TOURNAMENT_DATES_INVALID` (`endsOn` before `startsOn`), `TOURNAMENT_START_OUTSIDE_SEASON_YEAR`
  * (`startsOn` not in the season's year) and `TOURNAMENT_END_TOO_LATE` (`endsOn` after December 31 of
  * the following year). `TOURNAMENT_NOT_DRAFT`: the change is only allowed while the tournament is a draft.
- * `TOURNAMENT_CLOSED`: the tournament is `finished` or `cancelled`, so its settings no longer change.
+ * `TOURNAMENT_CLOSED`: the tournament is `finished` or `cancelled`, so its settings and teams no longer
+ * change. `TOURNAMENT_HAS_TEAMS`: a draft with registered teams is not deleted (cancel it instead).
  */
 export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_NOT_FOUND: 'TOURNAMENT_NOT_FOUND',
@@ -40,6 +41,7 @@ export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_STATUS_TRANSITION_INVALID: 'TOURNAMENT_STATUS_TRANSITION_INVALID',
   TOURNAMENT_NOT_DRAFT: 'TOURNAMENT_NOT_DRAFT',
   TOURNAMENT_CLOSED: 'TOURNAMENT_CLOSED',
+  TOURNAMENT_HAS_TEAMS: 'TOURNAMENT_HAS_TEAMS',
 } as const;
 
 /** Codes of venues. */
@@ -48,11 +50,18 @@ export const VENUE_ERROR_CODES = {
   VENUE_NAME_TAKEN: 'VENUE_NAME_TAKEN',
 } as const;
 
-/** Codes of teams. */
+/** Codes of teams. `TEAM_INACTIVE`: a deactivated team cannot be registered in a tournament. */
 export const TEAM_ERROR_CODES = {
   TEAM_NOT_FOUND: 'TEAM_NOT_FOUND',
   TEAM_NAME_TAKEN: 'TEAM_NAME_TAKEN',
   TEAM_SLUG_TAKEN: 'TEAM_SLUG_TAKEN',
+  TEAM_INACTIVE: 'TEAM_INACTIVE',
+} as const;
+
+/** Codes of team entries (a team registered in a tournament). `TEAM_ENTRY_EXISTS`: the team is already registered. */
+export const TEAM_ENTRY_ERROR_CODES = {
+  TEAM_ENTRY_NOT_FOUND: 'TEAM_ENTRY_NOT_FOUND',
+  TEAM_ENTRY_EXISTS: 'TEAM_ENTRY_EXISTS',
 } as const;
 
 /**
@@ -81,6 +90,7 @@ export const BASEBALL_ERROR_CODES = {
   ...TOURNAMENT_ERROR_CODES,
   ...VENUE_ERROR_CODES,
   ...TEAM_ERROR_CODES,
+  ...TEAM_ENTRY_ERROR_CODES,
   ...PLAYER_ERROR_CODES,
 } as const;
 
