@@ -1,0 +1,108 @@
+import { MAX_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '../../../../src/core/http/api-error';
+import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
+import {
+  fetchAllRosterEntries,
+  isRosterEntryResponse,
+  proposeRosterEntry,
+} from '../../../../src/features/rosters/services/rosters-api';
+import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
+import { buildProposedRosterEntry, buildRosterEntry } from '../../../builders/roster-entry-response';
+import { FAKE_TEAM_ENTRY_ID } from '../../../builders/team-entry-response';
+import { FAKE_TOURNAMENT_ID } from '../../../builders/tournament-response';
+
+type Answer = (path: string, options?: BodyRequestOptions) => unknown;
+
+function fakeClient(answer: Answer) {
+  const call = (path: string, options?: BodyRequestOptions | RequestOptions) => Promise.resolve(answer(path, options));
+  return {
+    get: vi.fn(call),
+    post: vi.fn(call),
+    put: vi.fn(call),
+    patch: vi.fn(call),
+    delete: vi.fn(call),
+  } satisfies HttpClient;
+}
+
+const PATH =
+  `/organizations/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}` +
+  `/team-entries/${FAKE_TEAM_ENTRY_ID}/roster-entries`;
+
+describe('rosters api', () => {
+  describe('isRosterEntryResponse', () => {
+    it('accepts an entry', () => {
+      expect(isRosterEntryResponse(buildRosterEntry())).toBe(true);
+    });
+
+    it.each([
+      ['an unknown status', { status: 'pending' }],
+      ['an unknown position', { positions: ['goalkeeper'] }],
+      ['a player without hasCurp', { player: { id: 'x', firstName: 'a', lastName: 'b' } }],
+      ['a number as text', { number: '7' }],
+      ['an empty id', { id: '' }],
+      ['a hidden player with an id', { playerId: 'x', player: null }],
+      ['a player id without its player', { playerId: null }],
+      ['no linkedByCurp', { linkedByCurp: undefined }],
+    ])('rejects %s', (_case, overrides) => {
+      const value: unknown = { ...buildRosterEntry(), ...overrides };
+
+      expect(isRosterEntryResponse(value)).toBe(false);
+    });
+
+    it('accepts an entry whose player the API does not name', () => {
+      expect(isRosterEntryResponse(buildRosterEntry({ linkedByCurp: true, playerId: null, player: null }))).toBe(true);
+    });
+
+    it('rejects a value that is not an object', () => {
+      expect(isRosterEntryResponse(null)).toBe(false);
+    });
+  });
+
+  it('reads every page of the roster of a team entry', async () => {
+    const client = fakeClient(() => ({ items: [buildRosterEntry()], total: 1, page: 1, limit: MAX_PAGE_LIMIT }));
+
+    const roster = await fetchAllRosterEntries(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID);
+
+    expect(roster).toHaveLength(1);
+    expect(client.get).toHaveBeenCalledWith(PATH, { query: { page: 1, limit: MAX_PAGE_LIMIT }, signal: undefined });
+  });
+
+  it('rejects a malformed page with UNEXPECTED_RESPONSE', async () => {
+    const client = fakeClient(() => ({ items: [{}], total: 1, page: 1, limit: MAX_PAGE_LIMIT }));
+
+    await expect(
+      fetchAllRosterEntries(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID),
+    ).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  it('posts a proposal and answers the entry with its player source', async () => {
+    const client = fakeClient(() => buildProposedRosterEntry({ playerSource: 'matchedByCurp' }));
+    const body = { playerId: 'x', number: 7, positions: [] };
+
+    const created = await proposeRosterEntry(
+      client,
+      FAKE_ORGANIZATION_ID,
+      FAKE_TOURNAMENT_ID,
+      FAKE_TEAM_ENTRY_ID,
+      body,
+    );
+
+    expect(created.playerSource).toBe('matchedByCurp');
+    expect(client.post).toHaveBeenCalledWith(PATH, { body });
+  });
+
+  it('rejects an answer without a player source', async () => {
+    const client = fakeClient(() => buildRosterEntry());
+
+    const error = await proposeRosterEntry(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID, {
+      playerId: 'x',
+      number: 7,
+      positions: [],
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+  });
+});

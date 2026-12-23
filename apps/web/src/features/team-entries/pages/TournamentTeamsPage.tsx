@@ -18,6 +18,7 @@ import { ApiError } from '../../../core/http/api-error';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import { useLoad } from '../../../core/http/use-load';
 import { useTranslation } from '../../../core/i18n/use-translation';
+import { useSession } from '../../../core/session/use-session';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
@@ -26,6 +27,8 @@ import { Notice } from '../../../core/ui/Notice';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
+import { canReadTeamRoster } from '../../rosters/roster-access';
+import { rosterPath } from '../../rosters/roster-paths';
 import { fetchTeamPage } from '../../teams/services/teams-api';
 import { fetchTournament } from '../../tournaments/services/tournaments-api';
 import { TOURNAMENT_ID_PARAM } from '../../tournaments/tournament-labels';
@@ -148,6 +151,7 @@ interface TournamentTeamsViewProps {
 function TournamentTeamsView({ initial, canWrite }: TournamentTeamsViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
+  const { state: session } = useSession();
   const { tournament } = initial;
   const [entries, setEntries] = useState(initial.entries);
   const [activeTeams, setActiveTeams] = useState(initial.activeTeams);
@@ -253,7 +257,15 @@ function TournamentTeamsView({ initial, canWrite }: TournamentTeamsViewProps) {
       ) : (
         <ul className="list-group mb-3" aria-label={title}>
           {sorted.map((entry) => (
-            <TeamEntryItem key={entry.id} entry={entry} />
+            <TeamEntryItem
+              key={entry.id}
+              entry={entry}
+              rosterHref={
+                session.status === 'authenticated' && canReadTeamRoster(session.me, league.id, entry.teamId)
+                  ? rosterPath(league.id, tournament.id, entry.id)
+                  : undefined
+              }
+            />
           ))}
         </ul>
       )}

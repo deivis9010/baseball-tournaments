@@ -14,6 +14,7 @@ export const teamEntriesEn: TeamEntriesMessages = {
   empty: 'No teams are registered in this tournament yet.',
   emptyWriter: 'No teams are registered in this tournament yet. Register the first one.',
   joinedOn: 'Registered on {date}',
+  roster: 'See roster',
   register: 'Register team',
   form: {
     title: 'Register team',

@@ -4,6 +4,7 @@ import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
 import { playersEn } from '../features/players/i18n/en';
+import { rostersEn } from '../features/rosters/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
 import { teamEntriesEn } from '../features/team-entries/i18n/en';
 import { teamManagersEn } from '../features/team-managers/i18n/en';
@@ -55,6 +56,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   teamEntries: teamEntriesEn,
   teamManagers: teamManagersEn,
   players: playersEn,
+  rosters: rostersEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',
@@ -101,5 +103,12 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     PLAYER_NOTICE_NOT_ACCEPTED:
       'The current privacy notice must be accepted. If you already did, reload the page to see the current version.',
     PLAYER_CURP_NOT_SET: 'This player has no CURP on record. Reload the page to see the current data.',
+    ROSTER_ENTRY_NOT_FOUND: 'We could not find that player on the roster.',
+    ROSTER_PLAYER_ALREADY_REGISTERED: 'That player is already registered in this tournament.',
+    ROSTER_TRANSFER_LIMIT_REACHED: 'The player can no longer change teams in this tournament.',
+    ROSTER_ONE_CATEGORY_PER_SEASON:
+      'The player is already in another tournament of this season, and this tournament allows one category only.',
+    ROSTER_NUMBER_INVALID: 'The number must be a whole number from 0 to 99.',
+    ROSTER_NUMBER_TAKEN: 'Another player of the team already wears that number. Choose another one.',
   },
 });

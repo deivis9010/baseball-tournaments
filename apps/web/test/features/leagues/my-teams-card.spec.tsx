@@ -61,6 +61,18 @@ describe('my team on the league home', () => {
     expect(router.state.location.pathname).toBe(`${PATH}/tournaments/${FAKE_TOURNAMENT_ID}/teams`);
   });
 
+  it('links each open tournament of the team to its roster, named by the tournament', async () => {
+    renderAppRoute(PATH, 'es', signedInWith(MANAGER));
+
+    const section = await screen.findByRole('region', { name: 'Mi equipo' });
+    const link = await within(section).findByRole('link', { name: /^Nómina\s*Fake Aluminum Cup$/ });
+
+    expect(link).toHaveAttribute(
+      'href',
+      `${PATH}/tournaments/${FAKE_TOURNAMENT_ID}/teams/665f1c2a9b1e8a00cccc0001/roster`,
+    );
+  });
+
   it('says so when a managed team is not registered in an open tournament, and marks it inactive', async () => {
     myTeamsApi.fetchAllMyTeams.mockResolvedValue([buildMyTeam({ active: false, tournaments: [] })]);
     renderAppRoute(PATH, 'es', signedInWith(MANAGER));

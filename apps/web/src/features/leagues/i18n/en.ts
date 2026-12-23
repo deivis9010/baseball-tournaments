@@ -31,6 +31,7 @@ export const leaguesEn: LeaguesMessages = {
     empty: 'You have no teams assigned in this league yet. Ask the board to assign you.',
     noTournaments: 'Not registered in an open tournament yet.',
     tournaments: 'Tournaments of {name}',
+    roster: 'Roster',
   },
   unavailable: {
     title: 'We could not open the league',

@@ -144,6 +144,25 @@ describe('tournament teams page', () => {
     expect(teamsApi.fetchTeamPage).not.toHaveBeenCalled();
   });
 
+  it('links a scorer to the roster of every team, named by the team', async () => {
+    entries = [entryOf(OWLS), entryOf(BEARS)];
+    renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+    const link = await screen.findByRole('link', { name: /^Ver nómina\s*Fake Owls$/ });
+
+    expect(link).toHaveAttribute('href', `${PATH}/entry-${OWLS.id}/roster`);
+    expect(screen.getByRole('link', { name: /^Ver nómina\s*Fake Bears$/ })).toBeInTheDocument();
+  });
+
+  it('links a manager only to the roster of its own team', async () => {
+    entries = [entryOf(OWLS), entryOf(BEARS)];
+    const manager = buildMembership({ role: 'manager', scope: { type: 'team', id: BEARS.id } });
+    renderAppRoute(PATH, 'es', createFakeSession({ me: buildMe({ memberships: [manager] }) }).controller);
+
+    expect(await screen.findByRole('link', { name: /^Ver nómina\s*Fake Bears$/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Ver nómina\s*Fake Owls$/ })).not.toBeInTheDocument();
+  });
+
   it('shows the empty state', async () => {
     entries = [];
     renderAppRoute(PATH, 'es', signedInAs('scorer'));

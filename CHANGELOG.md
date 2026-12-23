@@ -157,6 +157,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   tournaments, and `TeamAccessService` (`managedTeamIds`, `assertCanManageTeam`) narrows a manager to its
   team for the coming roster endpoints. On the web, "Mi equipo" on the league home for managers, and
   "Managers de …" on each team (board) opens its managers screen. No new collection or index.
+- Roster proposals (B2, task 9): the board or the team's manager proposes a player for a team of an open
+  tournament (`POST /api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries`),
+  an existing one (`playerId`) or a new one (`newPlayer` with an optional CURP and the privacy notice),
+  written with its identity and entry in one transaction; a new CURP already in the league links to the
+  player who has it. `GET` on the same path lists the roster, paginated, for the board, scorers and the
+  team's managers. New codes `ROSTER_ENTRY_NOT_FOUND`, `ROSTER_PLAYER_ALREADY_REGISTERED` (details only
+  for the board), `ROSTER_TRANSFER_LIMIT_REACHED`, `ROSTER_ONE_CATEGORY_PER_SEASON`, `ROSTER_NUMBER_INVALID`
+  and `ROSTER_NUMBER_TAKEN`. `PUT .../players/:id/identity` now lets a manager save the first CURP of a
+  player on its roster. Audit `rosterEntry.proposed`. On the web, "Nómina" in "Mi equipo" and "Ver nómina"
+  on the tournament teams screen open the roster with "Proponer jugador". New collection `rosterEntries`
+  with its indexes and the field `players.rosterRevision`: run `sync-indexes --apply` on deploy.
+  CURP privacy: a player linked by CURP is named only to the board until approval (`linkedByCurp`,
+  `playerId`/`player` `null` for others, and no manager access to it through `PUT .../identity`); the
+  number is checked before the CURP; refused proposals with a CURP, or of an existing player by a
+  non-board caller, and a manager's `PLAYER_CURP_TAKEN` are audited (`rosterEntry.proposalRejected`,
+  `playerIdentity.setRejected`); proposals have their own rate limit (120 per client in 15 minutes) and
+  CURP saves another (30 per client in 15 minutes).
 
 ### Changed
 

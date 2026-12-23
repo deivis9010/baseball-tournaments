@@ -1,0 +1,9 @@
+/* The team number of a roster entry: large, tabular figures, a fixed width so names line up. */
+.roster-number {
+  min-width: 2.75rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--bs-primary);
+}

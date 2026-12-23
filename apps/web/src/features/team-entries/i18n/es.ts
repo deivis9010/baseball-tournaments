@@ -12,6 +12,7 @@ export const teamEntriesEs = {
   empty: 'Aún no hay equipos inscritos en este torneo.',
   emptyWriter: 'Aún no hay equipos inscritos en este torneo. Inscribe el primero.',
   joinedOn: 'Inscrito el {date}',
+  roster: 'Ver nómina',
   register: 'Inscribir equipo',
   form: {
     title: 'Inscribir equipo',

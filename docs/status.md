@@ -101,6 +101,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     search by CURP, both audited. Logged paths mask segments that could hold personal data and every
     error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
   - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
+    Task 9 built (not committed): the board or the team's manager proposes players (existing, or new with
+    an optional CURP that links to the league's player when it already exists) and reads the roster.
+    Browser steps in [manual testing](guides/manual-testing.md) 4.13; approvals come in task 10.
 
 ## Pending (deferred on purpose)
 
@@ -147,6 +150,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `LeagueContextService.assertLeagueExists` for that; every domain write must call it.
 - Three near-identical `toConflict` helpers (core organizations, the `example` module and
   `modules/league`). Unify them in `common/` (accepting core and domain codes) in a separate cleanup.
+- `apps/api/test/integration/modules/tournaments/tournaments.spec.ts:686` (audit entry with only generic keys)
+  failed once in a full API run (B2 PR3, 2026-12-23) and passed alone 3/3. Likely cause: `find({ entityId })`
+  without `sort` picks one entry of a set that is not unique.
 - `apps/web/test/core/auth/pages/ChangePasswordPage.spec.tsx` hit the 5 s test timeout once under a
   full monorepo run (B1, 2026-12-15) and passed on every rerun. Watch it in CI; raise its timeout or
   split it if it repeats.
@@ -182,9 +188,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                |
-| --------- | ------------------------------------------------------ |
-| B2        | PR3: team entries and rosters ([docs/domain](domain/)) |
+| Milestone | Content                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B2        | PR3: team entries and rosters ([docs/domain](domain/))                                                                                                                                                                                                             |
+| Admin web | Super admin screens over the existing API: accounts (create, invitation link to copy, deactivate, new link) and league roles (board, scorer). Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
 
 ## Open questions with the league
 

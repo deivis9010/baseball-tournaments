@@ -5,6 +5,7 @@ import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
+import { rostersEs } from '../features/rosters/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
 import { teamEntriesEs } from '../features/team-entries/i18n/es';
 import { teamManagersEs } from '../features/team-managers/i18n/es';
@@ -59,6 +60,7 @@ export const es = mergeMessages(coreEs, {
   teamEntries: teamEntriesEs,
   teamManagers: teamManagersEs,
   players: playersEs,
+  rosters: rostersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',
@@ -109,6 +111,13 @@ export const es = mergeMessages(coreEs, {
     PLAYER_NOTICE_NOT_ACCEPTED:
       'Hay que aceptar el aviso de privacidad vigente. Si ya lo aceptaste, recarga la página para ver la versión actual.',
     PLAYER_CURP_NOT_SET: 'Este jugador no tiene CURP registrada. Recarga la página para ver sus datos actuales.',
+    ROSTER_ENTRY_NOT_FOUND: 'No encontramos a ese jugador en la nómina.',
+    ROSTER_PLAYER_ALREADY_REGISTERED: 'Ese jugador ya está registrado en este torneo.',
+    ROSTER_TRANSFER_LIMIT_REACHED: 'El jugador ya no puede cambiar de equipo en este torneo.',
+    ROSTER_ONE_CATEGORY_PER_SEASON:
+      'El jugador ya está en otro torneo de esta temporada y este torneo permite una sola categoría.',
+    ROSTER_NUMBER_INVALID: 'El número debe ser un entero del 0 al 99.',
+    ROSTER_NUMBER_TAKEN: 'Otro jugador del equipo ya usa ese número. Elige otro.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

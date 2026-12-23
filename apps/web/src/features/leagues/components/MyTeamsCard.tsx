@@ -11,6 +11,7 @@ import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { ColorSwatch } from '../../teams/components/ColorSwatch';
 import { hexColorOf } from '../../teams/team-form';
+import { rosterPath } from '../../rosters/roster-paths';
 import { TOURNAMENT_STATUS_TEXTS, tournamentTeamsPath } from '../../tournaments/tournament-labels';
 import { useLeague } from '../league-context';
 import { useManagedTeams } from '../use-managed-teams';
@@ -18,7 +19,7 @@ import { useManagedTeams } from '../use-managed-teams';
 /**
  * "My team" on the league home, only for an account that manages a team in the league: each team with
  * its colors and the draft or active tournaments it is registered in, each one a link to the
- * tournament's teams. Board members, scorers and super admins without a manager role see nothing.
+ * tournament's teams, and a link to the team's roster there. Board members, scorers and super admins without a manager role see nothing.
  */
 export function MyTeamsCard() {
   const { t } = useTranslation();
@@ -82,7 +83,14 @@ function MyTeamItem({ team }: { team: MyTeamResponse }) {
               </Link>{' '}
               <Badge bg="light" text="dark" className="border">
                 {t(TOURNAMENT_STATUS_TEXTS[tournament.status])}
-              </Badge>
+              </Badge>{' '}
+              <Link
+                to={rosterPath(league.id, tournament.tournamentId, tournament.teamEntryId)}
+                className="d-inline-block py-2 ms-2"
+              >
+                {t('leagues.myTeams.roster')}
+                <span className="visually-hidden"> {tournament.name}</span>
+              </Link>
             </li>
           ))}
         </ul>

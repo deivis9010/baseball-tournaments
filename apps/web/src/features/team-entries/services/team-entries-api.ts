@@ -82,6 +82,23 @@ export function fetchAllTeamEntries(
   });
 }
 
+/** One team entry of a tournament, with its team; `404 TEAM_ENTRY_NOT_FOUND` when it is not there. */
+export async function fetchTeamEntry(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  teamEntryId: string,
+  signal?: AbortSignal,
+): Promise<TeamEntryResponse> {
+  const response = await client.get(`${entriesPath(leagueId, tournamentId)}/${encodeURIComponent(teamEntryId)}`, {
+    signal,
+  });
+  if (!isTeamEntryResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
 /**
  * Registers a team in a tournament (board). Rejects with `409 TEAM_ENTRY_EXISTS` (already registered),
  * `TEAM_INACTIVE` (a deactivated team) or `TOURNAMENT_CLOSED` (a finished or cancelled tournament).
