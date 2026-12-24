@@ -4,7 +4,7 @@ import {
   type RosterEntryResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
-import { Body, Controller, Get, Header, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -12,6 +12,7 @@ import {
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -21,9 +22,10 @@ import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-resp
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
-import { OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
+import { OrganizationAdmin, OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
+import { DecideRosterEntryDto, toDecideRosterEntryInput } from './dto/decide-roster-entry.dto';
 import { ProposeRosterEntryDto, toProposeRosterEntryInput } from './dto/propose-roster-entry.dto';
 import {
   ProposedRosterEntryResponseDto,
@@ -56,7 +58,8 @@ const UNAUTHENTICATED = 'UNAUTHENTICATED: missing, invalid, expired or revoked a
  * `/api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries`.
  * HTTP only: it maps the DTO to the service input, passes the caller (for the team scope) and the audit
  * context, and maps views to responses. The board and managers propose, and board, scorers and managers
- * read (`@OrganizationRoles`); the service narrows a manager to its own teams (403 otherwise). Answers
+ * read (`@OrganizationRoles`); only the board decides (`@OrganizationAdmin()`). The service narrows a
+ * manager to its own teams (403 otherwise). Answers
  * `Cache-Control: no-store`: an answer may hold the names of players not approved yet.
  */
 @ApiTags('rosters')
@@ -128,5 +131,46 @@ export class RostersController {
       limit: query.limit,
     });
     return { ...page, items: page.items.map(toRosterEntryResponse) };
+  }
+
+  @Patch(':id/status')
+  @OrganizationAdmin()
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'id', description: 'ObjectId of the roster entry.' })
+  @ApiOkResponse({ type: RosterEntryResponseDto, description: 'The entry `approved` or `rejected`.' })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} A rejection without \`reason\` → \`requiredToReject\`; \`reason\` on an approval or ` +
+      '`curpExceptionReason` on a rejection → `notForDecision`.',
+  })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN: no admin role in this organization. PASSWORD_CHANGE_REQUIRED.' })
+  @ApiNotFoundResponse({
+    description: `${NOT_FOUND} ROSTER_ENTRY_NOT_FOUND: no entry with this id in this team entry. ORGANIZATION_NOT_FOUND.`,
+  })
+  @ApiConflictResponse({
+    description:
+      'ROSTER_ENTRY_REVISION_CONFLICT, ROSTER_STATUS_TRANSITION_INVALID (not `proposed`), TOURNAMENT_CLOSED, ' +
+      'ROSTER_CURP_REQUIRED, ROSTER_NUMBER_TAKEN, ROSTER_TRANSFER_LIMIT_REACHED, ROSTER_ONE_CATEGORY_PER_SEASON, ' +
+      'ROSTER_PLAYER_ALREADY_REGISTERED.',
+  })
+  async decide(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('teamEntryId', ParseObjectIdPipe) teamEntryId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: DecideRosterEntryDto,
+    @Req() req: AuthRequest,
+  ): Promise<RosterEntryResponse> {
+    const decided = await this.rosters.decide(
+      organizationId,
+      tournamentId,
+      teamEntryId,
+      id,
+      toDecideRosterEntryInput(dto),
+      user,
+      auditContextOf(user, req),
+    );
+    return toRosterEntryResponse(decided);
   }
 }

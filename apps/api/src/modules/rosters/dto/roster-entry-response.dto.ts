@@ -72,6 +72,22 @@ export class RosterEntryResponseDto implements RosterEntryResponse {
   @ApiProperty({ format: 'date-time' })
   readonly proposedAt!: string;
 
+  @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'When the board decided.' })
+  readonly resolvedAt!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Why the board rejected it, for the team.' })
+  readonly rejectionReason!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Why the board approved it without a CURP. Only the board receives it.',
+  })
+  readonly curpExceptionReason!: string | null;
+
+  @ApiProperty({ type: 'integer', minimum: 1, description: 'Send it back with a decision.' })
+  readonly revision!: number;
+
   @ApiProperty({ format: 'date-time' })
   readonly createdAt!: string;
 
@@ -109,6 +125,10 @@ export function toRosterEntryResponse(view: RosterEntryView): RosterEntryRespons
     status: view.status,
     active: view.active,
     proposedAt: view.proposedAt.toISOString(),
+    resolvedAt: view.resolvedAt === undefined ? null : view.resolvedAt.toISOString(),
+    rejectionReason: view.reason ?? null,
+    curpExceptionReason: view.curpExceptionReason ?? null,
+    revision: view.revision,
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),
   };

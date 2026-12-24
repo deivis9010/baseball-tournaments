@@ -4,7 +4,7 @@ import type { ErrorDetails } from '../core/index.js';
  * Status of a roster entry (a player on a team's roster for one tournament). Stable lowercase values:
  * they are stored, so a value is never renamed. A manager or the board proposes (`proposed`); the board
  * approves or rejects; `released` ends an entry; `provisional` comes with the score sheet (a player who
- * played without being on the roster). Only `proposed` is written today.
+ * played without being on the roster). `proposed`, `approved` and `rejected` are written today.
  */
 export const ROSTER_ENTRY_STATUSES = {
   PROVISIONAL: 'provisional',
@@ -53,6 +53,32 @@ export function isValidRosterNumber(value: number): boolean {
 }
 
 /**
+ * Limits of the texts the board writes when it decides: the reason of a rejection (shown to the team) and
+ * the reason of a CURP exception (an approval without a CURP, board only). They are trimmed and must not
+ * hold personal data: the screen says so.
+ */
+export const ROSTER_REASON_LIMITS = { minLength: 1, maxLength: 300 } as const;
+
+/** What the board may decide on a `proposed` entry. */
+export const ROSTER_DECISIONS = {
+  APPROVED: ROSTER_ENTRY_STATUSES.APPROVED,
+  REJECTED: ROSTER_ENTRY_STATUSES.REJECTED,
+} as const;
+
+export type RosterDecision = (typeof ROSTER_DECISIONS)[keyof typeof ROSTER_DECISIONS];
+
+/**
+ * Whether an entry hides its player from anyone but the board: linked by CURP and not approved yet. The
+ * one rule for both what the API shows and what it lets a manager touch.
+ */
+export function isRosterPlayerHidden(entry: {
+  readonly linkedByCurp: boolean;
+  readonly status: RosterEntryStatus;
+}): boolean {
+  return entry.linkedByCurp && entry.status !== ROSTER_ENTRY_STATUSES.APPROVED;
+}
+
+/**
  * Where the player of a proposal came from: an `existing` player of the league chosen by id, a player
  * `created` with the proposal, or `matchedByCurp`: the new player's CURP was already registered in the
  * league, so the entry points to that player and nothing new was created.
@@ -96,9 +122,39 @@ export interface RosterEntryResponse {
   readonly active: boolean;
   /** When it was proposed: the date that counts, not the approval. */
   readonly proposedAt: string;
+  /** When the board approved or rejected it; `null` while `proposed`. */
+  readonly resolvedAt: string | null;
+  /** Why the board rejected it, for the team; `null` otherwise. */
+  readonly rejectionReason: string | null;
+  /**
+   * Why the board approved it without a CURP (an exception). Only the board receives it: `null` for
+   * everyone else and for an entry approved with a CURP.
+   */
+  readonly curpExceptionReason: string | null;
+  /** Starts at 1 and grows with each decision; a decision sends the revision it is based on. */
+  readonly revision: number;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/**
+ * Body of the decision endpoint (board only) on a `proposed` entry. `revision` is the one the board read
+ * (an older one → 409 ROSTER_ENTRY_REVISION_CONFLICT). Approving a player without a CURP needs
+ * `curpExceptionReason` (409 ROSTER_CURP_REQUIRED otherwise); rejecting needs `reason`.
+ */
+export type DecideRosterEntryRequest =
+  | {
+      readonly status: typeof ROSTER_DECISIONS.APPROVED;
+      readonly revision: number;
+      readonly curpExceptionReason?: string;
+      readonly reason?: never;
+    }
+  | {
+      readonly status: typeof ROSTER_DECISIONS.REJECTED;
+      readonly revision: number;
+      readonly reason: string;
+      readonly curpExceptionReason?: never;
+    };
 
 /** Answer of the propose endpoint: the entry and where its player came from. */
 export interface ProposedRosterEntryResponse extends RosterEntryResponse {

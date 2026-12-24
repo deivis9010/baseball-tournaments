@@ -40,10 +40,15 @@ export class PlayerIdentityRepository {
    * The ids of these players of the league that have a CURP (no CURP data is read). The `$in` is wrapped
    * with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
    */
-  async findPlayerIdsWithIdentity(leagueId: string, playerIds: readonly string[]): Promise<string[]> {
+  async findPlayerIdsWithIdentity(
+    leagueId: string,
+    playerIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<string[]> {
     if (playerIds.length === 0) return [];
     const found = await this.identityModel
       .find({ leagueId, playerId: mongoose.trusted({ $in: [...playerIds] }) }, { playerId: 1 })
+      .session(session ?? null)
       .lean<Pick<PlayerIdentity, 'playerId'>[]>()
       .exec();
     return found.map(({ playerId }) => playerId.toHexString());

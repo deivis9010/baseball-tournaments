@@ -287,7 +287,7 @@ describe('Roster entries (e2e)', () => {
         player: { id: playerId, hasCurp: false },
       });
       expect(response.body).not.toHaveProperty('proposedBy');
-      expect(response.body).not.toHaveProperty('revision');
+      expect(response.body).toMatchObject({ revision: 1, resolvedAt: null, rejectionReason: null });
       const audit = await auditLogModel.findOne({ action: 'rosterEntry.proposed' }).lean().exec();
       expect(audit).toMatchObject({ reason: 'existing' });
       expect([String(audit?.entityId), String(audit?.actorId)]).toEqual([idOf(response.body as unknown), manager.id]);
@@ -898,6 +898,34 @@ describe('Roster entries (e2e)', () => {
 
       expect(response.status).toBe(403);
     });
+  });
+
+  it('writes neither the rejection reason nor the CURP exception reason to the logs or the audit log', async () => {
+    const exception = 'Fake exception text: paperwork pending';
+    const rejection = 'Fake rejection text: form unsigned';
+    const approved = idOf((await propose(entryA, existing(await createPlayer(), 1))).body as unknown);
+    const rejected = idOf((await propose(entryA, existing(await createPlayer(), 2))).body as unknown);
+    lines.length = 0;
+
+    const responses = [
+      await send('patch', `${rosterOf(entryA)}/${approved}/status`, {
+        status: 'approved',
+        revision: 1,
+        curpExceptionReason: exception,
+      }),
+      await send('patch', `${rosterOf(entryA)}/${rejected}/status`, {
+        status: 'rejected',
+        revision: 1,
+        reason: rejection,
+      }),
+    ];
+    await flushLogs();
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(lines.join('\n')).toContain('roster-entries');
+    expect(lines.join('\n')).not.toMatch(/Fake exception text|Fake rejection text/);
+    const audit = JSON.stringify(await auditLogModel.find().lean().exec());
+    expect(audit).not.toMatch(/Fake exception text|Fake rejection text/);
   });
 
   it('writes no CURP to the logs, the audit log or an error, whatever the answer', async () => {

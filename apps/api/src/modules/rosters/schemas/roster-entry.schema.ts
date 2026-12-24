@@ -3,6 +3,7 @@ import {
   type PlayerPosition,
   ROSTER_ENTRY_STATUSES,
   ROSTER_LIMITS,
+  ROSTER_REASON_LIMITS,
   type RosterEntryStatus,
 } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
@@ -22,8 +23,9 @@ const isInteger = { validator: Number.isInteger, message: '{PATH} must be an int
  *
  * `active` is `true` for `proposed` and `approved`, `false` otherwise; it drives the unique "one team per
  * tournament" index. `proposedAt`/`proposedBy` record the proposal (the date that counts for the
- * deadline); `resolvedAt`, `resolvedBy` and `reason` come with the board's decision (task 10).
- * `revision` grows with every change of the entry and is never returned.
+ * deadline); `resolvedAt` and `resolvedBy` come with the board's decision, `reason` with a rejection (the
+ * text the board writes for the team) and `curpExceptionReason` with an approval of a player without a
+ * CURP (board only). `revision` grows with every decision; a decision sends the one it read.
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -93,8 +95,11 @@ export class RosterEntry {
   @Prop({ type: SchemaTypes.ObjectId })
   resolvedBy?: Types.ObjectId;
 
-  @Prop({ type: String })
+  @Prop({ type: String, maxlength: ROSTER_REASON_LIMITS.maxLength })
   reason?: string;
+
+  @Prop({ type: String, maxlength: ROSTER_REASON_LIMITS.maxLength })
+  curpExceptionReason?: string;
 
   @Prop({ type: Number, required: true, default: FIRST_ROSTER_ENTRY_REVISION })
   revision!: number;

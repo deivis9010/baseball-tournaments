@@ -1,11 +1,20 @@
-import { ROSTER_ENTRY_STATUSES } from '@baseball-tournaments/contracts/baseball';
+import { ROSTER_ENTRY_STATUSES, type RosterEntryStatus } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { type ClientSession, type Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { CreateRosterEntryData, RosterEntryRecord } from './rosters.types';
+import type { CreateRosterEntryData, RosterDecisionData, RosterEntryRecord } from './rosters.types';
 import { RosterEntry, type RosterEntryStored } from './schemas/roster-entry.schema';
+
+/**
+ * The filter of the entries that name their player to a manager: the query form of
+ * `isRosterPlayerHidden` (linked by CURP and not approved → hidden), so what the API shows and what it
+ * lets a manager touch follow one rule. `sanitizeFilter` walks into `$or` by itself.
+ */
+export const NAMED_TO_MANAGERS: { $or: [{ linkedByCurp: false }, { status: RosterEntryStatus }] } = {
+  $or: [{ linkedByCurp: false }, { status: ROSTER_ENTRY_STATUSES.APPROVED }],
+};
 
 /** Roster order: by number, `_id` (proposal order) between equal numbers, so pages never overlap or skip. */
 const ROSTER_SORT = { number: 1, _id: 1 } as const;
@@ -84,11 +93,77 @@ export class RostersRepository {
         playerId,
         active: true,
         teamId: mongoose.trusted({ $in: [...teamIds] }),
-        $or: [{ linkedByCurp: false }, { status: ROSTER_ENTRY_STATUSES.APPROVED }],
+        ...NAMED_TO_MANAGERS,
       })
       .session(session ?? null)
       .exec();
     return found !== null;
+  }
+
+  /** The entry of a team entry, or `null`. */
+  async findInTeamEntry(
+    leagueId: string,
+    teamEntryId: string,
+    id: string,
+    session?: ClientSession,
+  ): Promise<RosterEntryRecord | null> {
+    const found = await this.rosterEntryModel
+      .findOne({ _id: id, leagueId, teamEntryId })
+      .session(session ?? null)
+      .lean<RosterEntryStored>()
+      .exec();
+    return found === null ? null : toRosterEntryRecord(found);
+  }
+
+  /** Whether another approved entry of the team entry has the number. */
+  async hasApprovedNumber(
+    leagueId: string,
+    teamEntryId: string,
+    number: number,
+    exceptId: string,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    const found = await this.rosterEntryModel
+      .exists({
+        leagueId,
+        teamEntryId,
+        number,
+        status: ROSTER_ENTRY_STATUSES.APPROVED,
+        _id: mongoose.trusted({ $ne: new mongoose.Types.ObjectId(exceptId) }),
+      })
+      .session(session ?? null)
+      .exec();
+    return found !== null;
+  }
+
+  /**
+   * Writes the board's decision on a `proposed` entry with this revision, and adds one to it. `null` when
+   * the entry is no longer `proposed` or has another revision (the caller read it in the same
+   * transaction, so it decides which). A second approved number → `DuplicateKeyError`.
+   */
+  async decide(
+    leagueId: string,
+    id: string,
+    revision: number,
+    data: RosterDecisionData,
+    session?: ClientSession,
+  ): Promise<RosterEntryRecord | null> {
+    try {
+      const updated = await this.rosterEntryModel
+        .findOneAndUpdate(
+          { _id: id, leagueId, revision, status: ROSTER_ENTRY_STATUSES.PROPOSED },
+          {
+            $set: { ...data, active: data.status === ROSTER_ENTRY_STATUSES.APPROVED },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: 'after', runValidators: true, session: session ?? null },
+        )
+        .lean<RosterEntryStored>()
+        .exec();
+      return updated === null ? null : toRosterEntryRecord(updated);
+    } catch (error) {
+      throw toDuplicateKeyError(error);
+    }
   }
 
   /** One page of a team entry's roster, by number. */
@@ -108,7 +183,7 @@ export class RostersRepository {
   }
 }
 
-/** Copies only the public fields, so no internal key (`_id`, `revision`...) leaves the repository. */
+/** Copies only the known fields, so no internal key (`_id`...) leaves the repository. */
 export function toRosterEntryRecord(stored: RosterEntryStored): RosterEntryRecord {
   return {
     id: stored._id.toHexString(),
@@ -125,6 +200,11 @@ export function toRosterEntryRecord(stored: RosterEntryStored): RosterEntryRecor
     linkedByCurp: stored.linkedByCurp,
     proposedAt: stored.proposedAt,
     proposedBy: stored.proposedBy.toHexString(),
+    ...(stored.resolvedAt === undefined ? {} : { resolvedAt: stored.resolvedAt }),
+    ...(stored.resolvedBy === undefined ? {} : { resolvedBy: stored.resolvedBy.toHexString() }),
+    ...(stored.reason === undefined ? {} : { reason: stored.reason }),
+    ...(stored.curpExceptionReason === undefined ? {} : { curpExceptionReason: stored.curpExceptionReason }),
+    revision: stored.revision,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
   };

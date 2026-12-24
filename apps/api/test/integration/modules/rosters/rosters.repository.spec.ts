@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { isRosterPlayerHidden, ROSTER_ENTRY_STATUSES } from '@baseball-tournaments/contracts/baseball';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type Connection, type Model, Types } from 'mongoose';
 import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key-error';
 import { AppConfigModule } from '../../../../src/core/config/config.module';
 import { DatabaseModule } from '../../../../src/core/database/database.module';
-import { RostersRepository } from '../../../../src/modules/rosters/rosters.repository';
+import { NAMED_TO_MANAGERS, RostersRepository } from '../../../../src/modules/rosters/rosters.repository';
 import type { CreateRosterEntryData } from '../../../../src/modules/rosters/rosters.types';
 import { RosterEntry, RosterEntrySchema } from '../../../../src/modules/rosters/schemas/roster-entry.schema';
 
@@ -129,11 +130,12 @@ describe('RostersRepository (integration)', () => {
   });
 
   describe('create', () => {
-    it('stores a proposed, active entry and returns only the public fields', async () => {
+    it('stores a proposed, active entry at revision 1, without a decision', async () => {
       const created = await repository.createProposed(buildData());
 
-      expect(created).toMatchObject({ status: 'proposed', active: true, positions: ['pitcher'] });
-      expect(Object.keys(created)).not.toContain('revision');
+      expect(created).toMatchObject({ status: 'proposed', active: true, positions: ['pitcher'], revision: 1 });
+      expect(Object.keys(created)).not.toEqual(expect.arrayContaining(['resolvedAt']));
+      expect(Object.keys(created)).not.toContain('_id');
     });
 
     it.each([
@@ -147,6 +149,94 @@ describe('RostersRepository (integration)', () => {
       const error = await errorOf(repository.createProposed(buildData({ positions: ['pitcher', 'pitcher'] })));
 
       expect(error).toMatchObject({ name: 'ValidationError' });
+    });
+  });
+
+  describe('decide', () => {
+    const BOARD_ID = new Types.ObjectId().toHexString();
+
+    it('approves a proposed entry at its revision: active, resolved and one revision more', async () => {
+      const created = await repository.createProposed(buildData());
+
+      const approved = await repository.decide(LEAGUE_A, created.id, 1, {
+        status: 'approved',
+        resolvedAt: AT,
+        resolvedBy: BOARD_ID,
+        curpExceptionReason: 'Fake reason',
+      });
+
+      expect(approved).toMatchObject({
+        status: 'approved',
+        active: true,
+        revision: 2,
+        resolvedAt: AT,
+        resolvedBy: BOARD_ID,
+        curpExceptionReason: 'Fake reason',
+      });
+    });
+
+    it('rejects with the reason and frees the player: no longer active', async () => {
+      const created = await repository.createProposed(buildData());
+
+      const rejected = await repository.decide(LEAGUE_A, created.id, 1, {
+        status: 'rejected',
+        resolvedAt: AT,
+        resolvedBy: BOARD_ID,
+        reason: 'Fake reason',
+      });
+      const again = await repository.createProposed(buildData({ playerId: created.playerId }));
+
+      expect(rejected).toMatchObject({ status: 'rejected', active: false, reason: 'Fake reason' });
+      expect(again.active).toBe(true);
+    });
+
+    it.each([
+      ['another revision', 2, LEAGUE_A],
+      ['another league', 1, LEAGUE_B],
+    ])('writes nothing for %s', async (_case, revision, leagueId) => {
+      const created = await repository.createProposed(buildData());
+
+      const result = await repository.decide(leagueId, created.id, revision, {
+        status: 'approved',
+        resolvedAt: AT,
+        resolvedBy: BOARD_ID,
+      });
+
+      expect(result).toBeNull();
+      expect(await model.countDocuments({ status: 'proposed' })).toBe(1);
+    });
+
+    it('writes nothing on an entry that is no longer proposed', async () => {
+      const created = await repository.createProposed(buildData());
+      await setStatus(created.id, 'rejected', false);
+
+      expect(
+        await repository.decide(LEAGUE_A, created.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID }),
+      ).toBeNull();
+    });
+
+    it('refuses a second approved number in the team entry with a DuplicateKeyError, and tells it apart', async () => {
+      const first = await repository.createProposed(buildData({ number: 9 }));
+      const second = await repository.createProposed(buildData({ number: 9 }));
+      await repository.decide(LEAGUE_A, first.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID });
+
+      const taken = await repository.hasApprovedNumber(LEAGUE_A, TEAM_ENTRY, 9, second.id);
+      const self = await repository.hasApprovedNumber(LEAGUE_A, TEAM_ENTRY, 9, first.id);
+      const error = await errorOf(
+        repository.decide(LEAGUE_A, second.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID }),
+      );
+
+      expect([taken, self]).toEqual([true, false]);
+      expect(error).toBeInstanceOf(DuplicateKeyError);
+      expect((error as DuplicateKeyError).fields).toEqual(['leagueId', 'teamEntryId', 'number']);
+    });
+
+    it('finds an entry only in its team entry and league', async () => {
+      const created = await repository.createProposed(buildData());
+
+      expect(await repository.findInTeamEntry(LEAGUE_A, TEAM_ENTRY, created.id)).toMatchObject({ id: created.id });
+      expect(await repository.findInTeamEntry(LEAGUE_A, new Types.ObjectId().toHexString(), created.id)).toBeNull();
+      expect(await repository.findInTeamEntry(LEAGUE_B, TEAM_ENTRY, created.id)).toBeNull();
     });
   });
 
@@ -202,6 +292,28 @@ describe('RostersRepository (integration)', () => {
       const approved = await repository.isActiveOnTeams(LEAGUE_A, data.playerId, [TEAM]);
 
       expect([proposed, approved]).toEqual([false, true]);
+    });
+
+    it('names to managers in the query exactly the entries the shared rule does not hide', async () => {
+      const cases = Object.values(ROSTER_ENTRY_STATUSES).flatMap((status) =>
+        [true, false].map((linkedByCurp) => ({ status, linkedByCurp })),
+      );
+      const ids = new Map<string, (typeof cases)[number]>();
+      for (const [number, item] of cases.entries()) {
+        const created = await repository.createProposed(buildData({ linkedByCurp: item.linkedByCurp, number }));
+        await model.updateOne({ _id: created.id }, { $set: { status: item.status } }).exec();
+        ids.set(created.id, item);
+      }
+
+      const named = await model
+        .find({ leagueId: LEAGUE_A, ...NAMED_TO_MANAGERS }, { _id: 1 })
+        .lean()
+        .exec();
+
+      const expected = [...ids].filter(([, item]) => !isRosterPlayerHidden(item)).map(([id]) => id);
+      expect(named.map(({ _id }) => String(_id)).sort()).toEqual(expected.sort());
+      expect(expected.length).toBeGreaterThan(0);
+      expect(expected.length).toBeLessThan(cases.length);
     });
   });
 });

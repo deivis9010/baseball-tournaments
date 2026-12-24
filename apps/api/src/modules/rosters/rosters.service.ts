@@ -1,5 +1,7 @@
 import {
+  isRosterPlayerHidden,
   isValidRosterNumber,
+  ROSTER_DECISIONS,
   ROSTER_ENTRY_STATUSES,
   ROSTER_PLAYER_SOURCES,
   type RosterPlayerRegisteredDetails,
@@ -14,6 +16,7 @@ import { AppError } from '../../common/errors/app-error';
 import { Clock } from '../../common/time/clock';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
+import type { AuditLogEntry } from '../../core/audit-log/audit-log.types';
 import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { TransactionRunner } from '../../core/database/transaction-runner';
 import { auditReasonOf } from '../league/audit-reason';
@@ -31,7 +34,9 @@ import type { TournamentRecord } from '../tournaments/tournaments.types';
 import { findRosterRuleViolation, type RosterRuleViolation } from './roster-rules';
 import { RostersRepository } from './rosters.repository';
 import type {
+  DecideRosterEntryInput,
   NewRosterPlayerInput,
+  RosterDecisionData,
   ProposedRosterEntryView,
   ProposeRosterEntryInput,
   RosterEntryRecord,
@@ -43,6 +48,9 @@ export const ROSTER_ENTRY_ENTITY_TYPE = 'rosterEntry';
 
 /** `entityType` of a rejected proposal's entry: no roster entry exists, so it names the team entry. */
 export const TEAM_ENTRY_ENTITY_TYPE = 'teamEntry';
+
+/** `reason` of a `rosterEntry.approved` entry: whether the player had a CURP or the board made an exception. */
+export const APPROVAL_REASONS = { WITH_CURP: 'withCurp', CURP_EXCEPTION: 'curpException' } as const;
 
 /** The status of a refused proposal (`AppError.status` is a plain number). */
 const CONFLICT_STATUS: number = HttpStatus.CONFLICT;
@@ -172,6 +180,101 @@ export class RostersService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The board's decision on a `proposed` entry (approve or reject), in one transaction: it checks the
+   * league, locks the tournament (`lockOpenTournament`: draft or active, which also serializes decisions
+   * and proposals of the tournament), reads the entry again (404 ROSTER_ENTRY_NOT_FOUND), checks the
+   * revision (409 ROSTER_ENTRY_REVISION_CONFLICT) and the status (409 ROSTER_STATUS_TRANSITION_INVALID).
+   *
+   * Approve: locks the player (`lockForRoster`, against write skew with proposals of other tournaments);
+   * the player needs a CURP or the board's `curpExceptionReason` (409 ROSTER_CURP_REQUIRED; with a CURP
+   * the exception is not stored); the roster rules are checked again without the entry itself, since the
+   * state may have changed after the proposal (409 ROSTER_TRANSFER_LIMIT_REACHED /
+   * ROSTER_ONE_CATEGORY_PER_SEASON); no other approved entry of the team may have the number (409
+   * ROSTER_NUMBER_TAKEN, the unique index `{ leagueId, teamEntryId, number }` partial `approved` is the
+   * last barrier). Records `rosterEntry.approved` (`reason` `withCurp` / `curpException`, never the text).
+   *
+   * Reject: `rejected`, `active: false` and the reason for the team, so the player is free for another
+   * team and the entry does not count for `transfersPerPlayer`. Records `rosterEntry.rejected` (the text
+   * is not written to the audit log).
+   *
+   * No roster deadline applies: rules.md counts the proposal date, not the approval date.
+   */
+  async decide(
+    leagueId: string,
+    tournamentId: string,
+    teamEntryId: string,
+    id: string,
+    input: DecideRosterEntryInput,
+    caller: AuthenticatedUser,
+    context: AuditContext,
+  ): Promise<RosterEntryView> {
+    const teamEntry = await this.readableEntry(leagueId, tournamentId, teamEntryId);
+    try {
+      return await this.transactions.run(async (session) => {
+        await this.leagueContext.assertLeagueExists(leagueId, session);
+        const tournament = await this.tournaments.lockOpenTournament(leagueId, teamEntry.tournamentId, session);
+        const current = await this.repository.findInTeamEntry(leagueId, teamEntry.id, id, session);
+        if (current === null) throw rosterEntryNotFound();
+        if (current.revision !== input.revision) {
+          throw new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_REVISION_CONFLICT, HttpStatus.CONFLICT);
+        }
+        if (current.status !== ROSTER_ENTRY_STATUSES.PROPOSED) {
+          throw new AppError(BASEBALL_ERRORS.ROSTER_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+        }
+        const player = await this.players.lockForRoster(tournament.leagueId, current.playerId, session);
+        const hasCurp = (await this.identities.playerIdsWithCurp(tournament.leagueId, [player.id], session)).has(
+          player.id,
+        );
+        const data =
+          input.status === ROSTER_DECISIONS.APPROVED
+            ? await this.approvalOf(tournament, current, input, hasCurp, caller.id, session)
+            : rejectionOf(input.reason, this.clock.now(), caller.id);
+        const updated = await this.repository.decide(tournament.leagueId, current.id, current.revision, data, session);
+        if (updated === null) throw new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_REVISION_CONFLICT, HttpStatus.CONFLICT);
+        await this.auditLog.record(decisionAudit(updated, data, context), session);
+        return toView(updated, player, hasCurp, true);
+      });
+    } catch (error: unknown) {
+      throw toRosterConflict(error);
+    }
+  }
+
+  /** What an approval writes, after its checks (CURP or exception, the rules again, the number). */
+  private async approvalOf(
+    tournament: TournamentRecord,
+    entry: RosterEntryRecord,
+    input: Extract<DecideRosterEntryInput, { status: 'approved' }>,
+    hasCurp: boolean,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<RosterDecisionData> {
+    if (!hasCurp && input.curpExceptionReason === undefined) {
+      throw new AppError(BASEBALL_ERRORS.ROSTER_CURP_REQUIRED, HttpStatus.CONFLICT);
+    }
+    const others = (await this.repository.findByPlayer(tournament.leagueId, entry.playerId, session)).filter(
+      ({ id }) => id !== entry.id,
+    );
+    const violation = findRosterRuleViolation(others, {
+      seasonId: tournament.seasonId,
+      tournamentId: tournament.id,
+      teamEntryId: entry.teamEntryId,
+      settings: tournament.settings,
+    });
+    if (violation !== null) throw violationError(violation, true);
+    if (
+      await this.repository.hasApprovedNumber(tournament.leagueId, entry.teamEntryId, entry.number, entry.id, session)
+    ) {
+      throw new AppError(BASEBALL_ERRORS.ROSTER_NUMBER_TAKEN, HttpStatus.CONFLICT);
+    }
+    return {
+      status: ROSTER_DECISIONS.APPROVED,
+      resolvedAt: this.clock.now(),
+      resolvedBy: actorId,
+      ...(hasCurp || input.curpExceptionReason === undefined ? {} : { curpExceptionReason: input.curpExceptionReason }),
+    };
   }
 
   /**
@@ -396,8 +499,9 @@ function violationError(violation: RosterRuleViolation, isBoard: boolean): AppEr
 
 /**
  * The entry with its player. Players are never deleted and the entry was written with a player of the
- * same league, so a missing one is a broken invariant (500), not a client error. An entry linked by CURP
- * and not approved yet hides its player from anyone but the board (`isBoard`).
+ * same league, so a missing one is a broken invariant (500), not a client error. For anyone but the board
+ * (`isBoard`), an entry that hides its player (`isRosterPlayerHidden`, the same rule as the manager's
+ * access, `NAMED_TO_MANAGERS`) has no player, and no entry carries the reason of a CURP exception.
  */
 function toView(
   entry: RosterEntryRecord,
@@ -406,11 +510,36 @@ function toView(
   isBoard: boolean,
 ): RosterEntryView {
   if (player === undefined) throw new Error('A roster entry points to a missing player');
-  if (!isBoard && entry.linkedByCurp && entry.status !== ROSTER_ENTRY_STATUSES.APPROVED) {
-    return { ...entry, playerId: null, player: null };
+  const { curpExceptionReason, ...rest } = entry;
+  const base = isBoard && curpExceptionReason !== undefined ? { ...rest, curpExceptionReason } : rest;
+  if (!isBoard && isRosterPlayerHidden(entry)) {
+    return { ...base, playerId: null, player: null };
   }
   return {
-    ...entry,
+    ...base,
     player: { id: player.id, firstName: player.firstName, lastName: player.lastName, hasCurp },
+  };
+}
+
+function rosterEntryNotFound(): AppError {
+  return new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_NOT_FOUND, HttpStatus.NOT_FOUND);
+}
+
+function rejectionOf(reason: string, now: Date, actorId: string): RosterDecisionData {
+  return { status: ROSTER_DECISIONS.REJECTED, resolvedAt: now, resolvedBy: actorId, reason };
+}
+
+/** The audit entry of a decision: the changed fields and, for an approval, whether a CURP exception was used. */
+function decisionAudit(entry: RosterEntryRecord, data: RosterDecisionData, context: AuditContext): AuditLogEntry {
+  const approved = data.status === ROSTER_DECISIONS.APPROVED;
+  const exception = approved && data.curpExceptionReason !== undefined;
+  return {
+    action: approved ? BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_APPROVED : BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_REJECTED,
+    ...auditContextFields(context),
+    organizationId: entry.leagueId,
+    entityType: ROSTER_ENTRY_ENTITY_TYPE,
+    entityId: entry.id,
+    changedFields: approved ? ['status', ...(exception ? ['curpExceptionReason'] : [])] : ['status', 'reason'],
+    ...(approved ? { reason: exception ? APPROVAL_REASONS.CURP_EXCEPTION : APPROVAL_REASONS.WITH_CURP } : {}),
   };
 }

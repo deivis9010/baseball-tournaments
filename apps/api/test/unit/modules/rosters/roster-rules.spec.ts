@@ -25,6 +25,7 @@ function buildEntry(overrides: Partial<RosterEntryRecord> = {}): RosterEntryReco
     status: 'proposed',
     active: true,
     linkedByCurp: false,
+    revision: 1,
     proposedAt: AT,
     proposedBy: '665f1c2e8a1b2c3d4e5f6a14',
     createdAt: AT,

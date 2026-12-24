@@ -64,13 +64,17 @@ export { CURP_NOTICE_VERSION } from './privacy-notice.js';
 export type { CurpNoticeVersion } from './privacy-notice.js';
 export {
   ACTIVE_ROSTER_ENTRY_STATUSES,
+  isRosterPlayerHidden,
   isValidRosterNumber,
   PLAYER_POSITIONS,
+  ROSTER_DECISIONS,
   ROSTER_ENTRY_STATUSES,
   ROSTER_LIMITS,
   ROSTER_PLAYER_SOURCES,
+  ROSTER_REASON_LIMITS,
 } from './rosters.js';
 export type {
+  DecideRosterEntryRequest,
   NewRosterPlayer,
   PlayerPosition,
   ProposedRosterEntryResponse,
@@ -80,6 +84,7 @@ export type {
   RosterEntryFields,
   RosterEntryPlayer,
   RosterEntryResponse,
+  RosterDecision,
   RosterEntryStatus,
   RosterPlayerRegisteredDetails,
   RosterPlayerSource,

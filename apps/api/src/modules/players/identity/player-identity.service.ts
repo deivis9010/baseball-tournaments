@@ -125,8 +125,12 @@ export class PlayerIdentityService {
   }
 
   /** Which of these players of the league have a CURP; nothing is decrypted. */
-  async playerIdsWithCurp(leagueId: string, playerIds: readonly string[]): Promise<ReadonlySet<string>> {
-    return new Set(await this.repository.findPlayerIdsWithIdentity(leagueId, playerIds));
+  async playerIdsWithCurp(
+    leagueId: string,
+    playerIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<ReadonlySet<string>> {
+    return new Set(await this.repository.findPlayerIdsWithIdentity(leagueId, playerIds, session));
   }
 
   /** The player's CURP, masked; `null` when there is none. */

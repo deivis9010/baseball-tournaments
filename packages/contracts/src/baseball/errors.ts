@@ -92,7 +92,10 @@ export const PLAYER_ERROR_CODES = {
  * been on as many teams of the tournament as `transfersPerPlayer` allows. `ROSTER_ONE_CATEGORY_PER_SEASON`:
  * the tournament allows one category per season and the player is active in another tournament of the
  * season. `ROSTER_NUMBER_INVALID`: not a whole number from 0 to 99. `ROSTER_NUMBER_TAKEN`: another
- * active player of the team has that number.
+ * active player of the team has that number (on approval: another approved one).
+ * `ROSTER_ENTRY_REVISION_CONFLICT`: the entry changed after the revision the decision is based on.
+ * `ROSTER_STATUS_TRANSITION_INVALID`: the entry is not `proposed`. `ROSTER_CURP_REQUIRED`: approving a
+ * player without a CURP needs the reason of an exception.
  */
 export const ROSTER_ERROR_CODES = {
   ROSTER_ENTRY_NOT_FOUND: 'ROSTER_ENTRY_NOT_FOUND',
@@ -101,6 +104,9 @@ export const ROSTER_ERROR_CODES = {
   ROSTER_ONE_CATEGORY_PER_SEASON: 'ROSTER_ONE_CATEGORY_PER_SEASON',
   ROSTER_NUMBER_INVALID: 'ROSTER_NUMBER_INVALID',
   ROSTER_NUMBER_TAKEN: 'ROSTER_NUMBER_TAKEN',
+  ROSTER_ENTRY_REVISION_CONFLICT: 'ROSTER_ENTRY_REVISION_CONFLICT',
+  ROSTER_STATUS_TRANSITION_INVALID: 'ROSTER_STATUS_TRANSITION_INVALID',
+  ROSTER_CURP_REQUIRED: 'ROSTER_CURP_REQUIRED',
 } as const;
 
 /** Every error code of the baseball domain, grouped by area above. */

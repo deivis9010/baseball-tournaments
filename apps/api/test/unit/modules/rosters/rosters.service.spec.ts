@@ -20,7 +20,9 @@ import { RostersRepository } from '../../../../src/modules/rosters/rosters.repos
 import { RostersService } from '../../../../src/modules/rosters/rosters.service';
 import type {
   CreateRosterEntryData,
+  DecideRosterEntryInput,
   ProposeRosterEntryInput,
+  RosterDecisionData,
   RosterEntryRecord,
 } from '../../../../src/modules/rosters/rosters.types';
 import { TeamEntriesService } from '../../../../src/modules/team-entries/team-entries.service';
@@ -147,6 +149,7 @@ function buildRosterEntry(overrides: Partial<RosterEntryRecord> = {}): RosterEnt
     status: 'proposed',
     active: true,
     linkedByCurp: false,
+    revision: 1,
     proposedAt: FAKE_CLOCK_START,
     proposedBy: ACTOR_ID,
     createdAt: FAKE_CLOCK_START,
@@ -166,7 +169,16 @@ async function errorOf(operation: Promise<unknown>): Promise<unknown> {
 
 describe('RostersService', () => {
   let repository: jest.Mocked<
-    Pick<RostersRepository, 'createProposed' | 'findByPlayer' | 'hasActiveNumber' | 'findPage'>
+    Pick<
+      RostersRepository,
+      | 'createProposed'
+      | 'findByPlayer'
+      | 'hasActiveNumber'
+      | 'findPage'
+      | 'findInTeamEntry'
+      | 'hasApprovedNumber'
+      | 'decide'
+    >
   >;
   let tournaments: jest.Mocked<Pick<TournamentsService, 'findById' | 'lockOpenTournament'>>;
   let teamEntries: jest.Mocked<Pick<TeamEntriesService, 'findRecord'>>;
@@ -184,6 +196,13 @@ describe('RostersService', () => {
       findByPlayer: jest.fn(() => Promise.resolve<RosterEntryRecord[]>([])),
       hasActiveNumber: jest.fn(() => Promise.resolve(false)),
       findPage: jest.fn(() => Promise.resolve({ items: [buildRosterEntry()], total: 1 })),
+      findInTeamEntry: jest.fn(() => Promise.resolve<RosterEntryRecord | null>(buildRosterEntry())),
+      hasApprovedNumber: jest.fn(() => Promise.resolve(false)),
+      decide: jest.fn((_league: string, _id: string, revision: number, data: RosterDecisionData) =>
+        Promise.resolve<RosterEntryRecord | null>(
+          buildRosterEntry({ ...data, active: data.status === 'approved', revision: revision + 1 }),
+        ),
+      ),
     };
     tournaments = {
       findById: jest.fn(() => Promise.resolve(buildTournament())),
@@ -539,6 +558,205 @@ describe('RostersService', () => {
     it('answers 403 FORBIDDEN to a manager of another team, reading nothing', async () => {
       await expect(findPage(OTHER_MANAGER)).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect(repository.findPage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('decide', () => {
+    const APPROVE: DecideRosterEntryInput = { status: 'approved', revision: 1 };
+    const REJECT: DecideRosterEntryInput = { status: 'rejected', revision: 1, reason: 'Fake reason: incomplete data' };
+
+    function decide(input: DecideRosterEntryInput): Promise<unknown> {
+      return service.decide(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, ROSTER_ENTRY_ID, input, BOARD, CONTEXT);
+    }
+
+    it('approves a proposed entry of a player with a CURP, locking the tournament and the player first', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+
+      const result = await decide(APPROVE);
+
+      expect(tournaments.lockOpenTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+      expect(players.lockForRoster).toHaveBeenCalledWith(LEAGUE_ID, PLAYER_ID, FAKE_SESSION);
+      expect(repository.decide).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        ROSTER_ENTRY_ID,
+        1,
+        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID },
+        FAKE_SESSION,
+      );
+      expect(record).toHaveBeenCalledWith(
+        {
+          action: 'rosterEntry.approved',
+          actorType: 'user',
+          actorId: ACTOR_ID,
+          requestId: 'fake-request-1',
+          organizationId: LEAGUE_ID,
+          entityType: 'rosterEntry',
+          entityId: ROSTER_ENTRY_ID,
+          changedFields: ['status'],
+          reason: 'withCurp',
+        },
+        FAKE_SESSION,
+      );
+      expect(result).toMatchObject({ status: 'approved', active: true, revision: 2, player: { hasCurp: true } });
+    });
+
+    it('answers 409 ROSTER_CURP_REQUIRED for a player without a CURP and no exception, writing nothing', async () => {
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_CURP_REQUIRED', status: 409 });
+      expect(repository.decide).not.toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('approves a player without a CURP with the exception the board writes, recorded without its text', async () => {
+      const result = await decide({ ...APPROVE, curpExceptionReason: 'Fake reason: document pending' });
+
+      expect(repository.decide).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        ROSTER_ENTRY_ID,
+        1,
+        expect.objectContaining({ curpExceptionReason: 'Fake reason: document pending' }),
+        FAKE_SESSION,
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ changedFields: ['status', 'curpExceptionReason'], reason: 'curpException' }),
+        FAKE_SESSION,
+      );
+      expect(JSON.stringify(record.mock.calls)).not.toContain('document pending');
+      expect(result).toMatchObject({ curpExceptionReason: 'Fake reason: document pending' });
+    });
+
+    it('stores no exception for a player who has a CURP', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+
+      await decide({ ...APPROVE, curpExceptionReason: 'Fake reason: not needed' });
+
+      expect(repository.decide).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        ROSTER_ENTRY_ID,
+        1,
+        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID },
+        FAKE_SESSION,
+      );
+    });
+
+    it('answers 409 ROSTER_ENTRY_REVISION_CONFLICT for an older revision, before the status', async () => {
+      repository.findInTeamEntry.mockResolvedValue(buildRosterEntry({ revision: 2, status: 'approved' }));
+
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_ENTRY_REVISION_CONFLICT', status: 409 });
+    });
+
+    it.each(['approved', 'rejected', 'released'] as const)(
+      'answers 409 ROSTER_STATUS_TRANSITION_INVALID for an entry %s',
+      async (status) => {
+        repository.findInTeamEntry.mockResolvedValue(buildRosterEntry({ status }));
+
+        await expect(decide(REJECT)).rejects.toMatchObject({ code: 'ROSTER_STATUS_TRANSITION_INVALID', status: 409 });
+        expect(repository.decide).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 404 ROSTER_ENTRY_NOT_FOUND for an entry that is not in the team entry', async () => {
+      repository.findInTeamEntry.mockResolvedValue(null);
+
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_ENTRY_NOT_FOUND', status: 404 });
+    });
+
+    it('checks the rules again without the entry itself', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+      repository.findByPlayer.mockResolvedValue([buildRosterEntry()]);
+
+      await expect(decide(APPROVE)).resolves.toMatchObject({ status: 'approved' });
+    });
+
+    it('answers 409 ROSTER_ONE_CATEGORY_PER_SEASON when the player became active in another tournament of the season', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+      tournaments.lockOpenTournament.mockResolvedValue({
+        ...buildTournament(),
+        settings: { ...DEFAULT_TOURNAMENT_SETTINGS, oneCategoryPerSeason: true },
+      });
+      repository.findByPlayer.mockResolvedValue([
+        buildRosterEntry(),
+        buildRosterEntry({ id: '665f1c2e8a1b2c3d4e5f6a90', tournamentId: '665f1c2e8a1b2c3d4e5f6a91' }),
+      ]);
+
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_ONE_CATEGORY_PER_SEASON' });
+    });
+
+    it('answers 409 ROSTER_NUMBER_TAKEN when another approved player of the team has the number', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+      repository.hasApprovedNumber.mockResolvedValue(true);
+
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_NUMBER_TAKEN' });
+      expect(repository.hasApprovedNumber).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TEAM_ENTRY_ID,
+        7,
+        ROSTER_ENTRY_ID,
+        FAKE_SESSION,
+      );
+    });
+
+    it('turns the unique index of approved numbers into 409 ROSTER_NUMBER_TAKEN', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+      repository.decide.mockRejectedValue(new DuplicateKeyError(['leagueId', 'teamEntryId', 'number']));
+
+      await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_NUMBER_TAKEN', status: 409 });
+    });
+
+    it('answers 409 ROSTER_ENTRY_REVISION_CONFLICT when the guarded write finds nothing', async () => {
+      repository.decide.mockResolvedValue(null);
+
+      await expect(decide(REJECT)).rejects.toMatchObject({ code: 'ROSTER_ENTRY_REVISION_CONFLICT' });
+    });
+
+    it('rejects with the reason for the team and records it without the text, whatever the CURP', async () => {
+      const result = await decide(REJECT);
+
+      expect(repository.decide).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        ROSTER_ENTRY_ID,
+        1,
+        {
+          status: 'rejected',
+          resolvedAt: FAKE_CLOCK_START,
+          resolvedBy: ACTOR_ID,
+          reason: 'Fake reason: incomplete data',
+        },
+        FAKE_SESSION,
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'rosterEntry.rejected', changedFields: ['status', 'reason'] }),
+        FAKE_SESSION,
+      );
+      expect(JSON.stringify(record.mock.calls)).not.toContain('incomplete data');
+      expect(result).toMatchObject({ status: 'rejected', active: false, reason: 'Fake reason: incomplete data' });
+      expect(repository.hasApprovedNumber).not.toHaveBeenCalled();
+    });
+
+    it('passes on a closed tournament and writes nothing', async () => {
+      tournaments.lockOpenTournament.mockRejectedValue(
+        new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT),
+      );
+
+      await expect(decide(REJECT)).rejects.toMatchObject({ code: 'TOURNAMENT_CLOSED' });
+      expect(repository.decide).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('curp exception visibility', () => {
+    it('gives the reason of a CURP exception to the board only', async () => {
+      repository.findPage.mockResolvedValue({
+        items: [buildRosterEntry({ status: 'approved', curpExceptionReason: 'Fake reason: pending' })],
+        total: 1,
+      });
+
+      const forBoard = await service.findPage(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, BOARD, { page: 1, limit: 20 });
+      const forManager = await service.findPage(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, MANAGER, {
+        page: 1,
+        limit: 20,
+      });
+
+      expect(forBoard.items[0]).toMatchObject({ curpExceptionReason: 'Fake reason: pending' });
+      expect(forManager.items[0]).not.toHaveProperty('curpExceptionReason');
     });
   });
 });
