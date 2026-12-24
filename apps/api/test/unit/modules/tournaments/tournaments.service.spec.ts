@@ -23,6 +23,10 @@ import { BASEBALL_ERRORS } from '../../../../src/modules/league/baseball-errors'
 import { LeagueContextService } from '../../../../src/modules/league/league-context.service';
 import { SeasonsService } from '../../../../src/modules/seasons/seasons.service';
 import type { SeasonRecord } from '../../../../src/modules/seasons/seasons.types';
+import {
+  TOURNAMENT_TEAM_USAGE,
+  type TournamentTeamUsage,
+} from '../../../../src/modules/tournaments/tournament-team-usage';
 import { TournamentsRepository } from '../../../../src/modules/tournaments/tournaments.repository';
 import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
 import type {
@@ -49,7 +53,7 @@ const STATUSES = Object.values(TOURNAMENT_STATUSES);
 
 type RepositoryPort = Pick<
   TournamentsRepository,
-  'create' | 'findById' | 'findPage' | 'update' | 'setStatus' | 'applySettingsChanges' | 'delete'
+  'create' | 'findById' | 'findPage' | 'update' | 'setStatus' | 'applySettingsChanges' | 'delete' | 'bumpRevision'
 >;
 
 function buildRecord(overrides: Partial<TournamentRecord> = {}): TournamentRecord {
@@ -118,6 +122,9 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
         Promise.resolve<TournamentRecord | null>(buildRecord({ changeHistory: changes })),
     ),
     delete: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) => Promise.resolve(true)),
+    bumpRevision: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) =>
+      Promise.resolve<TournamentRecord | null>(buildRecord()),
+    ),
   };
 }
 
@@ -138,6 +145,7 @@ describe('TournamentsService', () => {
   let auditLog: jest.Mocked<Pick<AuditLogService, 'record'>>;
   let service: TournamentsService;
   let clock: FakeClock;
+  let hasTeams: jest.Mock<TournamentTeamUsage['hasTeams']>;
 
   /** The entries recorded so far, without the session argument. */
   function recorded(): AuditLogEntry[] {
@@ -147,6 +155,8 @@ describe('TournamentsService', () => {
   beforeEach(async () => {
     repository = fakeRepository();
     clock = new FakeClock();
+    hasTeams = jest.fn<TournamentTeamUsage['hasTeams']>(() => Promise.resolve(false));
+    const teamUsage: TournamentTeamUsage = { hasTeams };
     leagueContext = { assertLeagueExists: jest.fn(() => Promise.resolve()) };
     seasons = {
       lockOpenSeason: jest.fn((_leagueId: string, _id: string, _session: ClientSession) =>
@@ -177,6 +187,7 @@ describe('TournamentsService', () => {
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
         { provide: Clock, useValue: clock },
+        { provide: TOURNAMENT_TEAM_USAGE, useValue: teamUsage },
       ],
     }).compile();
     service = moduleRef.get(TournamentsService);
@@ -601,6 +612,22 @@ describe('TournamentsService', () => {
       expect(recorded()[0]).not.toHaveProperty('changedFields');
     });
 
+    it('checks the registered teams inside the transaction', async () => {
+      await service.delete(LEAGUE_ID, TOURNAMENT_ID, CONTEXT);
+
+      expect(hasTeams).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+    });
+
+    it('answers 409 TOURNAMENT_HAS_TEAMS for a draft with registered teams and deletes nothing', async () => {
+      hasTeams.mockResolvedValue(true);
+
+      const error = await errorOf(service.delete(LEAGUE_ID, TOURNAMENT_ID, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_HAS_TEAMS', status: 409 });
+      expect(repository.delete).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
     it.each(['active', 'finished', 'cancelled'] as const)(
       'answers 409 TOURNAMENT_NOT_DRAFT for a %s tournament',
       async (status) => {
@@ -623,6 +650,33 @@ describe('TournamentsService', () => {
       expect(missing).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
       expect(gone).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
       expect(auditLog.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lockOpenTournament', () => {
+    it.each(['draft', 'active'] as const)('locks a %s tournament with the session and returns it', async (status) => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ status }));
+
+      const locked = await service.lockOpenTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+
+      expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+      expect(locked).toMatchObject({ id: TOURNAMENT_ID, status });
+    });
+
+    it.each(['finished', 'cancelled'] as const)('answers 409 TOURNAMENT_CLOSED for a %s tournament', async (status) => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ status }));
+
+      const error = await errorOf(service.lockOpenTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED', status: 409 });
+    });
+
+    it('answers 404 TOURNAMENT_NOT_FOUND when the tournament is missing or of another league', async () => {
+      repository.bumpRevision.mockResolvedValue(null);
+
+      const error = await errorOf(service.lockOpenTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND', status: 404 });
     });
   });
 });

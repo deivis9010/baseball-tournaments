@@ -4,7 +4,10 @@ import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
 import { playersEn } from '../features/players/i18n/en';
+import { rostersEn } from '../features/rosters/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
+import { teamEntriesEn } from '../features/team-entries/i18n/en';
+import { teamManagersEn } from '../features/team-managers/i18n/en';
 import { teamsEn } from '../features/teams/i18n/en';
 import { tournamentsEn } from '../features/tournaments/i18n/en';
 import { venuesEn } from '../features/venues/i18n/en';
@@ -50,7 +53,10 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   tournaments: tournamentsEn,
   venues: venuesEn,
   teams: teamsEn,
+  teamEntries: teamEntriesEn,
+  teamManagers: teamManagersEn,
   players: playersEn,
+  rosters: rostersEn,
   roles: {
     board: 'Board member',
     scorer: 'Scorer',
@@ -76,12 +82,16 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TOURNAMENT_STATUS_TRANSITION_INVALID:
       'The tournament cannot move to that status. Reload the page and check its status.',
     TOURNAMENT_NOT_DRAFT: 'This change is only allowed while the tournament is a draft.',
-    TOURNAMENT_CLOSED: 'The tournament is finished or cancelled; its rules can no longer change.',
+    TOURNAMENT_CLOSED: 'The tournament is finished or cancelled and no longer accepts changes.',
+    TOURNAMENT_HAS_TEAMS: 'The tournament has registered teams and cannot be deleted. You can cancel it.',
     VENUE_NOT_FOUND: 'We could not find the venue. It may have been deleted.',
     VENUE_NAME_TAKEN: 'A venue with that name already exists. Choose another one.',
     TEAM_NOT_FOUND: 'We could not find the team. It may have been deleted.',
     TEAM_NAME_TAKEN: 'A team with that name already exists. Choose another one.',
     TEAM_SLUG_TAKEN: 'A team with that identifier already exists. Choose another one.',
+    TEAM_INACTIVE: 'The team is deactivated. Reactivate it in Teams to register it.',
+    TEAM_ENTRY_NOT_FOUND: 'We could not find that team’s registration in the tournament.',
+    TEAM_ENTRY_EXISTS: 'That team is already registered in the tournament.',
     PLAYER_NOT_FOUND: 'We could not find the player in this league.',
     PLAYER_REVISION_CONFLICT:
       'Someone else changed this player while you were editing. Cancel to see the current data and make your change again.',
@@ -93,5 +103,17 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     PLAYER_NOTICE_NOT_ACCEPTED:
       'The current privacy notice must be accepted. If you already did, reload the page to see the current version.',
     PLAYER_CURP_NOT_SET: 'This player has no CURP on record. Reload the page to see the current data.',
+    ROSTER_ENTRY_NOT_FOUND: 'We could not find that player on the roster.',
+    ROSTER_PLAYER_ALREADY_REGISTERED: 'That player is already registered in this tournament.',
+    ROSTER_TRANSFER_LIMIT_REACHED: 'The player can no longer change teams in this tournament.',
+    ROSTER_ONE_CATEGORY_PER_SEASON:
+      'The player is already in another tournament of this season, and this tournament allows one category only.',
+    ROSTER_NUMBER_INVALID: 'The number must be a whole number from 0 to 99.',
+    ROSTER_NUMBER_TAKEN: 'Another player of the team already wears that number. Choose another one.',
+    ROSTER_ENTRY_REVISION_CONFLICT:
+      'Someone else changed this player on the roster. Reload the roster to see how it is now.',
+    ROSTER_STATUS_TRANSITION_INVALID:
+      'This player already changed status on the roster (decided or released). Reload the roster to see how it is now.',
+    ROSTER_CURP_REQUIRED: 'The player has no CURP: add it or write the reason for the exception to approve them.',
   },
 });

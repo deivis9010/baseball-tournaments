@@ -17,6 +17,7 @@ import { ActionButton } from '../../../core/ui/ActionButton';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { useLeague } from '../../leagues/league-context';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
+import { teamManagersPath } from '../../team-managers/team-managers-paths';
 import { TeamForm } from '../components/TeamForm';
 import { TeamItem } from '../components/TeamItem';
 import { createTeam, fetchTeamPage, updateTeam, type TeamFilter } from '../services/teams-api';
@@ -64,7 +65,7 @@ const NO_EDITOR: Editor = { mode: 'none' };
  * The league's teams (`/admin/leagues/:leagueId/teams`). Everybody in the league sees the list,
  * filtered by all / active / inactive and paged with "previous / next", each team with its colors.
  * An account that may write (board, super admin) also creates, edits, deactivates
- * and reactivates; teams are never deleted. After every change the current page is loaded again and
+ * and reactivates, and opens the managers of each team; teams are never deleted. After every change the current page is loaded again and
  * the change is announced.
  */
 export function TeamsPage() {
@@ -127,6 +128,7 @@ export function TeamsPage() {
 
   function itemActions(team: TeamResponse) {
     return {
+      managersPath: teamManagersPath(league.id, team.id),
       onEdit: () => {
         setDone(null);
         setEditor({ mode: 'edit', team });

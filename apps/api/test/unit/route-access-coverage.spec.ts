@@ -19,6 +19,9 @@ import { OrganizationsController } from '../../src/core/organizations/organizati
 import { UsersController } from '../../src/core/users/users.controller';
 import { PlayerCurpSearchController } from '../../src/modules/players/identity/player-curp-search.controller';
 import { PlayerIdentityController } from '../../src/modules/players/identity/player-identity.controller';
+import { TeamEntriesController } from '../../src/modules/team-entries/team-entries.controller';
+import { MyTeamsController } from '../../src/modules/team-managers/my-teams.controller';
+import { TeamManagersController } from '../../src/modules/team-managers/team-managers.controller';
 
 type ModuleImport = Type<unknown> | DynamicModule | Promise<DynamicModule> | undefined;
 
@@ -169,7 +172,7 @@ class FakeClassPolicyCoverageController {
 }
 
 describe('Route access coverage', () => {
-  it('finds the routes of the app, including the auth, account, administration, health, example, player identity and CURP search controllers', async () => {
+  it('finds the routes of the app, including the auth, account, administration, health, example, player identity, CURP search, team entries, team managers and my teams controllers', async () => {
     const routes = await routeAccessOfApp();
 
     const names = routes.map(({ route }) => route);
@@ -193,6 +196,13 @@ describe('Route access coverage', () => {
         `${PlayerIdentityController.name}.set`,
         `${PlayerIdentityController.name}.reveal`,
         `${PlayerCurpSearchController.name}.search`,
+        `${TeamEntriesController.name}.create`,
+        `${TeamEntriesController.name}.findPage`,
+        `${TeamEntriesController.name}.findById`,
+        `${TeamManagersController.name}.assign`,
+        `${TeamManagersController.name}.findPage`,
+        `${TeamManagersController.name}.remove`,
+        `${MyTeamsController.name}.findPage`,
       ]),
     );
   });

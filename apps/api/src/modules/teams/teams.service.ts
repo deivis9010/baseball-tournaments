@@ -105,6 +105,25 @@ export class TeamsService {
     }
   }
 
+  /** The teams of the league with these ids (a missing id or one of another league is left out). */
+  async findByIds(leagueId: string, ids: readonly string[]): Promise<TeamRecord[]> {
+    return this.repository.findByIds(leagueId, ids);
+  }
+
+  /**
+   * For the modules that write a reference to a team (team entries), inside their transaction:
+   * increases the team's `revision` with `session`, so a concurrent deactivation conflicts with the
+   * caller instead of both committing, and returns the team. A missing team or one of another league →
+   * 404 TEAM_NOT_FOUND; an inactive one → 409 TEAM_INACTIVE (the caller's transaction aborts, so the
+   * increase is not kept).
+   */
+  async lockActiveTeam(leagueId: string, id: string, session: ClientSession): Promise<TeamRecord> {
+    const locked = await this.repository.bumpRevision(leagueId, id, session);
+    if (locked === null) throw teamNotFound();
+    if (!locked.active) throw new AppError(BASEBALL_ERRORS.TEAM_INACTIVE, HttpStatus.CONFLICT);
+    return locked;
+  }
+
   private async record(
     action: DomainAuditAction,
     leagueId: string,

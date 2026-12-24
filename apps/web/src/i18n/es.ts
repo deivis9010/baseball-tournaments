@@ -5,7 +5,10 @@ import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
+import { rostersEs } from '../features/rosters/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
+import { teamEntriesEs } from '../features/team-entries/i18n/es';
+import { teamManagersEs } from '../features/team-managers/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
 import { venuesEs } from '../features/venues/i18n/es';
@@ -54,7 +57,10 @@ export const es = mergeMessages(coreEs, {
   tournaments: tournamentsEs,
   venues: venuesEs,
   teams: teamsEs,
+  teamEntries: teamEntriesEs,
+  teamManagers: teamManagersEs,
   players: playersEs,
+  rosters: rostersEs,
   // Names of the league roles (`LEAGUE_ROLES`), shown by "my account" through `app/role-labels.ts`.
   roles: {
     board: 'Directivo',
@@ -84,12 +90,16 @@ export const es = mergeMessages(coreEs, {
     TOURNAMENT_STATUS_TRANSITION_INVALID:
       'El torneo no puede pasar a ese estado. Recarga la página y revisa su estado.',
     TOURNAMENT_NOT_DRAFT: 'Este cambio solo se permite mientras el torneo es un borrador.',
-    TOURNAMENT_CLOSED: 'El torneo está terminado o cancelado; sus reglas ya no se pueden cambiar.',
+    TOURNAMENT_CLOSED: 'El torneo está terminado o cancelado y ya no acepta cambios.',
+    TOURNAMENT_HAS_TEAMS: 'El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo.',
     VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
     VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
+    TEAM_INACTIVE: 'El equipo está desactivado. Reactívalo en Equipos para inscribirlo.',
+    TEAM_ENTRY_NOT_FOUND: 'No encontramos la inscripción de ese equipo en el torneo.',
+    TEAM_ENTRY_EXISTS: 'Ese equipo ya está inscrito en el torneo.',
     PLAYER_NOT_FOUND: 'No encontramos al jugador en esta liga.',
     PLAYER_REVISION_CONFLICT:
       'Alguien más cambió los datos de este jugador mientras lo editabas. Cancela para ver los datos actuales y vuelve a hacer tu cambio.',
@@ -101,6 +111,18 @@ export const es = mergeMessages(coreEs, {
     PLAYER_NOTICE_NOT_ACCEPTED:
       'Hay que aceptar el aviso de privacidad vigente. Si ya lo aceptaste, recarga la página para ver la versión actual.',
     PLAYER_CURP_NOT_SET: 'Este jugador no tiene CURP registrada. Recarga la página para ver sus datos actuales.',
+    ROSTER_ENTRY_NOT_FOUND: 'No encontramos a ese jugador en la nómina.',
+    ROSTER_PLAYER_ALREADY_REGISTERED: 'Ese jugador ya está registrado en este torneo.',
+    ROSTER_TRANSFER_LIMIT_REACHED: 'El jugador ya no puede cambiar de equipo en este torneo.',
+    ROSTER_ONE_CATEGORY_PER_SEASON:
+      'El jugador ya está en otro torneo de esta temporada y este torneo permite una sola categoría.',
+    ROSTER_NUMBER_INVALID: 'El número debe ser un entero del 0 al 99.',
+    ROSTER_NUMBER_TAKEN: 'Otro jugador del equipo ya usa ese número. Elige otro.',
+    ROSTER_ENTRY_REVISION_CONFLICT:
+      'Alguien más cambió a este jugador de la nómina. Recarga la nómina para ver cómo quedó.',
+    ROSTER_STATUS_TRANSITION_INVALID:
+      'Este jugador ya cambió de estado en la nómina (resuelto o dado de baja). Recarga la nómina para ver cómo quedó.',
+    ROSTER_CURP_REQUIRED: 'El jugador no tiene CURP: agrégala o escribe el motivo de la excepción para aprobarlo.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

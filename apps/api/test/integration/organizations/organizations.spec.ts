@@ -24,7 +24,7 @@ import { buildUserInput } from '../../builders/user.builder';
 import { FakeClock } from '../../helpers/fake-clock';
 
 /** Fake roles: the core must work without knowing the league's roles. */
-const FAKE_ROLES = { roles: ['roleA', 'roleB'], adminRoles: ['roleA'] } as const;
+const FAKE_ROLES = { roles: ['roleA', 'roleB'], adminRoles: ['roleA'], delegableRoles: ['roleB'] } as const;
 const MISSING_ID = new Types.ObjectId().toHexString();
 const USER_CONTEXT: AuditContext = { actor: { type: 'user', id: FAKE_ACTOR_ID }, requestId: 'fake-request-0001' };
 const SYSTEM_CONTEXT: AuditContext = { actor: { type: 'system' } };
@@ -55,7 +55,11 @@ describe('Organizations and memberships (integration)', () => {
         AppConfigModule,
         ClockModule,
         DatabaseModule,
-        OrganizationsModule.forRoot({ roles: [...FAKE_ROLES.roles], adminRoles: [...FAKE_ROLES.adminRoles] }),
+        OrganizationsModule.forRoot({
+          roles: [...FAKE_ROLES.roles],
+          adminRoles: [...FAKE_ROLES.adminRoles],
+          delegableRoles: [...FAKE_ROLES.delegableRoles],
+        }),
       ],
     })
       .overrideProvider(Clock)
@@ -266,6 +270,8 @@ describe('Organizations and memberships (integration)', () => {
       expect(roles.isValidRole('roleB')).toBe(true);
       expect(roles.isAdminRole('roleA')).toBe(true);
       expect(roles.isAdminRole('roleB')).toBe(false);
+      expect(roles.isDelegableRole('roleB')).toBe(true);
+      expect(roles.isDelegableRole('roleA')).toBe(false);
     });
   });
 
@@ -524,6 +530,188 @@ describe('Organizations and memberships (integration)', () => {
       const error = await errorOf(service.listMemberships(MISSING_ID, { page: 1, limit: 20 }));
 
       expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
+    });
+  });
+  describe('delegated memberships', () => {
+    const DELEGATED = { role: 'roleB', scope: TEAM_SCOPE } as const;
+    const OTHER_SCOPE = { type: 'team', id: '665f1c2e8a1b2c3d4e5f6a71' } as const;
+
+    async function membershipActions(): Promise<string[]> {
+      return (await auditActions()).filter((action) => action.startsWith('membership.'));
+    }
+
+    async function createUser(overrides: Parameters<typeof buildUserInput>[0] = {}) {
+      return users.create(buildUserInput(overrides));
+    }
+
+    it('gives the account with the email, in any case and with spaces, the delegable role and scope, and audits it', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await createUser({ email: 'delegate1@example.test', displayName: 'Fake Delegate' });
+
+      const created = await service.addDelegatedMembership(
+        organizationId,
+        { email: '  Delegate1@EXAMPLE.test ', ...DELEGATED },
+        USER_CONTEXT,
+      );
+
+      expect(created).toMatchObject({
+        userId: user.id,
+        organizationId,
+        role: 'roleB',
+        scope: TEAM_SCOPE,
+        account: { email: 'delegate1@example.test', displayName: 'Fake Delegate', active: true },
+      });
+      const [entry] = await auditLogModel.find({ action: 'membership.created' }).lean().exec();
+      expect(entry).toMatchObject({
+        action: 'membership.created',
+        entityId: new Types.ObjectId(created.id),
+        changedFields: ['userId', 'role', 'scope'],
+      });
+      expect(JSON.stringify(entry)).not.toContain('delegate1@example.test');
+    });
+
+    it('answers 404 USER_NOT_FOUND alike for an unknown email and an inactive account', async () => {
+      const organizationId = await createOrganizationId();
+      const inactive = await createUser();
+      await users.setStatus(inactive.id, 'inactive');
+
+      const unknown = await errorOf(
+        service.addDelegatedMembership(organizationId, { email: 'nobody@example.test', ...DELEGATED }, SYSTEM_CONTEXT),
+      );
+      const ofInactive = await errorOf(
+        service.addDelegatedMembership(organizationId, { email: inactive.email, ...DELEGATED }, SYSTEM_CONTEXT),
+      );
+
+      expect(unknown).toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+      expect(ofInactive).toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+      expect(await membershipModel.countDocuments().exec()).toBe(0);
+    });
+
+    it('answers 409 MEMBERSHIP_EXISTS for the same account, role and scope twice', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await createUser();
+      await service.addDelegatedMembership(organizationId, { email: user.email, ...DELEGATED }, SYSTEM_CONTEXT);
+
+      const error = await errorOf(
+        service.addDelegatedMembership(organizationId, { email: user.email, ...DELEGATED }, SYSTEM_CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'MEMBERSHIP_EXISTS', status: 409 });
+      expect(await membershipActions()).toEqual(['membership.created']);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND for a missing organization', async () => {
+      const user = await createUser();
+
+      const error = await errorOf(
+        service.addDelegatedMembership(MISSING_ID, { email: user.email, ...DELEGATED }, SYSTEM_CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
+    });
+
+    it('answers 403 FORBIDDEN for a role that is not delegable, before reading anything', async () => {
+      const user = await createUser();
+
+      const add = await errorOf(
+        service.addDelegatedMembership(MISSING_ID, { email: user.email, role: 'roleA' }, SYSTEM_CONTEXT),
+      );
+      const remove = await errorOf(
+        service.removeDelegatedMembership(MISSING_ID, MISSING_ID, { role: 'roleA' }, SYSTEM_CONTEXT),
+      );
+      const list = await errorOf(
+        service.listDelegatedMemberships(MISSING_ID, { role: 'roleA' }, { page: 1, limit: 20 }),
+      );
+
+      for (const error of [add, remove, list]) expect(error).toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    });
+
+    it('joins the caller transaction: an abort of the caller leaves no membership and no audit entry', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await createUser();
+
+      await errorOf(
+        connection.transaction(async (session) => {
+          await service.addDelegatedMembership(
+            organizationId,
+            { email: user.email, ...DELEGATED },
+            SYSTEM_CONTEXT,
+            session,
+          );
+          throw new Error('fake failure after the grant');
+        }),
+      );
+
+      expect(await membershipModel.countDocuments().exec()).toBe(0);
+      expect(await membershipActions()).toEqual([]);
+    });
+
+    it('removes only a membership of the role and scope given, and audits it', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await createUser();
+      const delegated = await service.addDelegatedMembership(
+        organizationId,
+        { email: user.email, ...DELEGATED },
+        SYSTEM_CONTEXT,
+      );
+      const otherScope = await service.addDelegatedMembership(
+        organizationId,
+        { email: user.email, role: 'roleB', scope: OTHER_SCOPE },
+        SYSTEM_CONTEXT,
+      );
+      const admin = await service.addMembership(organizationId, { userId: user.id, role: 'roleA' }, SYSTEM_CONTEXT);
+      const unscoped = await service.addMembership(organizationId, { userId: user.id, role: 'roleB' }, SYSTEM_CONTEXT);
+
+      const errors = await Promise.all(
+        [otherScope.id, admin.id, unscoped.id].map((id) =>
+          errorOf(service.removeDelegatedMembership(organizationId, id, DELEGATED, SYSTEM_CONTEXT)),
+        ),
+      );
+      const ofOtherOrganization = await errorOf(
+        service.removeDelegatedMembership(await createOrganizationId(), delegated.id, DELEGATED, SYSTEM_CONTEXT),
+      );
+      await service.removeDelegatedMembership(organizationId, delegated.id, DELEGATED, USER_CONTEXT);
+
+      for (const error of [...errors, ofOtherOrganization]) {
+        expect(error).toMatchObject({ code: 'MEMBERSHIP_NOT_FOUND', status: 404 });
+      }
+      const left = await membershipModel.find().lean().exec();
+      expect(left.map(({ _id }) => _id.toHexString()).sort()).toEqual([otherScope.id, admin.id, unscoped.id].sort());
+      expect((await auditActions()).at(-1)).toBe('membership.deleted');
+    });
+
+    it('removes a delegable membership without scope only with a filter without scope', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await createUser();
+      const unscoped = await service.addMembership(organizationId, { userId: user.id, role: 'roleB' }, SYSTEM_CONTEXT);
+
+      await service.removeDelegatedMembership(organizationId, unscoped.id, { role: 'roleB' }, SYSTEM_CONTEXT);
+
+      expect(await membershipModel.countDocuments().exec()).toBe(0);
+    });
+
+    it('lists only the memberships of the role and scope, a page at a time, with their accounts', async () => {
+      const organizationId = await createOrganizationId();
+      const [first, second, inactive] = await Promise.all([createUser(), createUser(), createUser()]);
+      for (const user of [first, second, inactive]) {
+        await service.addDelegatedMembership(organizationId, { email: user.email, ...DELEGATED }, SYSTEM_CONTEXT);
+      }
+      await users.setStatus(inactive.id, 'inactive');
+      await service.addDelegatedMembership(
+        organizationId,
+        { email: first.email, role: 'roleB', scope: OTHER_SCOPE },
+        SYSTEM_CONTEXT,
+      );
+      await service.addMembership(organizationId, { userId: second.id, role: 'roleA' }, SYSTEM_CONTEXT);
+
+      const firstPage = await service.listDelegatedMemberships(organizationId, DELEGATED, { page: 1, limit: 2 });
+      const secondPage = await service.listDelegatedMemberships(organizationId, DELEGATED, { page: 2, limit: 2 });
+
+      expect(firstPage).toMatchObject({ total: 3, page: 1, limit: 2 });
+      expect(firstPage.items.map(({ account }) => account.email)).toEqual([first.email, second.email]);
+      expect(secondPage.items).toEqual([
+        expect.objectContaining({ userId: inactive.id, account: expect.objectContaining({ active: false }) }),
+      ]);
     });
   });
 });

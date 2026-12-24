@@ -374,11 +374,21 @@ describe('teams page', () => {
     expect(await within(itemOf('Fake Lions')).findByRole('alert')).toHaveTextContent('No encontramos el equipo.');
   });
 
+  it('links the board to the managers of each team', async () => {
+    const user = userEvent.setup();
+    const { router } = renderAppRoute(PATH, 'es', signedInAs('board'));
+
+    await user.click(await screen.findByRole('link', { name: 'Managers de Fake Lions' }));
+
+    expect(router.state.location.pathname).toBe(`${PATH}/${LIONS.id}/managers`);
+  });
+
   it('shows a scorer the list read-only', async () => {
     renderAppRoute(PATH, 'es', signedInAs('scorer'));
 
     const list = await screen.findByRole('list', { name: 'Equipos' });
 
+    expect(within(list).queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('Puedes consultar los equipos; solo la directiva puede cambiarlos.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo equipo' })).not.toBeInTheDocument();
     expect(within(list).queryAllByRole('button')).toHaveLength(0);

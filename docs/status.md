@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 merged, part 2 (players and
-identity) built, pull request open.
+Updated: 2026-12-24. Phase: **players and rosters** (B2), parts 1 and 2 merged, part 3 built,
+pull request open.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -96,20 +96,34 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - PR1 (#30, tasks 1–3, merged 2026-12-21): field encryption keys and
     `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
     contracts. No screen and no stored CURP yet.
-  - PR2 (tasks 4–6, built, pull request pending merge): league players with search by name, the CURP
+  - PR2 (#31, tasks 4–6, merged 2026-12-22): league players with search by name, the CURP
     encrypted with the privacy notice and shown masked (a minor's CURP is rejected), reveal for 30 s and
     search by CURP, both audited. Logged paths mask segments that could hold personal data and every
     error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
-  - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
+  - PR3 (tasks 7–11, built, pull request pending merge): the board registers teams in
+    tournaments; the board assigns existing accounts as team managers and managers see "my team"; the
+    board or the team's manager proposes players (existing, or new with an optional CURP that links to the
+    league's player, hidden from non-board roles until approved); the board approves (CURP or a written
+    exception) or rejects; the board or the manager releases an approved player; roster and player
+    history. Browser steps in [manual testing](guides/manual-testing.md) 4.11–4.15.
 
 ## Pending (deferred on purpose)
 
-- **Production indexes for B2 PR2:** after merging, run `sync-indexes` (diff, `--apply`, diff) against
+- **Production indexes for B2 PR2 (merged, not applied yet):** run `sync-indexes` (diff, `--apply`, diff) against
   production as in [deploy guide](guides/deploy.md) 4.5, before the players screens are used there.
   Expected to create `players {leagueId, normalizedName, _id}` (name collation, not unique),
   `playerIdentities {playerId}` (unique) and `playerIdentities {leagueId, curpHash}` (unique, partial).
   Without them a CURP is not unique in the league. In Git Bash, call `command node` inside `$(...)`,
   because `node` may be an alias of `winpty node` there and returns nothing when captured.
+- **Production indexes for B2 PR3:** after merging, run `sync-indexes` the same way.
+  Expected to create `teamEntries {leagueId, tournamentId, teamId}` (unique), `rosterEntries
+{leagueId, tournamentId, playerId}` (unique, partial `active: true`), `rosterEntries {leagueId,
+teamEntryId, number}` (unique, partial `status: approved`), `rosterEntries {leagueId, teamEntryId,
+number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without the unique ones two teams
+  could hold the same player in a tournament.
+- **Browser checks of B2 PR3 not done yet:** manual testing 4.11–4.15, phone view and keyboard.
+- Three API tests failed once each under a loaded full run and passed on rerun (B2 PR3): `tournaments.spec.ts:686`,
+  `tournaments.e2e-spec.ts:601` and an earlier `venues.e2e-spec.ts` (fixed). Review e2e timeouts and isolation together.
 - **Browser checks of B2 PR2 not done yet:** manual testing 4.8–4.10, phone view and keyboard.
 - A focused API test run during the B2 task 6 review hung for over an hour once and passed on rerun;
   watch for an open handle if it repeats.
@@ -147,6 +161,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `LeagueContextService.assertLeagueExists` for that; every domain write must call it.
 - Three near-identical `toConflict` helpers (core organizations, the `example` module and
   `modules/league`). Unify them in `common/` (accepting core and domain codes) in a separate cleanup.
+- `apps/api/test/integration/modules/tournaments/tournaments.spec.ts:686` (audit entry with only generic keys)
+  failed once in a full API run (B2 PR3, 2026-12-23) and passed alone 3/3. Likely cause: `find({ entityId })`
+  without `sort` picks one entry of a set that is not unique.
 - `apps/web/test/core/auth/pages/ChangePasswordPage.spec.tsx` hit the 5 s test timeout once under a
   full monorepo run (B1, 2026-12-15) and passed on every rerun. Watch it in CI; raise its timeout or
   split it if it repeats.
@@ -182,9 +199,10 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Next
 
-| Milestone | Content                                                |
-| --------- | ------------------------------------------------------ |
-| B2        | PR3: team entries and rosters ([docs/domain](domain/)) |
+| Milestone | Content                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B2        | PR3: team entries and rosters ([docs/domain](domain/))                                                                                                                                                                                                             |
+| Admin web | Super admin screens over the existing API: accounts (create, invitation link to copy, deactivate, new link) and league roles (board, scorer). Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
 
 ## Open questions with the league
 
@@ -192,6 +210,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - Minimum inning for a rain-shortened game to count.
 - Minors (children's category): is the consent of a parent or guardian needed to store their CURP?
   Until the league answers, a minor's CURP is rejected, from task 5 on ([rules](domain/rules.md#curp-privacy)).
-- A manager registers a "new" player whose CURP already exists in the league: link to that player, or
-  leave it to the board?
+- Can the board still reject a pending proposal once its tournament is finished or cancelled? Today it
+  answers `409 TOURNAMENT_CLOSED`.
 - Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.

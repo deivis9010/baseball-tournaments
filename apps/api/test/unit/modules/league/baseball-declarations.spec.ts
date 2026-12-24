@@ -27,6 +27,7 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'tournament.settingsChanged',
         'venue.deactivated',
         'team.activated',
+        'teamEntry.created',
         'player.updated',
         'playerIdentity.set',
         'playerIdentity.replaced',

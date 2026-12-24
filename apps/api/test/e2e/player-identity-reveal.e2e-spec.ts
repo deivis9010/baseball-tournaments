@@ -29,6 +29,7 @@ import { buildOrganizationInput } from '../builders/organization.builder';
 import { buildPlayerInput } from '../builders/player.builder';
 import { buildUserInput } from '../builders/user.builder';
 import { createTestApp } from '../helpers/create-test-app';
+import { UNTHROTTLED } from '../helpers/unthrottled';
 import { expectErrorBody } from '../helpers/expect-error-body';
 
 const MISSING_ID = '665f1c2e8a1b2c3d4e5f0000';
@@ -133,7 +134,7 @@ describe('Player identity, reveal and search by CURP (e2e)', () => {
     const params: Params = { pinoHttp: [options, stream] };
     app = await createTestApp({
       config: { rateLimit: { ttlMs: 60_000, limit: 10_000 } },
-      providers: [{ provide: PARAMS_PROVIDER_TOKEN, useValue: params }],
+      providers: [{ provide: PARAMS_PROVIDER_TOKEN, useValue: params }, UNTHROTTLED],
     });
     identityModel = app.get<Model<PlayerIdentity>>(getModelToken(PlayerIdentity.name));
     auditLogModel = app.get<Model<AuditLog>>(getModelToken(AuditLog.name));

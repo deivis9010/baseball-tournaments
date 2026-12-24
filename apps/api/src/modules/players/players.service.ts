@@ -56,14 +56,44 @@ export class PlayersService {
   async create(leagueId: string, input: CreatePlayerInput, context: AuditContext): Promise<PlayerRecord> {
     return this.transactions.run(async (session) => {
       await this.leagueContext.assertLeagueExists(leagueId, session);
-      const created = await this.repository.create(
-        { ...input, leagueId, normalizedName: playerNormalizedName(input) },
-        session,
-      );
-      const fields = PLAYER_FIELDS.filter((field) => input[field] !== undefined);
-      await this.record(BASEBALL_AUDIT_ACTIONS.PLAYER_CREATED, leagueId, created.id, context, session, fields);
-      return created;
+      return this.createInTransaction(leagueId, input, context, session);
     });
+  }
+
+  /**
+   * For the modules that create a player with their own write (a roster proposal): creates it and records
+   * `player.created` inside the caller's transaction. The caller has checked the league.
+   */
+  async createInTransaction(
+    leagueId: string,
+    input: CreatePlayerInput,
+    context: AuditContext,
+    session: ClientSession,
+  ): Promise<PlayerRecord> {
+    const created = await this.repository.create(
+      { ...input, leagueId, normalizedName: playerNormalizedName(input) },
+      session,
+    );
+    const fields = PLAYER_FIELDS.filter((field) => input[field] !== undefined);
+    await this.record(BASEBALL_AUDIT_ACTIONS.PLAYER_CREATED, leagueId, created.id, context, session, fields);
+    return created;
+  }
+
+  /**
+   * For the roster rules, inside the caller's transaction: increases the player's internal
+   * `rosterRevision` (its public `revision` stays), so two transactions that read the same player's
+   * entries conflict and one is retried on a fresh snapshot. Missing player (or one of another league)
+   * → 404 PLAYER_NOT_FOUND.
+   */
+  async lockForRoster(leagueId: string, id: string, session: ClientSession): Promise<PlayerRecord> {
+    const locked = await this.repository.bumpRosterRevision(leagueId, id, session);
+    if (locked === null) throw playerNotFound();
+    return locked;
+  }
+
+  /** The players of the league with these ids, in no particular order; a missing id is left out. */
+  findByIds(leagueId: string, ids: readonly string[]): Promise<PlayerRecord[]> {
+    return this.repository.findByIds(leagueId, ids);
   }
 
   /** One page of the league's players ordered by name, optionally only those whose name matches a search. */

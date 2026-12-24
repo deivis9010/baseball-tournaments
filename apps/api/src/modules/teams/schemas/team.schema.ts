@@ -28,6 +28,10 @@ export class TeamColorsFields {
  * lowercase only). The repository reports a violation as `DuplicateKeyError`. A team is deactivated
  * (`active: false`), never deleted.
  *
+ * `revision` is an internal counter, never in a DTO or a response. Registering the team in a tournament
+ * increases it (`$inc`) in its transaction, and a deactivation writes the same document, so the two
+ * transactions conflict instead of both committing (write skew guard).
+ *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
  */
@@ -52,6 +56,9 @@ export class Team {
 
   @Prop({ type: Boolean, required: true, default: true })
   active!: boolean;
+
+  @Prop({ type: Number, required: true, default: 0, min: 0 })
+  revision!: number;
 }
 
 export type TeamDocument = HydratedDocument<Team>;

@@ -23,7 +23,12 @@ import { CurpSearchPage } from '../features/players/pages/CurpSearchPage';
 import { PlayerPage } from '../features/players/pages/PlayerPage';
 import { PlayersPage } from '../features/players/pages/PlayersPage';
 import { CURP_SEARCH_SEGMENT, PLAYER_ID_PARAM } from '../features/players/player-labels';
+import { RosterPage } from '../features/rosters/pages/RosterPage';
+import { ROSTER_SEGMENT, TEAM_ENTRY_ID_PARAM } from '../features/rosters/roster-paths';
 import { SeasonsPage } from '../features/seasons/pages/SeasonsPage';
+import { TournamentTeamsPage } from '../features/team-entries/pages/TournamentTeamsPage';
+import { TeamManagersPage } from '../features/team-managers/pages/TeamManagersPage';
+import { MANAGERS_SEGMENT, TEAM_ID_PARAM } from '../features/team-managers/team-managers-paths';
 import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
@@ -173,6 +178,12 @@ export const routes: RouteObject[] = [
                       { path: 'seasons', element: <SeasonsPage /> },
                       { path: 'tournaments', element: <TournamentsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
+                      { path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams`, element: <TournamentTeamsPage /> },
+                      {
+                        // Board, scorers and the team's managers; the API answers 403 to anyone else.
+                        path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams/:${TEAM_ENTRY_ID_PARAM}/${ROSTER_SEGMENT}`,
+                        element: <RosterPage />,
+                      },
                       { path: 'venues', element: <VenuesPage /> },
                       { path: 'teams', element: <TeamsPage /> },
                       { path: 'players', element: <PlayersPage /> },
@@ -180,7 +191,10 @@ export const routes: RouteObject[] = [
                       {
                         // Board only. A static segment, so it ranks above `players/:playerId`.
                         element: <RequireLeagueManager />,
-                        children: [{ path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> }],
+                        children: [
+                          { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
+                          { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
+                        ],
                       },
                       { path: '*', element: adminNotFound },
                     ],

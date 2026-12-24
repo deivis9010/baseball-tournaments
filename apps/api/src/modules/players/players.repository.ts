@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, type UpdateQuery } from 'mongoose';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
 import { searchWordsOf } from './player-name';
@@ -43,6 +43,36 @@ export class PlayersRepository {
       .lean<PlayerStored>()
       .exec();
     return found === null ? null : toPlayerRecord(found);
+  }
+
+  /**
+   * The players of the league with these ids, in no particular order; a missing id is left out. The `$in`
+   * is wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findByIds(leagueId: string, ids: readonly string[]): Promise<PlayerRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.playerModel
+      .find({ leagueId, _id: mongoose.trusted({ $in: [...ids] }) })
+      .lean<PlayerStored[]>()
+      .exec();
+    return found.map(toPlayerRecord);
+  }
+
+  /**
+   * Only increases the internal `rosterRevision` (never `revision` or `updatedAt`) and returns the
+   * player, so the caller's transaction conflicts with any other one that writes the same player. A
+   * missing player (or one of another league) → `null`.
+   */
+  async bumpRosterRevision(leagueId: string, id: string, session: ClientSession): Promise<PlayerRecord | null> {
+    const updated = await this.playerModel
+      .findOneAndUpdate(
+        { _id: id, leagueId },
+        { $inc: { rosterRevision: 1 } },
+        { returnDocument: 'after', session, timestamps: false },
+      )
+      .lean<PlayerStored>()
+      .exec();
+    return updated === null ? null : toPlayerRecord(updated);
   }
 
   /** One page of the league's players; with `search`, only those whose name contains every word of it. */
@@ -113,7 +143,7 @@ function toUpdateQuery(patch: UpdatePlayerData): UpdateQuery<Player> {
   };
 }
 
-/** Copies only the public fields, so no internal key (`_id`, `normalizedName`...) leaves the repository. */
+/** Copies only the public fields, so no internal key (`_id`, `normalizedName`, `rosterRevision`...) leaves the repository. */
 function toPlayerRecord(stored: PlayerStored): PlayerRecord {
   return {
     id: stored._id.toHexString(),

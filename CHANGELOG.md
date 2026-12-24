@@ -133,8 +133,83 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (hidden earlier with "Ocultar", a hidden tab or leaving), and "Buscar por CURP" on "Jugadores" opens the
   new search screen. When the stored CURP cannot be read, the card offers "Corregir CURP" next to
   "Intentar de nuevo".
+- Teams registered in a tournament (B2, part 4, team entries): `POST` and `GET` under
+  `/api/organizations/:organizationId/tournaments/:tournamentId/team-entries` (and `GET .../:id`). The board
+  registers an active team of the league in a `draft` or `active` tournament; each entry stores `joinedOn`
+  (the league's today) and status `active`, answers the team's name, slug and colors, and records
+  `teamEntry.created`. New codes `TEAM_INACTIVE` (409), `TEAM_ENTRY_EXISTS` (409, also between concurrent
+  requests, by the unique index `{leagueId, tournamentId, teamId}`) and `TEAM_ENTRY_NOT_FOUND`; a closed
+  tournament answers `409 TOURNAMENT_CLOSED`. On the web, "Equipos de …" on each tournament opens its
+  teams screen, with "Inscribir equipo" for the board. Deleting a draft tournament with registered teams
+  answers `409 TOURNAMENT_HAS_TEAMS` (cancel it instead), also when a registration races the delete. New
+  collection and index: run `sync-indexes --apply` on deploy.
+- Team managers (B2, team managers): the board assigns an existing, active account as manager of an active team
+  of its league by email (`POST /api/organizations/:organizationId/teams/:teamId/managers`), lists them
+  with their email (`GET`) and removes them (`DELETE .../:membershipId`). A manager is a core membership
+  of role `manager` with scope `{ type: 'team', id }`; creating accounts stays super admin only. Errors:
+  `404 TEAM_NOT_FOUND`, `409 TEAM_INACTIVE`, `404 USER_NOT_FOUND` (unknown or inactive account, one
+  answer), `409 MEMBERSHIP_EXISTS`, `404 MEMBERSHIP_NOT_FOUND` for any membership that is not a manager
+  of that team. The assignment has its own rate limit (30 per client in 15 minutes). The core gains
+  `delegableRoles` in `OrganizationsModule.forRoot` (roles an organization admin may grant: registered,
+  never an admin role) and `OrganizationsService.addDelegatedMembership` / `removeDelegatedMembership` /
+  `listDelegatedMemberships`, which never know what a scope means. `GET /api/organizations/:organizationId/my-teams`
+  gives any member the teams it manages there (empty for everyone else) with their draft or active
+  tournaments, and `TeamAccessService` (`managedTeamIds`, `assertCanManageTeam`) narrows a manager to its
+  team for the coming roster endpoints. On the web, "Mi equipo" on the league home for managers, and
+  "Managers de …" on each team (board) opens its managers screen. No new collection or index.
+- Roster proposals (B2, task 9): the board or the team's manager proposes a player for a team of an open
+  tournament (`POST /api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries`),
+  an existing one (`playerId`) or a new one (`newPlayer` with an optional CURP and the privacy notice),
+  written with its identity and entry in one transaction; a new CURP already in the league links to the
+  player who has it. `GET` on the same path lists the roster, paginated, for the board, scorers and the
+  team's managers. New codes `ROSTER_ENTRY_NOT_FOUND`, `ROSTER_PLAYER_ALREADY_REGISTERED` (details only
+  for the board), `ROSTER_TRANSFER_LIMIT_REACHED`, `ROSTER_ONE_CATEGORY_PER_SEASON`, `ROSTER_NUMBER_INVALID`
+  and `ROSTER_NUMBER_TAKEN`. `PUT .../players/:id/identity` now lets a manager save the first CURP of a
+  player on its roster. Audit `rosterEntry.proposed`. On the web, "Nómina" in "Mi equipo" and "Ver nómina"
+  on the tournament teams screen open the roster with "Proponer jugador". New collection `rosterEntries`
+  with its indexes and the field `players.rosterRevision`: run `sync-indexes --apply` on deploy.
+  CURP privacy: a player linked by CURP is named only to the board until approval (`linkedByCurp`,
+  `playerId`/`player` `null` for others, and no manager access to it through `PUT .../identity`); the
+  number is checked before the CURP; refused proposals with a CURP, or of an existing player by a
+  non-board caller, and a manager's `PLAYER_CURP_TAKEN` are audited (`rosterEntry.proposalRejected`,
+  `playerIdentity.setRejected`); proposals have their own rate limit (120 per client in 15 minutes) and
+  CURP saves another (30 per client in 15 minutes).
+- Roster decisions (B2, task 10): the board approves or rejects a proposed entry
+  (`PATCH /api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries/:id/status`
+  with `status`, the `revision` it read, a `reason` to reject and a `curpExceptionReason` to approve a
+  player without a CURP). It locks the tournament and the player, checks the roster rules again and the
+  number among the approved players. New codes `ROSTER_ENTRY_REVISION_CONFLICT`,
+  `ROSTER_STATUS_TRANSITION_INVALID` and `ROSTER_CURP_REQUIRED`. Roster entries now answer `revision`,
+  `resolvedAt`, `rejectionReason` (everyone who reads the roster) and `curpExceptionReason` (board only).
+  An approved entry linked by CURP names its player to the team. Audit `rosterEntry.approved` /
+  `rosterEntry.rejected`, never the texts. On the web, "Aprobar" / "Rechazar" in place on the roster for
+  the board. New field `rosterEntries.curpExceptionReason`; no index change.
+- Roster releases and history (B2, task 11): the board or the team's manager releases an approved entry
+  with the same status route (`status: released`, the `revision` it read and a `reason` for the team);
+  scorers cannot. The number is free again and the player may be proposed again (another team only
+  within `transfersPerPlayer`). `rejected` and `released` are final. Roster entries now answer
+  `releaseReason`, `from` (league date of the approval) and `to` (league date of the release); entries
+  approved earlier have no `from` (no backfill). New `GET /api/organizations/:organizationId/players/:playerId/roster-entries`
+  (board, scorers and managers; a manager only sees its own teams, nobody but the board an entry that
+  hides its player). Audit `rosterEntry.released`, never the text. On the web, "Dar de baja" on approved
+  players, a "Historial" section on the roster and a roster history on the player's page. New fields
+  `rosterEntries.from`, `to`, `releasedAt`, `releasedBy`; no index change.
 
 ### Changed
+
+- An entry linked by CURP keeps naming its player to managers and scorers once released: only entries
+  never approved (`proposed`, `rejected`) hide it. The decision route now admits managers, but only for a
+  release; approving and rejecting stay board only (`403`). An approval records `from` in its
+  `changedFields`.
+
+- The teams screen of a tournament reads the entries and the team selector again when registering
+  answers `409 TEAM_ENTRY_EXISTS` (the list was stale, for example after a registration in another tab):
+  the team shows as registered and leaves the selector, and the message stays.
+- Registering a team locks the tournament and the team for the rest of its transaction (a new internal
+  `revision` counter on both, never returned and without moving `updatedAt`), so a concurrent status
+  change, delete or deactivation conflicts with it instead of both committing.
+- The text of `TOURNAMENT_CLOSED` no longer speaks only of the rules: "El torneo está terminado o
+  cancelado y ya no acepta cambios."
 
 - Request logs keep no personal data typed in a path: every segment that is not an ObjectId or a lowercase
   route word is logged as `:masked`, and the response line adds the matched route template as `route`.

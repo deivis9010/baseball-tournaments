@@ -7,6 +7,8 @@ import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as RostersApi from '../../../../src/features/rosters/services/rosters-api';
+
 import { renderAppRoute } from '../../../app/render-app-route';
 import { buildIdentity, buildSyntheticCurp } from '../../../builders/curp';
 import { buildMe, buildMembership, FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
@@ -40,6 +42,11 @@ const identityApi = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../src/features/players/services/players-api', () => playersApi);
+// The player's roster history has its own specs; here it answers an empty history.
+vi.mock('../../../../src/features/rosters/services/rosters-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof RostersApi>()),
+  fetchPlayerRosterHistory: () => Promise.resolve([]),
+}));
 vi.mock('../../../../src/features/players/services/player-identity-api', () => identityApi);
 
 const OTHER_PLAYER_ID = '665f1c2a9b1e8a00eeee0002';

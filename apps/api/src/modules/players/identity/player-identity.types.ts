@@ -23,11 +23,15 @@ export interface IdentityData {
 /** An identity as the repository returns it. Without `curpHash`: only the unique index uses it. */
 export type IdentityRecord = Omit<IdentityData, 'curpHash'>;
 
-/** A request to save a CURP: as typed, not checked yet. */
-export interface SetIdentityInput {
+/** A CURP and the acceptance of the privacy notice that came with it: as typed, not checked yet. */
+export interface CurpAcceptance {
   readonly curp: string;
   readonly noticeVersion: string;
   readonly noticeAccepted: boolean;
+}
+
+/** A request to save a CURP: as typed, not checked yet. */
+export interface SetIdentityInput extends CurpAcceptance {
   /** Replaces the CURP the player already has. */
   readonly replace: boolean;
 }

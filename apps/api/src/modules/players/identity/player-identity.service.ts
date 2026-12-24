@@ -6,23 +6,35 @@ import {
   maskCurp,
   normalizeCurp,
 } from '@baseball-tournaments/contracts/baseball';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { ERROR_CODES } from '@baseball-tournaments/contracts/core';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../../common/database/duplicate-key-error';
 import { AppError } from '../../../common/errors/app-error';
 import { Clock } from '../../../common/time/clock';
+import type { DomainAuditAction } from '../../../core/audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../../../core/audit-log/audit-actor';
+import type { AuthenticatedUser } from '../../../core/auth/authenticated-user';
 import { AuditLogService } from '../../../core/audit-log/audit-log.service';
 import { FieldEncryptionService } from '../../../core/crypto/field-encryption.service';
 import { TransactionRunner } from '../../../core/database/transaction-runner';
+import { auditReasonOf } from '../../league/audit-reason';
 import { BASEBALL_AUDIT_ACTIONS } from '../../league/baseball-audit-actions';
 import { BASEBALL_ERRORS } from '../../league/baseball-errors';
 import { LeagueContextService } from '../../league/league-context.service';
+import { TeamAccessService } from '../../league/team-access.service';
 import { PLAYER_ENTITY_TYPE } from '../players.service';
 import { PlayersRepository } from '../players.repository';
 import type { PlayerRecord } from '../players.types';
 import { PlayerIdentityRepository } from './player-identity.repository';
-import type { IdentityData, IdentityOwner, PlayerIdentityView, SetIdentityInput } from './player-identity.types';
+import type {
+  CurpAcceptance,
+  IdentityData,
+  IdentityOwner,
+  PlayerIdentityView,
+  SetIdentityInput,
+} from './player-identity.types';
+import { PLAYER_ROSTER_ACCESS, type PlayerRosterAccess } from './player-roster-access';
 
 /** `entityType` of the audit entries; their `entityId` is the player, who has at most one identity. */
 export const PLAYER_IDENTITY_ENTITY_TYPE = 'playerIdentity';
@@ -47,6 +59,10 @@ export const CURP_SEARCH_REASONS = { FOUND: 'found', NOT_FOUND: 'notFound' } as 
  * before answering: when the entry cannot be written, the request fails (generic 500) and nothing is
  * returned, so no CURP leaves the API unrecorded.
  *
+ * Who saves: the board (or a super admin) saves and corrects any player's CURP. A manager saves only the
+ * first CURP of a player with an active roster entry on one of its teams (`PLAYER_ROSTER_ACCESS`), never
+ * `replace`: afterwards it sees the CURP masked like everybody else. Anyone else → 403 FORBIDDEN.
+ *
  * Errors: not a CURP → 400 PLAYER_CURP_INVALID; notice not accepted or not the current version → 400
  * PLAYER_NOTICE_NOT_ACCEPTED; under 18 today in the league's time zone → 400 PLAYER_CURP_MINOR; missing
  * organization → 404 ORGANIZATION_NOT_FOUND; missing player (or one of another league) → 404
@@ -61,10 +77,61 @@ export class PlayerIdentityService {
     private readonly players: PlayersRepository,
     private readonly encryption: FieldEncryptionService,
     private readonly leagueContext: LeagueContextService,
+    private readonly teamAccess: TeamAccessService,
+    @Inject(PLAYER_ROSTER_ACCESS) private readonly rosterAccess: PlayerRosterAccess,
     private readonly auditLog: AuditLogService,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock,
   ) {}
+
+  /**
+   * The normalized CURP of a request that may be stored now (valid, of an adult, the current notice
+   * accepted); otherwise throws the 400 of the broken rule. For the modules that store a CURP with their
+   * own write (a roster proposal), before their transaction.
+   */
+  acceptCurp(input: CurpAcceptance): string {
+    return acceptedCurpOf(input, this.clock.now());
+  }
+
+  /**
+   * For a roster proposal, inside its transaction: the player of the league whose CURP is `curp`
+   * (normalized and valid), found by its fingerprint only, or `null`. `leagueId` is the stored
+   * (canonical) id. Not audited as a search: the proposal that uses it records how its player was found.
+   */
+  findPlayerIdByCurp(leagueId: string, curp: string, session: ClientSession): Promise<string | null> {
+    return this.repository.findPlayerIdByHash(leagueId, fingerprintOf(this.encryption, leagueId, curp), session);
+  }
+
+  /**
+   * For a roster proposal, inside its transaction: stores the first CURP of the player it just created
+   * (`owner` holds its stored ids) and records `playerIdentity.set`. A CURP another player of the league
+   * has → `DuplicateKeyError` (the caller decides; the identity is not created).
+   */
+  async createForNewPlayer(
+    owner: IdentityOwner,
+    curp: string,
+    noticeVersion: string,
+    context: AuditContext,
+    session: ClientSession,
+  ): Promise<void> {
+    const data: IdentityData = {
+      curpEncrypted: this.encryption.encrypt(curp, aadOf(owner)),
+      curpHash: fingerprintOf(this.encryption, owner.leagueId, curp),
+      noticeVersion,
+      noticeAcceptedAt: this.clock.now(),
+    };
+    await this.repository.create(owner, data, session);
+    await this.recordSaved(BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_SET, owner, context, session);
+  }
+
+  /** Which of these players of the league have a CURP; nothing is decrypted. */
+  async playerIdsWithCurp(
+    leagueId: string,
+    playerIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<ReadonlySet<string>> {
+    return new Set(await this.repository.findPlayerIdsWithIdentity(leagueId, playerIds, session));
+  }
 
   /** The player's CURP, masked; `null` when there is none. */
   async find(leagueId: string, playerId: string): Promise<PlayerIdentityView | null> {
@@ -137,13 +204,18 @@ export class PlayerIdentityService {
     playerId: string,
     input: SetIdentityInput,
     context: AuditContext,
+    caller: AuthenticatedUser,
   ): Promise<PlayerIdentityView> {
     const now = this.clock.now();
     const curp = acceptedCurpOf(input, now);
+    // The stored owner, kept for the audit entry of a rejected attempt after the rollback.
+    const attempt: { owner?: IdentityOwner } = {};
     try {
       await this.transactions.run(async (session) => {
         await this.leagueContext.assertLeagueExists(leagueId, session);
         const owner = await this.ownerOf(leagueId, playerId, session);
+        attempt.owner = owner;
+        await this.assertCanSet(caller, owner, input.replace, session);
         const data: IdentityData = {
           curpEncrypted: this.encryption.encrypt(curp, aadOf(owner)),
           curpHash: fingerprintOf(this.encryption, owner.leagueId, curp),
@@ -153,7 +225,16 @@ export class PlayerIdentityService {
         await this.save(owner, data, input.replace, context, session);
       });
     } catch (error: unknown) {
-      throw toIdentityConflict(error);
+      const conflictError = toIdentityConflict(error);
+      if (
+        attempt.owner !== undefined &&
+        conflictError instanceof AppError &&
+        conflictError.code === BASEBALL_ERRORS.PLAYER_CURP_TAKEN &&
+        !this.teamAccess.canManageEveryTeam(caller, attempt.owner.leagueId)
+      ) {
+        await this.recordSetRejected(attempt.owner, conflictError, context);
+      }
+      throw conflictError;
     }
     return { curpMasked: maskCurp(curp), noticeVersion: input.noticeVersion, noticeAcceptedAt: now };
   }
@@ -169,9 +250,39 @@ export class PlayerIdentityService {
     if (exists && !replace) throw conflict(BASEBALL_ERRORS.PLAYER_CURP_ALREADY_SET);
     if (exists) await this.repository.replace(owner, data, session);
     else await this.repository.create(owner, data, session);
+    await this.recordSaved(
+      exists ? BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_REPLACED : BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_SET,
+      owner,
+      context,
+      session,
+    );
+  }
+
+  /**
+   * `playerIdentity.setRejected` for a caller who is not the board and typed a CURP another player has:
+   * written after the rollback, with the code as `reason` and never the CURP or its fingerprint. That
+   * answer tells the caller the CURP is registered, so each one is on record (and rate limited).
+   */
+  private async recordSetRejected(owner: IdentityOwner, error: AppError, context: AuditContext): Promise<void> {
+    await this.auditLog.record({
+      action: BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_SET_REJECTED,
+      ...auditContextFields(context),
+      organizationId: owner.leagueId,
+      entityType: PLAYER_IDENTITY_ENTITY_TYPE,
+      entityId: owner.playerId,
+      reason: auditReasonOf(error.code),
+    });
+  }
+
+  private async recordSaved(
+    action: DomainAuditAction,
+    owner: IdentityOwner,
+    context: AuditContext,
+    session: ClientSession,
+  ): Promise<void> {
     await this.auditLog.record(
       {
-        action: exists ? BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_REPLACED : BASEBALL_AUDIT_ACTIONS.PLAYER_IDENTITY_SET,
+        action,
         ...auditContextFields(context),
         organizationId: owner.leagueId,
         entityType: PLAYER_IDENTITY_ENTITY_TYPE,
@@ -180,6 +291,25 @@ export class PlayerIdentityService {
       },
       session,
     );
+  }
+
+  /**
+   * The board passes. A manager passes only for a first CURP (no `replace`) of a player with an active
+   * roster entry on one of its teams, read in the transaction; anyone else → 403 FORBIDDEN.
+   */
+  private async assertCanSet(
+    caller: AuthenticatedUser,
+    owner: IdentityOwner,
+    replace: boolean,
+    session: ClientSession,
+  ): Promise<void> {
+    if (this.teamAccess.canManageEveryTeam(caller, owner.leagueId)) return;
+    const teamIds = this.teamAccess.managedTeamIds(caller, owner.leagueId);
+    const allowed =
+      !replace &&
+      teamIds.length > 0 &&
+      (await this.rosterAccess.isActiveOnTeams(owner.leagueId, owner.playerId, teamIds, session));
+    if (!allowed) throw new AppError(ERROR_CODES.FORBIDDEN, HttpStatus.FORBIDDEN);
   }
 
   /**
@@ -199,7 +329,7 @@ function playerNotFound(): AppError {
 }
 
 /** The normalized CURP of a request that may be stored; otherwise throws the code of the broken rule. */
-function acceptedCurpOf(input: SetIdentityInput, now: Date): string {
+function acceptedCurpOf(input: CurpAcceptance, now: Date): string {
   if (!input.noticeAccepted || input.noticeVersion !== CURP_NOTICE_VERSION) {
     throw new AppError(BASEBALL_ERRORS.PLAYER_NOTICE_NOT_ACCEPTED, HttpStatus.BAD_REQUEST);
   }

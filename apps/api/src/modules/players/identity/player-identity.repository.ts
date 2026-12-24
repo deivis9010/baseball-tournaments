@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model } from 'mongoose';
+import mongoose, { type ClientSession, type Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../../common/database/duplicate-key-error';
 import type { IdentityData, IdentityOwner, IdentityRecord } from './player-identity.types';
 import { PlayerIdentity } from './schemas/player-identity.schema';
@@ -28,12 +28,30 @@ export class PlayerIdentityRepository {
    * The player of the league whose CURP has this fingerprint, or `null`. An exact match on the unique
    * index `{ leagueId, curpHash }`: nothing is decrypted and no pattern is evaluated.
    */
-  async findPlayerIdByHash(leagueId: string, curpHash: string): Promise<string | null> {
+  async findPlayerIdByHash(leagueId: string, curpHash: string, session?: ClientSession): Promise<string | null> {
     const found = await this.identityModel
-      .findOne({ leagueId, curpHash }, { playerId: 1 })
+      .findOne({ leagueId, curpHash }, { playerId: 1 }, { session })
       .lean<Pick<PlayerIdentity, 'playerId'>>()
       .exec();
     return found === null ? null : found.playerId.toHexString();
+  }
+
+  /**
+   * The ids of these players of the league that have a CURP (no CURP data is read). The `$in` is wrapped
+   * with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findPlayerIdsWithIdentity(
+    leagueId: string,
+    playerIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<string[]> {
+    if (playerIds.length === 0) return [];
+    const found = await this.identityModel
+      .find({ leagueId, playerId: mongoose.trusted({ $in: [...playerIds] }) }, { playerId: 1 })
+      .session(session ?? null)
+      .lean<Pick<PlayerIdentity, 'playerId'>[]>()
+      .exec();
+    return found.map(({ playerId }) => playerId.toHexString());
   }
 
   /** Stores the first CURP of a player. */

@@ -15,6 +15,7 @@ export const tournamentsEs = {
   category: 'Categoría: {name}',
   inactiveCategory: '{name} (inactiva)',
   dates: 'Del {startsOn} al {endsOn}',
+  teamsLink: 'Equipos de {name}',
   settingsLink: 'Reglas de {name}',
   keep: 'Volver',
   saving: 'Guardando…',

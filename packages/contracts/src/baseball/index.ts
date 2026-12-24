@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, teams, players and their identity, plus
+ * categories, seasons, tournaments (with their settings), venues, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -35,7 +35,9 @@ export {
   BASEBALL_ERROR_CODES,
   CATEGORY_ERROR_CODES,
   PLAYER_ERROR_CODES,
+  ROSTER_ERROR_CODES,
   SEASON_ERROR_CODES,
+  TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
   VENUE_ERROR_CODES,
@@ -60,10 +62,50 @@ export type {
 } from './players.js';
 export { CURP_NOTICE_VERSION } from './privacy-notice.js';
 export type { CurpNoticeVersion } from './privacy-notice.js';
-export { LEAGUE_ROLES } from './roles.js';
-export type { LeagueMembership, LeagueRole } from './roles.js';
+export {
+  ACTIVE_ROSTER_ENTRY_STATUSES,
+  isRosterPlayerHidden,
+  isValidRosterNumber,
+  PLAYER_POSITIONS,
+  ROSTER_DECISIONS,
+  ROSTER_ENTRY_STATUSES,
+  ROSTER_LIMITS,
+  ROSTER_PLAYER_SOURCES,
+  ROSTER_REASON_LIMITS,
+  ROSTER_STATUS_CHANGES,
+} from './rosters.js';
+export type {
+  ChangeRosterEntryStatusRequest,
+  DecideRosterEntryRequest,
+  NewRosterPlayer,
+  PlayerPosition,
+  PlayerRosterHistoryItem,
+  ProposedRosterEntryResponse,
+  ProposeExistingPlayerRequest,
+  ProposeNewPlayerRequest,
+  ProposeRosterEntryRequest,
+  RosterEntryFields,
+  RosterEntryPlayer,
+  RosterEntryResponse,
+  RosterDecision,
+  RosterEntryStatus,
+  RosterPlayerRegisteredDetails,
+  RosterPlayerSource,
+  RosterStatusChange,
+  ReleaseRosterEntryRequest,
+} from './rosters.js';
+export { LEAGUE_ROLES, LEAGUE_SCOPE_TYPES } from './roles.js';
+export type { LeagueMembership, LeagueRole, LeagueScopeType } from './roles.js';
 export { SEASON_LIMITS, SEASON_STATUS_TRANSITIONS, SEASON_STATUSES, SEASON_YEAR_LIMITS } from './seasons.js';
 export type { CreateSeasonRequest, SeasonResponse, SeasonStatus, UpdateSeasonRequest } from './seasons.js';
+export { TEAM_ENTRY_STATUSES } from './team-entries.js';
+export type { CreateTeamEntryRequest, TeamEntryResponse, TeamEntryStatus, TeamEntryTeam } from './team-entries.js';
+export type {
+  AssignTeamManagerRequest,
+  MyTeamResponse,
+  MyTeamTournament,
+  TeamManagerResponse,
+} from './team-managers.js';
 export { TEAM_LIMITS } from './teams.js';
 export type { CreateTeamRequest, TeamColors, TeamResponse, UpdateTeamRequest } from './teams.js';
 export {

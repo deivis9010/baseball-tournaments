@@ -198,7 +198,11 @@ export class TournamentsController {
   @ApiBadRequestResponse({ description: VALIDATION_FAILED })
   @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
   @ApiNotFoundResponse({ description: WRITE_NOT_FOUND })
-  @ApiConflictResponse({ description: 'TOURNAMENT_NOT_DRAFT: only a draft can be deleted; cancel it instead.' })
+  @ApiConflictResponse({
+    description:
+      'TOURNAMENT_NOT_DRAFT: only a draft can be deleted; cancel it instead. ' +
+      'TOURNAMENT_HAS_TEAMS: the draft has registered teams; cancel it instead.',
+  })
   delete(
     @CurrentOrganizationId() organizationId: string,
     @CurrentUser() user: AuthenticatedUser,

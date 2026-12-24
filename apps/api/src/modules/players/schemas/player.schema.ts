@@ -11,7 +11,9 @@ export const PLAYER_COLLECTION = 'players';
  * A player (the person) of a league. `leagueId` is the organization of the route, and every query
  * filters by it. `normalizedName` derives from both names (`playerNormalizedName`); it only serves the
  * search and the order of the list and never leaves the repository. `revision` grows by one with every
- * change, so an update based on an older read is rejected.
+ * change, so an update based on an older read is rejected. `rosterRevision` is internal and never
+ * returned: a roster proposal increases it in its transaction (`PlayersService.lockForRoster`), so two
+ * proposals of the same player conflict instead of both committing on a stale read of its entries.
  *
  * It never holds a CURP: identities live in their own collection, so no ordinary query loads one.
  *
@@ -53,6 +55,10 @@ export class Player {
 
   @Prop({ type: Number, required: true, default: FIRST_PLAYER_REVISION })
   revision!: number;
+
+  /** Internal write-skew lock of the roster rules; grows with every roster proposal of the player. */
+  @Prop({ type: Number, required: true, default: 0 })
+  rosterRevision!: number;
 }
 
 export type PlayerDocument = HydratedDocument<Player>;

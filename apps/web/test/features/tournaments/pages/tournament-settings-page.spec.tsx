@@ -367,9 +367,7 @@ describe('tournament settings page', () => {
     await writeReason(user);
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
-    expect(
-      await screen.findByText('El torneo está terminado o cancelado; sus reglas ya no se pueden cambiar.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('El torneo está terminado o cancelado y ya no acepta cambios.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
   });
 

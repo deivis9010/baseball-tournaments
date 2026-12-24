@@ -510,7 +510,9 @@ describe('Venues (e2e)', () => {
       const entries = await auditEntriesOf(created.id);
       expect(entries[1]).toMatchObject({ action: 'venue.updated', changedFields: ['name', 'location'] });
       expect(JSON.stringify(entries)).not.toContain('Fake Renamed');
-      expect(JSON.stringify(entries)).not.toContain('1.5');
+      // Only the names of the fields: no coordinate in any value (the dates are left out, they may hold "1.5").
+      const values = entries.map(({ at: _at, createdAt: _created, updatedAt: _updated, ...rest }) => rest);
+      expect(JSON.stringify(values)).not.toMatch(/latitude|longitude|1\.5|-2\.5/);
     });
 
     it('removes the location with null and the address with an empty string ($unset, no null stored)', async () => {

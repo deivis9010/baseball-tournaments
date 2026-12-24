@@ -3,13 +3,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Badge from 'react-bootstrap/Badge';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
-import { ActionButton } from '../../../core/ui/ActionButton';
+import { ActionButton, ActionLink } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { hexColorOf } from '../team-form';
 import { ColorSwatch } from './ColorSwatch';
 
 export interface TeamItemActions {
   onEdit: () => void;
+  /** Address of the team's managers screen (board). */
+  managersPath: string;
   /** Deactivates (`false`) or reactivates (`true`) the team. A rejection is shown in the item. */
   onSetActive: (active: boolean) => Promise<void>;
 }
@@ -22,7 +24,8 @@ export interface TeamItemProps {
 
 /**
  * One team of the list: name, inactive mark (in text, not only color), slug, its colors as swatches
- * named in text and, for an account that may write, its actions in a group named after the team. On
+ * named in text and, for an account that may write, its actions in a group named after the team (edit,
+ * (de)activate and a link to its managers). On
  * success the page reloads the list, which replaces this item.
  */
 export function TeamItem({ team, actions }: TeamItemProps) {
@@ -82,6 +85,9 @@ export function TeamItem({ team, actions }: TeamItemProps) {
             >
               {team.active ? t('teams.actions.deactivate') : t('teams.actions.reactivate')}
             </ActionButton>
+            <ActionLink to={actions.managersPath} icon="players">
+              {t('teams.actions.managers', { name: team.name })}
+            </ActionLink>
           </div>
         </>
       )}

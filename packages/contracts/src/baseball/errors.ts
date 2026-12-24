@@ -28,7 +28,8 @@ export const SEASON_ERROR_CODES = {
  * `TOURNAMENT_DATES_INVALID` (`endsOn` before `startsOn`), `TOURNAMENT_START_OUTSIDE_SEASON_YEAR`
  * (`startsOn` not in the season's year) and `TOURNAMENT_END_TOO_LATE` (`endsOn` after December 31 of
  * the following year). `TOURNAMENT_NOT_DRAFT`: the change is only allowed while the tournament is a draft.
- * `TOURNAMENT_CLOSED`: the tournament is `finished` or `cancelled`, so its settings no longer change.
+ * `TOURNAMENT_CLOSED`: the tournament is `finished` or `cancelled`, so its settings and teams no longer
+ * change. `TOURNAMENT_HAS_TEAMS`: a draft with registered teams is not deleted (cancel it instead).
  */
 export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_NOT_FOUND: 'TOURNAMENT_NOT_FOUND',
@@ -40,6 +41,7 @@ export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_STATUS_TRANSITION_INVALID: 'TOURNAMENT_STATUS_TRANSITION_INVALID',
   TOURNAMENT_NOT_DRAFT: 'TOURNAMENT_NOT_DRAFT',
   TOURNAMENT_CLOSED: 'TOURNAMENT_CLOSED',
+  TOURNAMENT_HAS_TEAMS: 'TOURNAMENT_HAS_TEAMS',
 } as const;
 
 /** Codes of venues. */
@@ -48,11 +50,21 @@ export const VENUE_ERROR_CODES = {
   VENUE_NAME_TAKEN: 'VENUE_NAME_TAKEN',
 } as const;
 
-/** Codes of teams. */
+/** Codes of teams. `TEAM_INACTIVE`: a deactivated team cannot be registered in a tournament. */
 export const TEAM_ERROR_CODES = {
   TEAM_NOT_FOUND: 'TEAM_NOT_FOUND',
   TEAM_NAME_TAKEN: 'TEAM_NAME_TAKEN',
   TEAM_SLUG_TAKEN: 'TEAM_SLUG_TAKEN',
+  TEAM_INACTIVE: 'TEAM_INACTIVE',
+} as const;
+
+/**
+ * Codes of team entries (a team registered in a tournament). `TEAM_ENTRY_EXISTS`: the team is already
+ * registered.
+ */
+export const TEAM_ENTRY_ERROR_CODES = {
+  TEAM_ENTRY_NOT_FOUND: 'TEAM_ENTRY_NOT_FOUND',
+  TEAM_ENTRY_EXISTS: 'TEAM_ENTRY_EXISTS',
 } as const;
 
 /**
@@ -74,6 +86,29 @@ export const PLAYER_ERROR_CODES = {
   PLAYER_CURP_NOT_SET: 'PLAYER_CURP_NOT_SET',
 } as const;
 
+/**
+ * Codes of roster entries. `ROSTER_PLAYER_ALREADY_REGISTERED`: the player has an active entry in the
+ * tournament (a manager never learns with which team). `ROSTER_TRANSFER_LIMIT_REACHED`: the player has
+ * been on as many teams of the tournament as `transfersPerPlayer` allows. `ROSTER_ONE_CATEGORY_PER_SEASON`:
+ * the tournament allows one category per season and the player is active in another tournament of the
+ * season. `ROSTER_NUMBER_INVALID`: not a whole number from 0 to 99. `ROSTER_NUMBER_TAKEN`: another
+ * active player of the team has that number (on approval: another approved one).
+ * `ROSTER_ENTRY_REVISION_CONFLICT`: the entry changed after the revision the decision is based on.
+ * `ROSTER_STATUS_TRANSITION_INVALID`: the entry is not `proposed`. `ROSTER_CURP_REQUIRED`: approving a
+ * player without a CURP needs the reason of an exception.
+ */
+export const ROSTER_ERROR_CODES = {
+  ROSTER_ENTRY_NOT_FOUND: 'ROSTER_ENTRY_NOT_FOUND',
+  ROSTER_PLAYER_ALREADY_REGISTERED: 'ROSTER_PLAYER_ALREADY_REGISTERED',
+  ROSTER_TRANSFER_LIMIT_REACHED: 'ROSTER_TRANSFER_LIMIT_REACHED',
+  ROSTER_ONE_CATEGORY_PER_SEASON: 'ROSTER_ONE_CATEGORY_PER_SEASON',
+  ROSTER_NUMBER_INVALID: 'ROSTER_NUMBER_INVALID',
+  ROSTER_NUMBER_TAKEN: 'ROSTER_NUMBER_TAKEN',
+  ROSTER_ENTRY_REVISION_CONFLICT: 'ROSTER_ENTRY_REVISION_CONFLICT',
+  ROSTER_STATUS_TRANSITION_INVALID: 'ROSTER_STATUS_TRANSITION_INVALID',
+  ROSTER_CURP_REQUIRED: 'ROSTER_CURP_REQUIRED',
+} as const;
+
 /** Every error code of the baseball domain, grouped by area above. */
 export const BASEBALL_ERROR_CODES = {
   ...CATEGORY_ERROR_CODES,
@@ -81,7 +116,9 @@ export const BASEBALL_ERROR_CODES = {
   ...TOURNAMENT_ERROR_CODES,
   ...VENUE_ERROR_CODES,
   ...TEAM_ERROR_CODES,
+  ...TEAM_ENTRY_ERROR_CODES,
   ...PLAYER_ERROR_CODES,
+  ...ROSTER_ERROR_CODES,
 } as const;
 
 export type BaseballErrorCode = (typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES];

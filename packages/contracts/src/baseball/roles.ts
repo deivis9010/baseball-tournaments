@@ -16,3 +16,13 @@ export type LeagueRole = (typeof LEAGUE_ROLES)[keyof typeof LEAGUE_ROLES];
 
 /** A role held by an account inside one league. */
 export type LeagueMembership = Membership<LeagueRole>;
+
+/**
+ * Scope types of the league memberships (the generic `MembershipScope.type`). Stable camelCase values:
+ * they are stored with the membership. A `manager` membership is always scoped to one team.
+ */
+export const LEAGUE_SCOPE_TYPES = {
+  TEAM: 'team',
+} as const;
+
+export type LeagueScopeType = (typeof LEAGUE_SCOPE_TYPES)[keyof typeof LEAGUE_SCOPE_TYPES];

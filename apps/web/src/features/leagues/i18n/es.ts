@@ -23,6 +23,15 @@ export const leaguesEs = {
     teams: 'Equipos',
     players: 'Jugadores',
   },
+  myTeams: {
+    title: 'Mi equipo',
+    loading: 'Cargando tus equipos…',
+    retry: 'Intentar de nuevo',
+    empty: 'Todavía no tienes equipos asignados en esta liga. Pide a la directiva que te asigne.',
+    noTournaments: 'Aún no está inscrito en un torneo abierto.',
+    tournaments: 'Torneos de {name}',
+    roster: 'Nómina',
+  },
   unavailable: {
     title: 'No pudimos abrir la liga',
     back: 'Elegir otra liga',

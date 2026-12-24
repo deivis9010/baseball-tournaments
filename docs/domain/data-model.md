@@ -69,6 +69,10 @@ extraInningsThenCoin, maxExtraInnings}.
   `seasons.status`: `planned` → `active` → `finished`, no way back. The board closes a season by hand; nothing closes it on its own.
 - `tournaments.status` [D]: `draft` → `active` → `finished`, plus `cancelled` from `draft` or `active`.
   No way back.
+- A tournament is deleted only while it is a `draft` without team entries (`409 TOURNAMENT_HAS_TEAMS`
+  otherwise, through the `TOURNAMENT_TEAM_USAGE` port that team entries provide). The check runs in the
+  delete transaction, and a registration locks the tournament, so the two conflict and never leave an entry
+  without its tournament.
 - `tournaments.startsOn` and `endsOn` are dates `YYYY-MM-DD`. [D] A tournament belongs to the season of
   the year it starts in; `endsOn` may fall in the next year. No tournament is created in, or moved to, a
   `finished` season ([seasons and tournament dates](rules.md#seasons-and-tournament-dates-d)).
@@ -84,17 +88,28 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ### Teams and players
 
-| Collection         | Main fields                                                                                                                                          |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `teams`            | name, slug, colors, active, logo                                                                                                                     |
-| `teamEntries`      | tournamentId, teamId, joinedOn, withdrawnOn, status (active / disqualified)                                                                          |
-| `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, photoId, photoConsent, mergedInto                                 |
-| `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt, exception {reason, by}                                                           |
-| `privacyNotices`   | version, text, effectiveFrom                                                                                                                         |
-| `rosterEntries`    | seasonId, tournamentId, teamEntryId, playerId, number, positions[], status, active, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, from, to |
+| Collection         | Main fields                                                                                                                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `teams`            | name, slug, colors, active, logo                                                                                                                                                                                                  |
+| `teamEntries`      | tournamentId, teamId, joinedOn, status (active); withdrawnOn and `disqualified` come with withdrawals                                                                                                                             |
+| `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, rosterRevision, photoId, photoConsent, mergedInto                                                                                              |
+| `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt                                                                                                                                                                |
+| `privacyNotices`   | version, text, effectiveFrom                                                                                                                                                                                                      |
+| `rosterEntries`    | seasonId, tournamentId, teamEntryId, teamId, playerId, number, positions[], status, active, linkedByCurp, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, curpExceptionReason, revision, from, to, releasedAt, releasedBy |
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
+- Team managers are not a collection: each one is a core membership `{ organizationId, userId, role: 'manager', scope: { type: 'team', id: teamId } }` (unique per account, league, role and scope), assigned by the board.
 - `teams.slug`: chosen by the board (`SLUG_PATTERN`), never generated.
+- `teams.revision` and `tournaments.revision`: internal counters, never returned. Registering a team in a
+  tournament increases both in its transaction (without moving `updatedAt`), so a concurrent deactivation
+  of the team, or a status change, settings change or delete of the tournament, conflicts with the
+  registration instead of both committing.
+- `teamEntries` [D]: a team of the league registered in a tournament of the same league. Only an `active`
+  team joins a `draft` or `active` tournament (`409 TEAM_INACTIVE` / `TOURNAMENT_CLOSED`). `joinedOn` is
+  the calendar date `YYYY-MM-DD` of the registration in the league's time zone (`leagueToday`). `status`
+  is `active` for now; the enum grows with `disqualified` and `withdrawnOn` when withdrawals exist, so no
+  stored value changes. The list answers each entry with its team's name, slug and colors, read with one
+  query per page. There is no delete or withdrawal yet.
 - `teams.colors`: `{ primary, secondary? }`, each `#rrggbb` stored in lowercase, so `#AABBCC` and
   `#aabbcc` are the same value. An update sends the whole object: colors without `secondary` remove it.
 - `players`: never deleted, and two players of a league may share a name. `photoId`, `photoConsent` and
@@ -105,10 +120,30 @@ extraInningsThenCoin, maxExtraInnings}.
 - `players.revision`: starts at 1 and grows by one with every change. An update sends the revision it is
   based on; an older one answers `409 PLAYER_REVISION_CONFLICT`, so nobody overwrites a change they have
   not seen.
+- `players.rosterRevision`: internal counter, never returned and apart from `revision` (an edit of the
+  player is not blocked by a proposal). Each roster proposal increases it in its transaction, so two
+  proposals of the same player conflict and the retry sees the first one.
 - `rosterEntries.status`: `provisional` / `proposed` / `approved` / `rejected` / `released`.
 - `active` is true for `proposed` and `approved`, false otherwise.
+- `rosterEntries.linkedByCurp`: `true` when a new player's CURP was already registered and the entry
+  points to that player. Until the entry is approved, the API names that player only to the board.
+- `rosterEntries.teamId`: copied from the team entry, so the manager check needs no extra read.
+  `number`: integer 0–99. `positions`: distinct values of `PLAYER_POSITIONS`, at most 10. `revision`:
+  starts at 1 and grows with each status change (decision or release); a change sends the one it read (an
+  older one → `409 ROSTER_ENTRY_REVISION_CONFLICT`). `proposedBy`, `resolvedBy` and `releasedBy` are never
+  returned.
+- `rosterEntries.from` / `to`: calendar dates `YYYY-MM-DD` in the league time zone (`America/Merida`),
+  stored as strings like the tournament dates: `from` is set by the approval, `to` by the release.
+  Entries approved before `from` existed have none (no backfill). `releasedAt` / `releasedBy`: when and
+  who (board or the team's manager) released it.
+- `rosterEntries.resolvedAt` / `resolvedBy`: when and which board member approved or rejected it.
+  `reason`: the reason of a rejection or a release, written for the team (1–300 characters, no personal
+  data), returned as `rejectionReason` or `releaseReason` by status (both statuses are final, so an entry
+  has at most one). `curpExceptionReason`: why a player without a CURP was approved
+  (same limits), returned only to the board; it is stored on the entry, not on the identity, because the
+  exception is a decision about this roster and the player still has no CURP.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP. At most one per player;
-  `exception` is deferred until board exceptions exist.
+  the board's CURP exception lives on the roster entry (`curpExceptionReason`), not here.
 - `playerIdentities.curpEncrypted`: the normalized CURP, encrypted with the AAD
   `player-identity:<leagueId>:<playerId>` (the lowercase ids of the stored player, never the text of the
   route), so copied to another document it does not decrypt. `curpHash`: its
@@ -152,29 +187,37 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ## Indexes that protect rules
 
-| Rule                          | Unique index                                                            |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists |
-| One team per tournament [D]   | `rosterEntries {tournamentId, playerId}`, partial `active: true`        |
-| Unique number in the team     | `rosterEntries {teamEntryId, number}`, partial `status: approved`       |
-| Team registered once          | `teamEntries {tournamentId, teamId}`                                    |
-| One line per player and game  | `boxScoreLines {gameId, playerId}`                                      |
-| One appearance per game       | `appearances {gameId, playerId}`                                        |
-| Capture version               | `gameReports {gameId, version}`                                         |
-| Unique email                  | `users {email}`                                                         |
-| Category name in the league   | `categories {leagueId, name}`, name collation                           |
-| Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists               |
-| Tournament slug in the league | `tournaments {leagueId, slug}`                                          |
-| Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                |
-| Team slug in the league       | `teams {leagueId, slug}`                                                |
-| Venue name in the league      | `venues {leagueId, name}`, name collation                               |
-| Team name in the league       | `teams {leagueId, name}`, name collation                                |
-| One season per year [D]       | `seasons {leagueId, year}`                                              |
-| One identity per player       | `playerIdentities {playerId}`                                           |
+| Rule                          | Unique index                                                                |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
+| One team per tournament [D]   | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
+| Unique number in the team     | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
+| Team registered once          | `teamEntries {leagueId, tournamentId, teamId}`                              |
+| One line per player and game  | `boxScoreLines {gameId, playerId}`                                          |
+| One appearance per game       | `appearances {gameId, playerId}`                                            |
+| Capture version               | `gameReports {gameId, version}`                                             |
+| Unique email                  | `users {email}`                                                             |
+| Category name in the league   | `categories {leagueId, name}`, name collation                               |
+| Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists                   |
+| Tournament slug in the league | `tournaments {leagueId, slug}`                                              |
+| Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                    |
+| Team slug in the league       | `teams {leagueId, slug}`                                                    |
+| Venue name in the league      | `venues {leagueId, name}`, name collation                                   |
+| Team name in the league       | `teams {leagueId, name}`, name collation                                    |
+| One season per year [D]       | `seasons {leagueId, year}`                                                  |
+| One identity per player       | `playerIdentities {playerId}`                                               |
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the
 `{leagueId, seasonId}` prefix of the name index, so there is no separate index for them.
+
+Team entries lead with `leagueId` like every other domain index, so the tenant filter of every query
+uses it; the `{leagueId, tournamentId}` prefix of the unique index serves the list of a tournament's
+entries, sorted by `_id` (registration order) in memory: a tournament has a few dozen teams at most.
+
+Roster entries have two read indexes: `{leagueId, teamEntryId, number, _id}` serves the paginated roster
+of a team (sorted by number) and the "number in use" check; `{leagueId, playerId, tournamentId}` serves
+the rules of a proposal (the player's entries in the league).
 
 Players have a non-unique `{leagueId, normalizedName, _id}` index with the name collation: it serves the
 list, sorted by name and then `_id` (the tiebreaker between namesakes), without a sort in memory. The search looks for each word anywhere in `normalizedName`, so it scans the names of

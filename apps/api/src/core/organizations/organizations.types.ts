@@ -60,4 +60,44 @@ export interface OrganizationRolesOptions {
   readonly roles: readonly string[];
   /** The roles that administer an organization (`@OrganizationAdmin()`); a subset of `roles`. */
   readonly adminRoles: readonly string[];
+  /**
+   * The roles an organization admin may grant and revoke in its own organization (through a domain
+   * endpoint that fixes the scope); a subset of `roles`, never an admin role. Absent: none.
+   */
+  readonly delegableRoles?: readonly string[];
+}
+
+/** The account of a delegated membership, as an organization admin sees it. */
+export interface MembershipAccountRecord {
+  /** Trimmed and lowercase. */
+  readonly email: string;
+  /** Absent when the account has no display name. */
+  readonly displayName?: string;
+  /** `false` when the account is deactivated: the membership stays, but the account cannot sign in. */
+  readonly active: boolean;
+}
+
+/** A membership of a delegable role with its account, what the delegation methods return. */
+export interface DelegatedMembershipRecord extends MembershipRecord {
+  readonly account: MembershipAccountRecord;
+}
+
+/**
+ * A membership an organization admin grants: the account is named by its email (looked up exactly,
+ * normalized like every stored email), the role must be delegable and the scope is decided by the
+ * domain endpoint, never by the request body.
+ */
+export interface DelegatedMembershipInput {
+  readonly email: string;
+  readonly role: string;
+  readonly scope?: MembershipScope;
+}
+
+/**
+ * Which memberships a delegation method may see or remove: one delegable role with exactly this scope
+ * (absent: memberships without scope). A membership of another role or scope looks missing.
+ */
+export interface DelegatedMembershipFilter {
+  readonly role: string;
+  readonly scope?: MembershipScope;
 }

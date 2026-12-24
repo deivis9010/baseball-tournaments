@@ -29,7 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Narrows an untrusted value to `TeamColors`: a string `primary` and an optional string `secondary`.
  * The hex format is checked again where a color is drawn (`hexColorOf`).
  */
-function isTeamColors(value: unknown): value is TeamColors {
+export function isTeamColors(value: unknown): value is TeamColors {
   return (
     isRecord(value) &&
     typeof value.primary === 'string' &&
@@ -102,6 +102,16 @@ export async function fetchTeamPage(
     throw unexpectedResponse();
   }
   return response;
+}
+
+/** One team of the league. A missing one, or one of another league, rejects with `404 TEAM_NOT_FOUND`. */
+export async function fetchTeam(
+  client: HttpClient,
+  leagueId: string,
+  teamId: string,
+  signal?: AbortSignal,
+): Promise<TeamResponse> {
+  return toTeam(await client.get(teamsPath(leagueId, teamId), { signal }));
 }
 
 /**

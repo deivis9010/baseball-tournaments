@@ -20,6 +20,8 @@ import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
+import { PlayerRosterHistory } from '../../rosters/components/PlayerRosterHistory';
+import { fetchPlayerRosterHistory } from '../../rosters/services/rosters-api';
 import { PlayerForm } from '../components/PlayerForm';
 import { PlayerIdentityCard } from '../components/PlayerIdentityCard';
 import { type PlayerFormValues, playerFormValuesOf, toUpdatePlayerRequest } from '../player-form';
@@ -42,7 +44,8 @@ interface PlayerViewProps {
  * The player's data and, for an account that may write (board, super admin), the edit form. When
  * someone else changed the player meanwhile (`PLAYER_REVISION_CONFLICT`) the form keeps what was typed
  * and says so; closing it without a save then loads the current data, so the change can be made again.
- * The same accounts also get the CURP card; the others neither see it nor request it.
+ * The same accounts also get the CURP card; the others neither see it nor request it. Every member sees
+ * the player's roster history, narrowed by the API (a manager only its own teams).
  */
 function PlayerView({ playerId }: PlayerViewProps) {
   const { t } = useTranslation();
@@ -61,6 +64,10 @@ function PlayerView({ playerId }: PlayerViewProps) {
     [league.id, playerId],
   );
   const { state, retry } = useLoad(load);
+  const loadHistory = useCallback(
+    (signal: AbortSignal) => fetchPlayerRosterHistory(apiClient, league.id, playerId, signal),
+    [league.id, playerId],
+  );
   const loadIdentity = useCallback(
     (signal: AbortSignal) => fetchPlayerIdentity(apiClient, league.id, playerId, signal),
     [league.id, playerId],
@@ -163,6 +170,7 @@ function PlayerView({ playerId }: PlayerViewProps) {
               onReveal={() => revealPlayerIdentity(apiClient, league.id, playerId)}
             />
           ) : null}
+          <PlayerRosterHistory load={loadHistory} />
         </>
       ) : null}
     </Container>

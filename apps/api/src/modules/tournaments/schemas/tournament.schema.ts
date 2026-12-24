@@ -43,6 +43,10 @@ function defaultSettings(): TournamentSettings {
  * `settings` starts as `DEFAULT_TOURNAMENT_SETTINGS` and `changeHistory` empty; neither is written by
  * the CRUD endpoints (they belong to the settings endpoint).
  *
+ * `revision` is an internal counter, never in a DTO or a response. Registering a team increases it
+ * (`$inc`) in its transaction, and a status change, a settings change or a delete writes the same
+ * document, so the two transactions conflict instead of both committing (write skew guard).
+ *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
  */
@@ -90,6 +94,9 @@ export class Tournament {
 
   @Prop({ type: [SettingsChangeSchema], default: [] })
   changeHistory!: SettingsChangeFields[];
+
+  @Prop({ type: Number, required: true, default: 0, min: 0 })
+  revision!: number;
 }
 
 export type TournamentDocument = HydratedDocument<Tournament>;

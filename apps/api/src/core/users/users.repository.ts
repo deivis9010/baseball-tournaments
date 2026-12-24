@@ -52,12 +52,26 @@ export class UsersRepository {
     return found === null ? null : toUserRecord(found);
   }
 
-  async findByEmail(email: string): Promise<UserRecord | null> {
+  /** The account with this email, normalized first (trim + lowercase), the exact stored match only. */
+  async findByEmail(email: string, session?: ClientSession): Promise<UserRecord | null> {
     const found = await this.userModel
-      .findOne({ email: normalizeEmail(email) })
+      .findOne({ email: normalizeEmail(email) }, undefined, { session })
       .lean<UserStored>()
       .exec();
     return found === null ? null : toUserRecord(found);
+  }
+
+  /**
+   * The accounts with these ids, in no particular order; a missing id is left out. The `$in` is wrapped
+   * with `mongoose.trusted()` (the connection has `sanitizeFilter` on); the ids are stored ids, never raw input.
+   */
+  async findByIds(ids: readonly string[], session?: ClientSession): Promise<UserRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.userModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }) }, undefined, { session })
+      .lean<UserStored[]>()
+      .exec();
+    return found.map(toUserRecord);
   }
 
   /** The account with its password hash and lockout state. Only the login flow calls it. */

@@ -1,7 +1,7 @@
 import type { JsonValue, TournamentSettings, TournamentStatus } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type ClientSession, type Model, Types, type UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, Types, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
@@ -62,6 +62,19 @@ export class TournamentsRepository {
       .lean<TournamentStored>()
       .exec();
     return found === null ? null : toTournamentRecord(found);
+  }
+
+  /**
+   * The tournaments of the league with these ids, in no particular order; ids of another league are left
+   * out. The `$in` is wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findByIds(leagueId: string, ids: readonly string[]): Promise<TournamentRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.tournamentModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId })
+      .lean<TournamentStored[]>()
+      .exec();
+    return found.map(toTournamentRecord);
   }
 
   async findPage(
@@ -143,6 +156,23 @@ export class TournamentsRepository {
     );
   }
 
+  /**
+   * Only increases `revision` and returns the tournament, so the caller's transaction conflicts with any
+   * other transaction that writes this tournament (a lock for the rest of the transaction). `updatedAt`
+   * stays as it is: nothing visible changed.
+   */
+  async bumpRevision(leagueId: string, id: string, session?: ClientSession): Promise<TournamentRecord | null> {
+    const updated = await this.tournamentModel
+      .findOneAndUpdate(
+        { _id: id, leagueId },
+        { $inc: { revision: 1 } },
+        { returnDocument: 'after', timestamps: false, session },
+      )
+      .lean<TournamentStored>()
+      .exec();
+    return updated === null ? null : toTournamentRecord(updated);
+  }
+
   /** True when the tournament existed in the league and was deleted. */
   async delete(leagueId: string, id: string, session?: ClientSession): Promise<boolean> {
     const { deletedCount } = await this.tournamentModel.deleteOne({ _id: id, leagueId }, { session }).exec();
@@ -163,7 +193,7 @@ export class TournamentsRepository {
   }
 }
 
-/** Copies only the public fields, so no internal key (`_id`...) leaves the repository. */
+/** Copies only the public fields, so no internal key (`_id`, `revision`...) leaves the repository. */
 function toTournamentRecord(stored: TournamentStored): TournamentRecord {
   return {
     id: stored._id.toHexString(),
