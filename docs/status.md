@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-24. Phase: **players and rosters** (B2), part 1 merged, parts 2 and 3 built, pull
-requests open (part 3 stacked on part 2).
+Updated: 2026-12-24. Phase: **players and rosters** (B2), parts 1 and 2 merged, part 3 built,
+pull request open.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -96,11 +96,11 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - PR1 (#30, tasks 1–3, merged 2026-12-21): field encryption keys and
     `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
     contracts. No screen and no stored CURP yet.
-  - PR2 (tasks 4–6, built, pull request pending merge): league players with search by name, the CURP
+  - PR2 (#31, tasks 4–6, merged 2026-12-22): league players with search by name, the CURP
     encrypted with the privacy notice and shown masked (a minor's CURP is rejected), reveal for 30 s and
     search by CURP, both audited. Logged paths mask segments that could hold personal data and every
     error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
-  - PR3 (tasks 7–11, built, pull request pending merge, stacked on PR2): the board registers teams in
+  - PR3 (tasks 7–11, built, pull request pending merge): the board registers teams in
     tournaments; the board assigns existing accounts as team managers and managers see "my team"; the
     board or the team's manager proposes players (existing, or new with an optional CURP that links to the
     league's player, hidden from non-board roles until approved); the board approves (CURP or a written
@@ -109,13 +109,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 
 ## Pending (deferred on purpose)
 
-- **Production indexes for B2 PR2:** after merging, run `sync-indexes` (diff, `--apply`, diff) against
+- **Production indexes for B2 PR2 (merged, not applied yet):** run `sync-indexes` (diff, `--apply`, diff) against
   production as in [deploy guide](guides/deploy.md) 4.5, before the players screens are used there.
   Expected to create `players {leagueId, normalizedName, _id}` (name collation, not unique),
   `playerIdentities {playerId}` (unique) and `playerIdentities {leagueId, curpHash}` (unique, partial).
   Without them a CURP is not unique in the league. In Git Bash, call `command node` inside `$(...)`,
   because `node` may be an alias of `winpty node` there and returns nothing when captured.
-- **Production indexes for B2 PR3:** after merging (and after PR2's), run `sync-indexes` the same way.
+- **Production indexes for B2 PR3:** after merging, run `sync-indexes` the same way.
   Expected to create `teamEntries {leagueId, tournamentId, teamId}` (unique), `rosterEntries
 {leagueId, tournamentId, playerId}` (unique, partial `active: true`), `rosterEntries {leagueId,
 teamEntryId, number}` (unique, partial `status: approved`), `rosterEntries {leagueId, teamEntryId,
