@@ -1,9 +1,9 @@
 import {
   BASEBALL_ERROR_CODES,
-  type DecideRosterEntryRequest,
-  ROSTER_DECISIONS,
+  type ChangeRosterEntryStatusRequest,
   ROSTER_REASON_LIMITS,
-  type RosterDecision,
+  ROSTER_STATUS_CHANGES,
+  type RosterStatusChange,
 } from '@baseball-tournaments/contracts/baseball';
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
 import Form from 'react-bootstrap/Form';
@@ -20,24 +20,26 @@ const STALE_CODES: readonly string[] = [
 ];
 
 export interface RosterDecisionPanelProps {
-  decision: RosterDecision;
+  /** The change to confirm: the board's approval or rejection, or a release. */
+  decision: RosterStatusChange;
   /** Name and number of the player, for the question. */
   name: string;
   number: number;
   /** Whether the player has a CURP: an approval without one asks for the reason of an exception. */
   hasCurp: boolean;
   revision: number;
-  /** Sends the decision. A rejection is shown in the panel; on success the page updates the item. */
-  onSubmit: (body: DecideRosterEntryRequest) => Promise<void>;
+  /** Sends the change. A rejection is shown in the panel; on success the page updates the item. */
+  onSubmit: (body: ChangeRosterEntryStatusRequest) => Promise<void>;
   onCancel: () => void;
   /** Reloads the roster after a conflict. */
   onReload: () => void;
 }
 
 /**
- * The board's confirmation in place of one proposal: approve (asking for the reason of an exception when
- * the player has no CURP) or reject (asking for the reason the team will see). It receives the focus when
- * it opens, and an empty reason moves the focus to its field.
+ * The confirmation of a status change in place of one entry: the board approves a proposal (asking for
+ * the reason of an exception when the player has no CURP) or rejects it, or the board or the team's
+ * manager releases an approved player (both asking for the reason the team will see). It receives the
+ * focus when it opens, and an empty reason moves the focus to its field.
  */
 export function RosterDecisionPanel({
   decision,
@@ -57,7 +59,8 @@ export function RosterDecisionPanel({
   const [problem, setProblem] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const approving = decision === ROSTER_DECISIONS.APPROVED;
+  const approving = decision === ROSTER_STATUS_CHANGES.APPROVED;
+  const releasing = decision === ROSTER_STATUS_CHANGES.RELEASED;
   const needsReason = !approving || !hasCurp;
   const stale = error instanceof ApiError && STALE_CODES.includes(error.code);
 
@@ -75,9 +78,13 @@ export function RosterDecisionPanel({
     }
     setBusy(true);
     setError(null);
-    const body: DecideRosterEntryRequest = approving
-      ? { status: ROSTER_DECISIONS.APPROVED, revision, ...(hasCurp ? {} : { curpExceptionReason: trimmed }) }
-      : { status: ROSTER_DECISIONS.REJECTED, revision, reason: trimmed };
+    const body: ChangeRosterEntryStatusRequest = approving
+      ? { status: ROSTER_STATUS_CHANGES.APPROVED, revision, ...(hasCurp ? {} : { curpExceptionReason: trimmed }) }
+      : {
+          status: releasing ? ROSTER_STATUS_CHANGES.RELEASED : ROSTER_STATUS_CHANGES.REJECTED,
+          revision,
+          reason: trimmed,
+        };
     try {
       await onSubmit(body);
     } catch (caught: unknown) {
@@ -90,7 +97,19 @@ export function RosterDecisionPanel({
     ? hasCurp
       ? t('rosters.decision.approveQuestion', { name, number })
       : t('rosters.decision.approveWithoutCurp', { name })
-    : t('rosters.decision.rejectQuestion', { name });
+    : releasing
+      ? t('rosters.release.question', { name, number })
+      : t('rosters.decision.rejectQuestion', { name });
+  const reasonLabel = approving
+    ? t('rosters.decision.exceptionReason')
+    : releasing
+      ? t('rosters.release.reason')
+      : t('rosters.decision.rejectReason');
+  const confirm = approving
+    ? t('rosters.decision.confirmApprove')
+    : releasing
+      ? t('rosters.release.confirm')
+      : t('rosters.decision.confirmReject');
 
   return (
     <form
@@ -106,9 +125,7 @@ export function RosterDecisionPanel({
       </p>
       {needsReason ? (
         <Form.Group className="mb-3" controlId={`${id}-reason`}>
-          <Form.Label>
-            {approving ? t('rosters.decision.exceptionReason') : t('rosters.decision.rejectReason')}
-          </Form.Label>
+          <Form.Label>{reasonLabel}</Form.Label>
           <Form.Control
             ref={reasonRef}
             as="textarea"
@@ -138,12 +155,8 @@ export function RosterDecisionPanel({
             {t('rosters.decision.reload')}
           </ActionButton>
         ) : (
-          <ActionButton icon={approving ? 'check' : 'close'} type="submit" disabled={busy}>
-            {busy
-              ? t('rosters.decision.saving')
-              : approving
-                ? t('rosters.decision.confirmApprove')
-                : t('rosters.decision.confirmReject')}
+          <ActionButton icon={approving ? 'check' : releasing ? 'logout' : 'close'} type="submit" disabled={busy}>
+            {busy ? t('rosters.decision.saving') : confirm}
           </ActionButton>
         )}
         <ActionButton icon="close" disabled={busy} onClick={onCancel}>

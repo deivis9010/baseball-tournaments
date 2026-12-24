@@ -1,6 +1,7 @@
 import {
-  type DecideRosterEntryRequest,
+  type ChangeRosterEntryStatusRequest,
   PLAYER_POSITIONS,
+  type PlayerRosterHistoryItem,
   type ProposedRosterEntryResponse,
   type ProposeRosterEntryRequest,
   ROSTER_ENTRY_STATUSES,
@@ -62,6 +63,9 @@ export function isRosterEntryResponse(value: unknown): value is RosterEntryRespo
     typeof value.proposedAt === 'string' &&
     isTextOrNull(value.resolvedAt) &&
     isTextOrNull(value.rejectionReason) &&
+    isTextOrNull(value.releaseReason) &&
+    isTextOrNull(value.from) &&
+    isTextOrNull(value.to) &&
     isTextOrNull(value.curpExceptionReason) &&
     typeof value.revision === 'number' &&
     typeof value.createdAt === 'string' &&
@@ -71,6 +75,15 @@ export function isRosterEntryResponse(value: unknown): value is RosterEntryRespo
 
 function isTextOrNull(value: unknown): boolean {
   return value === null || typeof value === 'string';
+}
+
+function isNamedRef(value: unknown): boolean {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string';
+}
+
+/** Narrows an untrusted value to a `PlayerRosterHistoryItem`: an entry with its tournament and team. */
+export function isPlayerRosterHistoryItem(value: unknown): value is PlayerRosterHistoryItem {
+  return isRosterEntryResponse(value) && isRecord(value) && isNamedRef(value.tournament) && isNamedRef(value.team);
 }
 
 function isProposedRosterEntryResponse(value: unknown): value is ProposedRosterEntryResponse {
@@ -131,17 +144,18 @@ export async function proposeRosterEntry(
 }
 
 /**
- * The board's decision on a proposed entry (approve, or reject with a reason), based on the `revision` it
- * read. Rejects with the code of the broken rule, for example `409 ROSTER_ENTRY_REVISION_CONFLICT`,
- * `ROSTER_CURP_REQUIRED` or `ROSTER_NUMBER_TAKEN`.
+ * A status change of an entry, based on the `revision` it read: the board's decision on a proposed one
+ * (approve, or reject with a reason) or a release of an approved one (board or the team's manager, with a
+ * reason). Rejects with the code of the broken rule, for example `409 ROSTER_ENTRY_REVISION_CONFLICT`,
+ * `ROSTER_STATUS_TRANSITION_INVALID`, `ROSTER_CURP_REQUIRED` or `ROSTER_NUMBER_TAKEN`.
  */
-export async function decideRosterEntry(
+export async function changeRosterEntryStatus(
   client: HttpClient,
   leagueId: string,
   tournamentId: string,
   teamEntryId: string,
   id: string,
-  body: DecideRosterEntryRequest,
+  body: ChangeRosterEntryStatusRequest,
 ): Promise<RosterEntryResponse> {
   const response = await client.patch(
     `${rosterPath(leagueId, tournamentId, teamEntryId)}/${encodeURIComponent(id)}/status`,
@@ -151,4 +165,27 @@ export async function decideRosterEntry(
     throw unexpectedResponse();
   }
   return response;
+}
+
+/**
+ * A player's whole roster history in the league, newest first (read with `fetchAllPages`). The API
+ * narrows it: a manager only gets its own teams' entries, and nobody but the board an entry that does
+ * not name the player yet.
+ */
+export function fetchPlayerRosterHistory(
+  client: HttpClient,
+  leagueId: string,
+  playerId: string,
+  signal?: AbortSignal,
+): Promise<PlayerRosterHistoryItem[]> {
+  return fetchAllPages(async (page, limit): Promise<PaginatedResponse<PlayerRosterHistoryItem>> => {
+    const response = await client.get(
+      `/organizations/${encodeURIComponent(leagueId)}/players/${encodeURIComponent(playerId)}/roster-entries`,
+      { query: { page, limit }, signal },
+    );
+    if (!isPaginatedResponse(response, isPlayerRosterHistoryItem)) {
+      throw unexpectedResponse();
+    }
+    return response;
+  });
 }

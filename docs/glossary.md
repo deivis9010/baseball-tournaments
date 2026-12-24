@@ -11,6 +11,9 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Equipo                       | `Team`                | The club; can play several tournaments                                         | Tigers                               |
 | Inscripción de equipo        | `TeamEntry`           | A team inside a tournament                                                     | Tigers in Aluminum 2026              |
 | Nómina (cada jugador)        | `RosterEntry`         | A player on a team's roster for a tournament                                   | —                                    |
+| Manager (de equipo)          | `manager` role        | League role scoped to one team; the board assigns it                           | —                                    |
+| Baja (de la nómina)          | `released`            | An approved player taken off a team roster; the entry stays as history         | —                                    |
+| Vinculado por CURP           | `linkedByCurp`        | A new player whose CURP already exists, linked to that league player           | —                                    |
 | Jugador (ficha)              | `Player`              | The person, recognized across the league                                       | —                                    |
 | Identidad (CURP)             | `PlayerIdentity`      | Encrypted CURP and its HMAC fingerprint                                        | —                                    |
 | CURP enmascarada             | masked CURP           | `maskCurp`: only the last 4 characters visible                                 | `••••••••••••••XX09`                 |

@@ -4,13 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
-  decideRosterEntry,
+  changeRosterEntryStatus,
   fetchAllRosterEntries,
+  fetchPlayerRosterHistory,
+  isPlayerRosterHistoryItem,
   isRosterEntryResponse,
   proposeRosterEntry,
 } from '../../../../src/features/rosters/services/rosters-api';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
-import { buildProposedRosterEntry, buildRosterEntry } from '../../../builders/roster-entry-response';
+import {
+  buildPlayerRosterHistoryItem,
+  buildProposedRosterEntry,
+  buildRosterEntry,
+} from '../../../builders/roster-entry-response';
 import { FAKE_TEAM_ENTRY_ID } from '../../../builders/team-entry-response';
 import { FAKE_TOURNAMENT_ID } from '../../../builders/tournament-response';
 
@@ -48,6 +54,9 @@ describe('rosters api', () => {
       ['no linkedByCurp', { linkedByCurp: undefined }],
       ['no revision', { revision: undefined }],
       ['a rejection reason that is not text', { rejectionReason: 1 }],
+      ['no release reason', { releaseReason: undefined }],
+      ['a from date that is not text', { from: 20270301 }],
+      ['no to date', { to: undefined }],
     ])('rejects %s', (_case, overrides) => {
       const value: unknown = { ...buildRosterEntry(), ...overrides };
 
@@ -113,7 +122,7 @@ describe('rosters api', () => {
     const client = fakeClient(() => buildRosterEntry({ status: 'approved', revision: 2 }));
     const body = { status: 'approved', revision: 1 } as const;
 
-    const decided = await decideRosterEntry(
+    const decided = await changeRosterEntryStatus(
       client,
       FAKE_ORGANIZATION_ID,
       FAKE_TOURNAMENT_ID,
@@ -126,11 +135,64 @@ describe('rosters api', () => {
     expect(client.patch).toHaveBeenCalledWith(`${PATH}/entry%2F1/status`, { body });
   });
 
+  it('patches a release with its reason and answers the released entry', async () => {
+    const client = fakeClient(() =>
+      buildRosterEntry({ status: 'released', active: false, revision: 3, releaseReason: 'Fake', to: '2027-04-01' }),
+    );
+    const body = { status: 'released', revision: 2, reason: 'Fake' } as const;
+
+    const released = await changeRosterEntryStatus(
+      client,
+      FAKE_ORGANIZATION_ID,
+      FAKE_TOURNAMENT_ID,
+      FAKE_TEAM_ENTRY_ID,
+      'x',
+      body,
+    );
+
+    expect(released).toMatchObject({ status: 'released', releaseReason: 'Fake', to: '2027-04-01' });
+    expect(client.patch).toHaveBeenCalledWith(`${PATH}/x/status`, { body });
+  });
+
+  describe('player roster history', () => {
+    const HISTORY_PATH = `/organizations/${FAKE_ORGANIZATION_ID}/players/player%2F1/roster-entries`;
+
+    it('reads every page of a player history', async () => {
+      const client = fakeClient(() => ({
+        items: [buildPlayerRosterHistoryItem()],
+        total: 1,
+        page: 1,
+        limit: MAX_PAGE_LIMIT,
+      }));
+
+      const items = await fetchPlayerRosterHistory(client, FAKE_ORGANIZATION_ID, 'player/1');
+
+      expect(items).toHaveLength(1);
+      expect(client.get).toHaveBeenCalledWith(HISTORY_PATH, {
+        query: { page: 1, limit: MAX_PAGE_LIMIT },
+        signal: undefined,
+      });
+    });
+
+    it.each([
+      ['no tournament', { tournament: undefined }],
+      ['a team without a name', { team: { id: 'x' } }],
+    ])('rejects an item with %s', async (_case, overrides) => {
+      const value: unknown = { ...buildPlayerRosterHistoryItem(), ...overrides };
+      const client = fakeClient(() => ({ items: [value], total: 1, page: 1, limit: MAX_PAGE_LIMIT }));
+
+      expect(isPlayerRosterHistoryItem(value)).toBe(false);
+      await expect(fetchPlayerRosterHistory(client, FAKE_ORGANIZATION_ID, 'x')).rejects.toMatchObject({
+        code: 'UNEXPECTED_RESPONSE',
+      });
+    });
+  });
+
   it('rejects a malformed decided entry with UNEXPECTED_RESPONSE', async () => {
     const client = fakeClient(() => ({}));
 
     await expect(
-      decideRosterEntry(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID, 'x', {
+      changeRosterEntryStatus(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID, 'x', {
         status: 'rejected',
         revision: 1,
         reason: 'Fake',

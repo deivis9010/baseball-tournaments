@@ -56,7 +56,7 @@ matchedByCurp`). Only the board sees who that player is until it approves the en
   league answers `404 ROSTER_ENTRY_NOT_FOUND`.
 - Each decision sends the `revision` it read: an older one → `409 ROSTER_ENTRY_REVISION_CONFLICT` (the
   screen offers to reload); an entry that is no longer `proposed` → `409 ROSTER_STATUS_TRANSITION_INVALID`.
-  No other transition exists yet (release comes later).
+  The only other transition is the release (below).
 - **Approve:** the player needs a CURP, or the board writes the reason of an exception
   (`409 ROSTER_CURP_REQUIRED` otherwise); the exception is stored on the entry and only the board sees
   its text. The rules are checked again, because the state may have changed since the proposal
@@ -70,9 +70,35 @@ matchedByCurp`). Only the board sees who that player is until it approves the en
   Both are short texts (1–300 characters) and the screen asks not to write personal data in them; the
   audit entries (`rosterEntry.approved` with `reason` `withCurp` / `curpException`, `rosterEntry.rejected`)
   name the changed fields, never the texts.
+- **Dates on the team:** an approval stores `from`, the league date (`America/Merida`) of the day it
+  happened. Entries approved before this existed have no `from`; nothing is backfilled.
 - **Roster deadline:** not applied to decisions. Rules say the proposal date counts, not the approval
   date, and there is no deadline for additions yet; the deadline belongs to the score sheet flow
   (provisional players), which is not built.
+
+### Releases and history [D] (built)
+
+- **Who releases:** the board (or a super admin) and the **manager of that team**, on an `approved` entry,
+  with the same route (`PATCH .../roster-entries/:id/status`, `status: released`). A scorer may not
+  (`403`): the scorer records games, not roster changes. A manager of another team gets `403`; another
+  league or entry `404`. A manager still cannot approve or reject (`403`).
+- **Rules:** needs a reason for the team (1–300 characters, no personal data); sends the `revision` it
+  read (`409 ROSTER_ENTRY_REVISION_CONFLICT`); only while the tournament is `draft` or `active`
+  (`409 TOURNAMENT_CLOSED`); runs in one transaction that locks the tournament and the player.
+- **Effect:** `released`, inactive, `to` = the league date of the release. The number is free again and
+  the player may be proposed again. The released entry still counts as a team in `transfersPerPlayer`:
+  with 0 the player may come back to the **same** team, not join another one.
+- **Final:** `rejected` and `released` never change again (`409 ROSTER_STATUS_TRANSITION_INVALID`).
+- **Audit:** `rosterEntry.released` with `changedFields` `status`, `reason`, `to`; never the text.
+- **Hidden players:** an entry linked by CURP hides its player only while the board never approved it
+  (`proposed`, `rejected`). Once approved the team already knew who it is, so a released entry keeps the
+  player's name for managers and scorers.
+- **Roster history (screen):** the roster lists rejected and released entries apart, under "History",
+  with the dates on the team and the reason.
+- **Player history** (`GET /organizations/:id/players/:playerId/roster-entries`, newest first, paginated):
+  the board sees every entry; a scorer every entry except the hidden ones; a manager only the entries of
+  its own teams, except the hidden ones (so it may be empty). A player of another league → `404
+PLAYER_NOT_FOUND`. Shown on the player's page with tournament, team, number, status and dates.
 
 ### Settings
 

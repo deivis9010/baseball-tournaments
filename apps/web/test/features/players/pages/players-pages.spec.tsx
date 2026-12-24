@@ -8,6 +8,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as RostersApi from '../../../../src/features/rosters/services/rosters-api';
+
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { PlayerPageQuery } from '../../../../src/features/players/services/players-api';
 import { renderAppRoute } from '../../../app/render-app-route';
@@ -27,6 +29,11 @@ const api = vi.hoisted(() => ({
 
 // The real routes and pages, with the player API calls replaced: no network.
 vi.mock('../../../../src/features/players/services/players-api', () => api);
+// The player's roster history has its own specs; here it answers an empty history.
+vi.mock('../../../../src/features/rosters/services/rosters-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof RostersApi>()),
+  fetchPlayerRosterHistory: () => Promise.resolve([]),
+}));
 // The CURP card of the player page has its own spec (`player-identity.spec.tsx`).
 vi.mock('../../../../src/features/players/services/player-identity-api', () => ({
   fetchPlayerIdentity: () => Promise.resolve({ hasCurp: false }),

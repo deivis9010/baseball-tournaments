@@ -1,5 +1,5 @@
 import type {
-  DecideRosterEntryRequest,
+  ChangeRosterEntryStatusRequest,
   PlayerResponse,
   ProposedRosterEntryResponse,
   ProposeRosterEntryRequest,
@@ -38,7 +38,7 @@ const rostersApi = vi.hoisted(() => ({
         body: ProposeRosterEntryRequest,
       ) => Promise<ProposedRosterEntryResponse>
     >(),
-  decideRosterEntry:
+  changeRosterEntryStatus:
     vi.fn<
       (
         client: unknown,
@@ -46,7 +46,7 @@ const rostersApi = vi.hoisted(() => ({
         tournamentId: string,
         teamEntryId: string,
         id: string,
-        body: DecideRosterEntryRequest,
+        body: ChangeRosterEntryStatusRequest,
       ) => Promise<RosterEntryResponse>
     >(),
 }));
@@ -377,8 +377,8 @@ describe('roster page', () => {
   });
 
   describe('decisions', () => {
-    function decidedAs(status: 'approved' | 'rejected', extra: Partial<RosterEntryResponse> = {}) {
-      rostersApi.decideRosterEntry.mockImplementation((_client, _league, _tournament, _entry, id) => {
+    function decidedAs(status: 'approved' | 'rejected' | 'released', extra: Partial<RosterEntryResponse> = {}) {
+      rostersApi.changeRosterEntryStatus.mockImplementation((_client, _league, _tournament, _entry, id) => {
         const current = roster.find((item) => item.id === id);
         if (current === undefined) return Promise.reject(new ApiError({ status: 404, code: 'ROSTER_ENTRY_NOT_FOUND' }));
         return Promise.resolve({ ...current, status, active: status === 'approved', revision: 2, ...extra });
@@ -400,7 +400,7 @@ describe('roster page', () => {
       await user.click(within(panel).getByRole('button', { name: 'Sí, aprobar' }));
 
       expect(await screen.findByText('Se aprobó a B Dos con el número 12.')).toBeInTheDocument();
-      expect(rostersApi.decideRosterEntry).toHaveBeenCalledWith(
+      expect(rostersApi.changeRosterEntryStatus).toHaveBeenCalledWith(
         expect.anything(),
         FAKE_ORGANIZATION_ID,
         FAKE_TOURNAMENT_ID,
@@ -423,11 +423,11 @@ describe('roster page', () => {
 
       expect(field).toHaveFocus();
       expect(field).toHaveAccessibleDescription(/No escribas datos personales.*Escribe el motivo\./);
-      expect(rostersApi.decideRosterEntry).not.toHaveBeenCalled();
+      expect(rostersApi.changeRosterEntryStatus).not.toHaveBeenCalled();
       await user.type(field, ' Fake reason: in process ');
       await user.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
       expect(await screen.findByText('Aprobado sin CURP por excepción: Fake reason: in process')).toBeInTheDocument();
-      expect(rostersApi.decideRosterEntry).toHaveBeenCalledWith(
+      expect(rostersApi.changeRosterEntryStatus).toHaveBeenCalledWith(
         expect.anything(),
         FAKE_ORGANIZATION_ID,
         FAKE_TOURNAMENT_ID,
@@ -452,7 +452,7 @@ describe('roster page', () => {
     });
 
     it('offers to reload the roster after someone else changed the proposal', async () => {
-      rostersApi.decideRosterEntry.mockRejectedValue(
+      rostersApi.changeRosterEntryStatus.mockRejectedValue(
         new ApiError({ status: 409, code: 'ROSTER_ENTRY_REVISION_CONFLICT' }),
       );
       const user = userEvent.setup();
@@ -460,7 +460,7 @@ describe('roster page', () => {
 
       await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: 'Aprobar' }));
       await user.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
-      expect(await screen.findByText(/Alguien más cambió esta propuesta/)).toBeInTheDocument();
+      expect(await screen.findByText(/Alguien más cambió a este jugador/)).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Recargar nómina' }));
 
       await waitFor(() => {
@@ -477,7 +477,7 @@ describe('roster page', () => {
       expect(screen.queryByRole('button', { name: 'Proponer jugador' })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Cancelar' }));
       expect(screen.getByRole('button', { name: 'Proponer jugador' })).toBeInTheDocument();
-      expect(rostersApi.decideRosterEntry).not.toHaveBeenCalled();
+      expect(rostersApi.changeRosterEntryStatus).not.toHaveBeenCalled();
     });
 
     it.each(['Aprobar', 'Rechazar'])('returns the focus to "%s" when the decision is cancelled', async (action) => {
@@ -507,6 +507,132 @@ describe('roster page', () => {
 
       expect(await screen.findByRole('list', { name: TITLE })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('releases and history', () => {
+    const RELEASE_REASON = 'Fake reason: moved away';
+
+    beforeEach(() => {
+      roster = [
+        buildRosterEntry({
+          id: 'e2',
+          number: 12,
+          status: 'approved',
+          revision: 2,
+          from: '2027-03-02',
+          player: { id: 'p2', firstName: 'B', lastName: 'Dos', hasCurp: true },
+        }),
+        buildRosterEntry({ id: 'e1', number: 3 }),
+      ];
+      rostersApi.changeRosterEntryStatus.mockImplementation((_client, _league, _tournament, _entry, id) => {
+        const current = roster.find((item) => item.id === id);
+        if (current === undefined) return Promise.reject(new ApiError({ status: 404, code: 'ROSTER_ENTRY_NOT_FOUND' }));
+        return Promise.resolve({
+          ...current,
+          status: 'released',
+          active: false,
+          revision: 3,
+          releaseReason: RELEASE_REASON,
+          to: '2027-04-01',
+        });
+      });
+    });
+
+    it('lets the team manager release an approved player with a reason, and moves it to the history', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      expect(await screen.findByText('Desde el 2 de marzo de 2027')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Dar de baja a B Dos' }));
+      const panel = screen.getByRole('form', { name: /^¿Dar de baja a B Dos \(número 12\)\?/ });
+      expect(panel).toHaveFocus();
+      await user.click(within(panel).getByRole('button', { name: 'Sí, dar de baja' }));
+      const field = screen.getByLabelText('Motivo de la baja (lo verá el equipo)');
+      expect(field).toHaveFocus();
+      expect(rostersApi.changeRosterEntryStatus).not.toHaveBeenCalled();
+      await user.type(field, ` ${RELEASE_REASON} `);
+      await user.click(within(panel).getByRole('button', { name: 'Sí, dar de baja' }));
+
+      const done = await screen.findByRole('status');
+      await waitFor(() => {
+        expect(done).toHaveTextContent('Se dio de baja a B Dos. El número 12 quedó libre.');
+      });
+      expect(done).toHaveFocus();
+      expect(rostersApi.changeRosterEntryStatus).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        FAKE_TEAM_ENTRY_ID,
+        'e2',
+        { status: 'released', revision: 2, reason: RELEASE_REASON },
+      );
+      const history = screen.getByRole('region', { name: 'Historial' });
+      expect(within(history).getByText('B Dos')).toBeInTheDocument();
+      expect(within(history).getByText('Dado de baja')).toBeInTheDocument();
+      expect(within(history).getByText(`Motivo de la baja: ${RELEASE_REASON}`)).toBeInTheDocument();
+      expect(within(history).getByText('Del 2 de marzo de 2027 al 1 de abril de 2027')).toBeInTheDocument();
+      expect(within(history).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(screen.getByRole('list', { name: TITLE })).queryByText('B Dos')).not.toBeInTheDocument();
+    });
+
+    it('returns the focus to "Dar de baja" when the release is cancelled', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(await screen.findByRole('button', { name: 'Dar de baja a B Dos' }));
+      expect(screen.queryByRole('button', { name: 'Proponer jugador' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.getByRole('button', { name: 'Dar de baja a B Dos' })).toHaveFocus();
+      expect(rostersApi.changeRosterEntryStatus).not.toHaveBeenCalled();
+    });
+
+    it('shows the translated error of a refused release and offers to reload', async () => {
+      rostersApi.changeRosterEntryStatus.mockRejectedValue(
+        new ApiError({ status: 409, code: 'ROSTER_STATUS_TRANSITION_INVALID' }),
+      );
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      await user.click(await screen.findByRole('button', { name: 'Dar de baja a B Dos' }));
+      await user.type(screen.getByLabelText('Motivo de la baja (lo verá el equipo)'), RELEASE_REASON);
+      await user.click(screen.getByRole('button', { name: 'Sí, dar de baja' }));
+
+      expect(await screen.findByText(/Este jugador ya cambió de estado/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Recargar nómina' })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['a scorer', () => signedInAs('scorer')],
+      ['a manager of another team', () => signedInAs('manager', 'another-team')],
+    ])('offers no release to %s', async (_who, session) => {
+      renderAppRoute(PATH, 'es', session());
+
+      expect(await screen.findByRole('list', { name: TITLE })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Dar de baja/ })).not.toBeInTheDocument();
+    });
+
+    it('offers no release in a finished tournament', async () => {
+      tournament = buildTournament({ status: 'finished' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      expect(await screen.findByRole('list', { name: TITLE })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Dar de baja/ })).not.toBeInTheDocument();
+    });
+
+    it('lists rejected entries in the history, and no history section when there is none', async () => {
+      const { unmount } = renderAppRoute(PATH, 'es', signedInAs('scorer'));
+      expect(await screen.findByRole('list', { name: TITLE })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Historial' })).not.toBeInTheDocument();
+      unmount();
+
+      roster = [buildRosterEntry({ id: 'e9', status: 'rejected', active: false, rejectionReason: 'Fake reason' })];
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      const history = await screen.findByRole('region', { name: 'Historial' });
+      expect(within(history).getByText('Rechazado')).toBeInTheDocument();
+      expect(screen.getByText('Aún no hay jugadores en la nómina.')).toBeInTheDocument();
     });
   });
 });

@@ -1,4 +1,8 @@
-import type { ProposedRosterEntryResponse, RosterEntryResponse } from '@baseball-tournaments/contracts/baseball';
+import type {
+  PlayerRosterHistoryItem,
+  ProposedRosterEntryResponse,
+  RosterEntryResponse,
+} from '@baseball-tournaments/contracts/baseball';
 
 import { FAKE_ORGANIZATION_ID } from './me-response';
 import { FAKE_PLAYER_ID } from './player-response';
@@ -27,6 +31,9 @@ export function buildRosterEntry(overrides: Partial<RosterEntryResponse> = {}): 
     proposedAt: '2027-03-01T12:00:00.000Z',
     resolvedAt: null,
     rejectionReason: null,
+    releaseReason: null,
+    from: null,
+    to: null,
     curpExceptionReason: null,
     revision: 1,
     createdAt: '2027-03-01T12:00:00.000Z',
@@ -40,4 +47,16 @@ export function buildProposedRosterEntry(
   overrides: Partial<ProposedRosterEntryResponse> = {},
 ): ProposedRosterEntryResponse {
   return { ...buildRosterEntry(), playerSource: 'existing', ...overrides };
+}
+
+/** One entry of a player's history: an approved entry of the invented team and tournament. */
+export function buildPlayerRosterHistoryItem(
+  overrides: Partial<PlayerRosterHistoryItem> = {},
+): PlayerRosterHistoryItem {
+  return {
+    ...buildRosterEntry({ status: 'approved', revision: 2, from: '2027-03-02' }),
+    tournament: { id: FAKE_TOURNAMENT_ID, name: 'Torneo de Prueba' },
+    team: { id: FAKE_TEAM_ID, name: 'Equipo de Prueba' },
+    ...overrides,
+  };
 }

@@ -1,9 +1,10 @@
 import '../../../core/ui/list-page.css';
 
 import {
-  type DecideRosterEntryRequest,
+  type ChangeRosterEntryStatusRequest,
   type ProposedRosterEntryResponse,
-  ROSTER_DECISIONS,
+  ROSTER_ENTRY_STATUSES,
+  ROSTER_STATUS_CHANGES,
   type ProposeRosterEntryRequest,
   type RosterEntryResponse,
   type SetPlayerIdentityRequest,
@@ -38,7 +39,7 @@ import { type RosterCurpTarget, RosterEntryItem } from '../components/RosterEntr
 import { canManageLeague } from '../../leagues/use-can-manage-league';
 import { canProposeForTeam } from '../roster-access';
 import { TEAM_ENTRY_ID_PARAM } from '../roster-paths';
-import { decideRosterEntry, fetchAllRosterEntries, proposeRosterEntry } from '../services/rosters-api';
+import { changeRosterEntryStatus, fetchAllRosterEntries, proposeRosterEntry } from '../services/rosters-api';
 
 /** What the page loads: the tournament, the team entry and its roster. */
 interface RosterData {
@@ -63,12 +64,22 @@ function byNumber(a: RosterEntryResponse, b: RosterEntryResponse): number {
   return a.number - b.number || a.id.localeCompare(b.id);
 }
 
+/** Entries that left the roster for good: they go to the history section. */
+function isPast({ status }: RosterEntryResponse): boolean {
+  return status === ROSTER_ENTRY_STATUSES.REJECTED || status === ROSTER_ENTRY_STATUSES.RELEASED;
+}
+
+function entryName(entry: RosterEntryResponse, hidden: string): string {
+  return entry.player === null ? hidden : `${entry.player.firstName} ${entry.player.lastName}`;
+}
+
 /**
  * The roster of one team in one tournament
  * (`/admin/leagues/:leagueId/tournaments/:tournamentId/teams/:teamEntryId/roster`). The board, the scorers
  * and the team's managers read it (another manager gets the API's 403, shown as an error). The board and
- * the team's managers propose players while the tournament is open, and add the first CURP of a player
- * who has none; afterwards it is only shown masked, on the player's page, to the board.
+ * the team's managers propose players while the tournament is open, release approved ones, and add the
+ * first CURP of a player who has none; afterwards it is only shown masked, on the player's page, to the
+ * board. Rejected and released entries are listed apart, in the history section, with their dates.
  */
 export function RosterPage() {
   const { t } = useTranslation();
@@ -139,7 +150,7 @@ function PageHeader({ tournamentId, title, describedBy, children }: PageHeaderPr
   );
 }
 
-/** The loaded roster, the propose form, the "add CURP" form and the board's decisions. */
+/** The loaded roster, the propose form, the "add CURP" form, the board's decisions, releases and history. */
 function RosterView({ initial, onReload }: { initial: RosterData; onReload: () => void }) {
   const { t } = useTranslation();
   const league = useLeague();
@@ -153,6 +164,7 @@ function RosterView({ initial, onReload }: { initial: RosterData; onReload: () =
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const curpHeadingId = useId();
+  const historyHeadingId = useId();
 
   useEffect(() => {
     if (done !== null) {
@@ -166,8 +178,12 @@ function RosterView({ initial, onReload }: { initial: RosterData; onReload: () =
   const canPropose = canWrite && !closed;
   // Only the board decides, while the tournament is open; the API checks it again.
   const canDecide = session.status === 'authenticated' && canManageLeague(session.me, league.id) && !closed;
+  // The board and the team's managers release approved players, while the tournament is open.
+  const canRelease = canWrite && !closed;
   const title = t('rosters.title', { team: entry.team.name });
   const sorted = [...roster].sort(byNumber);
+  const current = sorted.filter((item) => !isPast(item));
+  const past = sorted.filter(isPast);
 
   async function search(text: string): Promise<PlayerSearchResult> {
     const page = await fetchPlayerPage(apiClient, league.id, { page: 1, limit: PLAYER_SEARCH_LIMIT, search: text });
@@ -206,16 +222,18 @@ function RosterView({ initial, onReload }: { initial: RosterData; onReload: () =
     });
   }
 
-  async function handleDecide(target: RosterEntryResponse, body: DecideRosterEntryRequest) {
-    const decided = await decideRosterEntry(apiClient, league.id, tournament.id, entry.id, target.id, body);
-    setRoster((current) => current.map((item) => (item.id === decided.id ? decided : item)));
+  async function handleChange(target: RosterEntryResponse, body: ChangeRosterEntryStatusRequest) {
+    const changed = await changeRosterEntryStatus(apiClient, league.id, tournament.id, entry.id, target.id, body);
+    setRoster((items) => items.map((item) => (item.id === changed.id ? changed : item)));
     setDeciding(false);
-    const name =
-      decided.player === null ? t('rosters.hiddenPlayer') : `${decided.player.firstName} ${decided.player.lastName}`;
+    const name = entryName(changed, t('rosters.hiddenPlayer'));
+    const number = changed.number;
     setDone(
-      body.status === ROSTER_DECISIONS.APPROVED
-        ? { key: 'rosters.decision.approved', params: { name, number: decided.number } }
-        : { key: 'rosters.decision.rejected', params: { name } },
+      body.status === ROSTER_STATUS_CHANGES.APPROVED
+        ? { key: 'rosters.decision.approved', params: { name, number } }
+        : body.status === ROSTER_STATUS_CHANGES.RELEASED
+          ? { key: 'rosters.release.done', params: { name, number } }
+          : { key: 'rosters.decision.rejected', params: { name } },
     );
   }
 
@@ -272,15 +290,16 @@ function RosterView({ initial, onReload }: { initial: RosterData; onReload: () =
           {t('rosters.propose')}
         </ActionButton>
       ) : null}
-      {sorted.length === 0 ? (
+      {current.length === 0 ? (
         <p className="list-empty">{canPropose ? t('rosters.emptyWriter') : t('rosters.empty')}</p>
       ) : (
         <ul className="list-group mb-3" aria-label={title}>
-          {sorted.map((item) => (
+          {current.map((item) => (
             <RosterEntryItem
               key={item.id}
               entry={item}
-              onDecide={canDecide && !proposing && curpFor === null ? handleDecide : undefined}
+              onDecide={canDecide && !proposing && curpFor === null ? handleChange : undefined}
+              onRelease={canRelease && !proposing && curpFor === null ? handleChange : undefined}
               onReload={onReload}
               onDeciding={(open) => {
                 if (open) setDone(null);
@@ -297,6 +316,19 @@ function RosterView({ initial, onReload }: { initial: RosterData; onReload: () =
             />
           ))}
         </ul>
+      )}
+      {past.length === 0 ? null : (
+        <section aria-labelledby={historyHeadingId} className="mt-4">
+          <h2 id={historyHeadingId} className="h4">
+            {t('rosters.history.title')}
+          </h2>
+          <p className="text-body-secondary">{t('rosters.history.description')}</p>
+          <ul className="list-group mb-3" aria-labelledby={historyHeadingId}>
+            {past.map((item) => (
+              <RosterEntryItem key={item.id} entry={item} />
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

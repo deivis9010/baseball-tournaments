@@ -7,6 +7,8 @@ import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as RostersApi from '../../../../src/features/rosters/services/rosters-api';
+
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { Locale } from '../../../../src/core/i18n/types';
 import { renderAppRoute } from '../../../app/render-app-route';
@@ -37,6 +39,11 @@ const identityApi = vi.hoisted(() => ({
 
 // The real route and page, with the API calls replaced: no network.
 vi.mock('../../../../src/features/players/services/players-api', () => playersApi);
+// The player's roster history has its own specs; here it answers an empty history.
+vi.mock('../../../../src/features/rosters/services/rosters-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof RostersApi>()),
+  fetchPlayerRosterHistory: () => Promise.resolve([]),
+}));
 vi.mock('../../../../src/features/players/services/player-identity-api', () => identityApi);
 
 const PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/players/${FAKE_PLAYER_ID}`;

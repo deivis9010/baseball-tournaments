@@ -184,8 +184,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   An approved entry linked by CURP names its player to the team. Audit `rosterEntry.approved` /
   `rosterEntry.rejected`, never the texts. On the web, "Aprobar" / "Rechazar" in place on the roster for
   the board. New field `rosterEntries.curpExceptionReason`; no index change.
+- Roster releases and history (B2, task 11): the board or the team's manager releases an approved entry
+  with the same status route (`status: released`, the `revision` it read and a `reason` for the team);
+  scorers cannot. The number is free again and the player may be proposed again (another team only
+  within `transfersPerPlayer`). `rejected` and `released` are final. Roster entries now answer
+  `releaseReason`, `from` (league date of the approval) and `to` (league date of the release); entries
+  approved earlier have no `from` (no backfill). New `GET /api/organizations/:organizationId/players/:playerId/roster-entries`
+  (board, scorers and managers; a manager only sees its own teams, nobody but the board an entry that
+  hides its player). Audit `rosterEntry.released`, never the text. On the web, "Dar de baja" on approved
+  players, a "Historial" section on the roster and a roster history on the player's page. New fields
+  `rosterEntries.from`, `to`, `releasedAt`, `releasedBy`; no index change.
 
 ### Changed
+
+- An entry linked by CURP keeps naming its player to managers and scorers once released: only entries
+  never approved (`proposed`, `rejected`) hide it. The decision route now admits managers, but only for a
+  release; approving and rejecting stay board only (`403`). An approval records `from` in its
+  `changedFields`.
 
 - The teams screen of a tournament reads the entries and the team selector again when registering
   answers `409 TEAM_ENTRY_EXISTS` (the list was stale, for example after a registration in another tab):

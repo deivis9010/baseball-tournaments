@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-21. Phase: **players and rosters** (B2), part 1 of 3 merged, part 2 (players and
-identity) built, pull request open.
+Updated: 2026-12-24. Phase: **players and rosters** (B2), part 1 merged, parts 2 and 3 built, pull
+requests open (part 3 stacked on part 2).
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -100,12 +100,12 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     encrypted with the privacy notice and shown masked (a minor's CURP is rejected), reveal for 30 s and
     search by CURP, both audited. Logged paths mask segments that could hold personal data and every
     error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
-  - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
-    Task 9 built (not committed): the board or the team's manager proposes players (existing, or new with
-    an optional CURP that links to the league's player when it already exists) and reads the roster.
-    Browser steps in [manual testing](guides/manual-testing.md) 4.13. Task 10 built (not committed): the
-    board approves (CURP or a written exception) or rejects (reason for the team) each proposal; an
-    approved entry linked by CURP names its player to the team. Browser steps in 4.14.
+  - PR3 (tasks 7–11, built, pull request pending merge, stacked on PR2): the board registers teams in
+    tournaments; the board assigns existing accounts as team managers and managers see "my team"; the
+    board or the team's manager proposes players (existing, or new with an optional CURP that links to the
+    league's player, hidden from non-board roles until approved); the board approves (CURP or a written
+    exception) or rejects; the board or the manager releases an approved player; roster and player
+    history. Browser steps in [manual testing](guides/manual-testing.md) 4.11–4.15.
 
 ## Pending (deferred on purpose)
 
@@ -115,6 +115,15 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `playerIdentities {playerId}` (unique) and `playerIdentities {leagueId, curpHash}` (unique, partial).
   Without them a CURP is not unique in the league. In Git Bash, call `command node` inside `$(...)`,
   because `node` may be an alias of `winpty node` there and returns nothing when captured.
+- **Production indexes for B2 PR3:** after merging (and after PR2's), run `sync-indexes` the same way.
+  Expected to create `teamEntries {leagueId, tournamentId, teamId}` (unique), `rosterEntries
+{leagueId, tournamentId, playerId}` (unique, partial `active: true`), `rosterEntries {leagueId,
+teamEntryId, number}` (unique, partial `status: approved`), `rosterEntries {leagueId, teamEntryId,
+number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without the unique ones two teams
+  could hold the same player in a tournament.
+- **Browser checks of B2 PR3 not done yet:** manual testing 4.11–4.15, phone view and keyboard.
+- Three API tests failed once each under a loaded full run and passed on rerun (B2 PR3): `tournaments.spec.ts:686`,
+  `tournaments.e2e-spec.ts:601` and an earlier `venues.e2e-spec.ts` (fixed). Review e2e timeouts and isolation together.
 - **Browser checks of B2 PR2 not done yet:** manual testing 4.8–4.10, phone view and keyboard.
 - A focused API test run during the B2 task 6 review hung for over an hour once and passed on rerun;
   watch for an open handle if it repeats.
@@ -201,6 +210,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - Minimum inning for a rain-shortened game to count.
 - Minors (children's category): is the consent of a parent or guardian needed to store their CURP?
   Until the league answers, a minor's CURP is rejected, from task 5 on ([rules](domain/rules.md#curp-privacy)).
-- A manager registers a "new" player whose CURP already exists in the league: link to that player, or
-  leave it to the board?
+- Can the board still reject a pending proposal once its tournament is finished or cancelled? Today it
+  answers `409 TOURNAMENT_CLOSED`.
 - Can the number of games of a tournament be changed once the tournament has started? Not modeled yet.
