@@ -49,12 +49,17 @@ export class TeamAccessService {
    * team filtered by the league (404 otherwise).
    */
   assertCanReadTeam(user: AuthenticatedUser, leagueId: string, teamId: string): void {
-    const league = leagueId.toLowerCase();
-    const isScorer = user.memberships.some(
-      ({ organizationId, role }) => organizationId === league && role === LEAGUE_ROLES.SCORER,
-    );
-    if (isScorer) return;
+    if (this.canReadEveryTeam(user, leagueId)) return;
     this.assertCanManageTeam(user, leagueId, teamId);
+  }
+
+  /** True for a super admin, a board member or a scorer of `leagueId`: they read every team's roster. */
+  canReadEveryTeam(user: AuthenticatedUser, leagueId: string): boolean {
+    const league = leagueId.toLowerCase();
+    return (
+      this.canManageEveryTeam(user, leagueId) ||
+      user.memberships.some(({ organizationId, role }) => organizationId === league && role === LEAGUE_ROLES.SCORER)
+    );
   }
 
   /**

@@ -256,7 +256,7 @@ describe('Roster decisions (e2e)', () => {
       expect(typeof (response.body as { resolvedAt: unknown }).resolvedAt).toBe('string');
       const audit = await auditLogModel.find({ action: 'rosterEntry.approved' }).lean().exec();
       expect(audit).toHaveLength(1);
-      expect(audit[0]).toMatchObject({ reason: 'withCurp', changedFields: ['status'] });
+      expect(audit[0]).toMatchObject({ reason: 'withCurp', changedFields: ['status', 'from'] });
       expect(String(audit[0]?.actorId)).toBe(board.id);
       expect(JSON.stringify(audit)).not.toContain(CURP);
     });
@@ -277,7 +277,10 @@ describe('Roster decisions (e2e)', () => {
       expect(forManager.text).not.toContain(EXCEPTION);
       expect(itemsOf(forBoard.body as unknown)[0]).toMatchObject({ curpExceptionReason: EXCEPTION });
       const audit = await auditLogModel.findOne({ action: 'rosterEntry.approved' }).lean().exec();
-      expect(audit).toMatchObject({ reason: 'curpException', changedFields: ['status', 'curpExceptionReason'] });
+      expect(audit).toMatchObject({
+        reason: 'curpException',
+        changedFields: ['status', 'from', 'curpExceptionReason'],
+      });
       expect(JSON.stringify(audit)).not.toContain(EXCEPTION);
     });
 
@@ -393,7 +396,8 @@ describe('Roster decisions (e2e)', () => {
       [{ status: 'rejected', revision: 1, reason: '   ' }, 'reason'],
       [{ status: 'rejected', revision: 1, reason: 'x'.repeat(301) }, 'reason'],
       [{ status: 'approved', revision: 1, reason: 'Fake' }, 'reason'],
-      [{ status: 'released', revision: 1 }, 'status'],
+      [{ status: 'proposed', revision: 1 }, 'status'],
+      [{ status: 'released', revision: 1 }, 'reason'],
       [{ status: 'approved', revision: 0 }, 'revision'],
       [{ status: 'approved', revision: 1, resolvedBy: 'x' }, 'resolvedBy'],
     ])('answers 400 VALIDATION_FAILED for %j', async (body, field) => {

@@ -1,6 +1,7 @@
 import {
   PLAYER_POSITIONS,
   type PlayerPosition,
+  type PlayerRosterHistoryItem,
   type ProposedRosterEntryResponse,
   ROSTER_ENTRY_STATUSES,
   ROSTER_PLAYER_SOURCES,
@@ -10,7 +11,7 @@ import {
   type RosterPlayerSource,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty } from '@nestjs/swagger';
-import type { ProposedRosterEntryView, RosterEntryView } from '../rosters.types';
+import type { PlayerRosterHistoryView, ProposedRosterEntryView, RosterEntryView } from '../rosters.types';
 
 /** OpenAPI description of `RosterEntryPlayer`: never the CURP, only whether there is one. */
 export class RosterEntryPlayerDto implements RosterEntryPlayer {
@@ -78,6 +79,21 @@ export class RosterEntryResponseDto implements RosterEntryResponse {
   @ApiProperty({ type: String, nullable: true, description: 'Why the board rejected it, for the team.' })
   readonly rejectionReason!: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Why the board or the manager released it, for the team.' })
+  readonly releaseReason!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'League date (America/Merida) of the approval; null before it and on entries approved before it was stored.',
+  })
+  readonly from!: string | null;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true, description: 'League date of the release.' })
+  readonly to!: string | null;
+
   @ApiProperty({
     type: String,
     nullable: true,
@@ -93,6 +109,24 @@ export class RosterEntryResponseDto implements RosterEntryResponse {
 
   @ApiProperty({ format: 'date-time' })
   readonly updatedAt!: string;
+}
+
+/** A tournament or team of a history item: its id and name. */
+export class RosterHistoryRefDto {
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a7c' })
+  readonly id!: string;
+
+  @ApiProperty()
+  readonly name!: string;
+}
+
+/** OpenAPI description of `PlayerRosterHistoryItem`. */
+export class PlayerRosterHistoryItemDto extends RosterEntryResponseDto implements PlayerRosterHistoryItem {
+  @ApiProperty({ type: RosterHistoryRefDto })
+  readonly tournament!: RosterHistoryRefDto;
+
+  @ApiProperty({ type: RosterHistoryRefDto })
+  readonly team!: RosterHistoryRefDto;
 }
 
 /** OpenAPI description of `ProposedRosterEntryResponse`. */
@@ -126,11 +160,22 @@ export function toRosterEntryResponse(view: RosterEntryView): RosterEntryRespons
     active: view.active,
     proposedAt: view.proposedAt.toISOString(),
     resolvedAt: view.resolvedAt === undefined ? null : view.resolvedAt.toISOString(),
-    rejectionReason: view.reason ?? null,
+    rejectionReason: view.status === ROSTER_ENTRY_STATUSES.REJECTED ? (view.reason ?? null) : null,
+    releaseReason: view.status === ROSTER_ENTRY_STATUSES.RELEASED ? (view.reason ?? null) : null,
+    from: view.from ?? null,
+    to: view.to ?? null,
     curpExceptionReason: view.curpExceptionReason ?? null,
     revision: view.revision,
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),
+  };
+}
+
+export function toPlayerRosterHistoryItem(view: PlayerRosterHistoryView): PlayerRosterHistoryItem {
+  return {
+    ...toRosterEntryResponse(view),
+    tournament: { id: view.tournament.id, name: view.tournament.name },
+    team: { id: view.team.id, name: view.team.name },
   };
 }
 

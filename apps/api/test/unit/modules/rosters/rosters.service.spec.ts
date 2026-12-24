@@ -20,13 +20,15 @@ import { RostersRepository } from '../../../../src/modules/rosters/rosters.repos
 import { RostersService } from '../../../../src/modules/rosters/rosters.service';
 import type {
   CreateRosterEntryData,
-  DecideRosterEntryInput,
+  ChangeRosterEntryStatusInput,
   ProposeRosterEntryInput,
-  RosterDecisionData,
   RosterEntryRecord,
+  RosterStatusChangeData,
 } from '../../../../src/modules/rosters/rosters.types';
 import { TeamEntriesService } from '../../../../src/modules/team-entries/team-entries.service';
 import type { TeamEntryRecord } from '../../../../src/modules/team-entries/team-entries.types';
+import { TeamsService } from '../../../../src/modules/teams/teams.service';
+import type { TeamRecord } from '../../../../src/modules/teams/teams.types';
 import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
 import type { TournamentRecord } from '../../../../src/modules/tournaments/tournaments.types';
 import { FAKE_CLOCK_START, FakeClock } from '../../../helpers/fake-clock';
@@ -122,6 +124,19 @@ function buildTeamEntry(): TeamEntryRecord {
   };
 }
 
+function buildTeam(id: string): TeamRecord {
+  return {
+    id,
+    leagueId: LEAGUE_ID,
+    name: id === TEAM_ID ? 'Fake Team' : 'Other Fake Team',
+    slug: id === TEAM_ID ? 'fake-team' : 'other-fake-team',
+    colors: { primary: '#112233' },
+    active: true,
+    createdAt: FAKE_CLOCK_START,
+    updatedAt: FAKE_CLOCK_START,
+  };
+}
+
 function buildPlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
     id: PLAYER_ID,
@@ -177,12 +192,14 @@ describe('RostersService', () => {
       | 'findPage'
       | 'findInTeamEntry'
       | 'hasApprovedNumber'
-      | 'decide'
+      | 'changeStatus'
     >
   >;
-  let tournaments: jest.Mocked<Pick<TournamentsService, 'findById' | 'lockOpenTournament'>>;
+  let tournaments: jest.Mocked<Pick<TournamentsService, 'findById' | 'lockOpenTournament' | 'findByIds'>>;
   let teamEntries: jest.Mocked<Pick<TeamEntriesService, 'findRecord'>>;
-  let players: jest.Mocked<Pick<PlayersService, 'lockForRoster' | 'createInTransaction' | 'findByIds'>>;
+  let teams: jest.Mocked<Pick<TeamsService, 'findByIds'>>;
+  let players: jest.Mocked<Pick<PlayersService, 'lockForRoster' | 'createInTransaction' | 'findByIds' | 'findById'>>;
+  let clock: FakeClock;
   let identities: jest.Mocked<
     Pick<PlayerIdentityService, 'acceptCurp' | 'findPlayerIdByCurp' | 'createForNewPlayer' | 'playerIdsWithCurp'>
   >;
@@ -198,7 +215,7 @@ describe('RostersService', () => {
       findPage: jest.fn(() => Promise.resolve({ items: [buildRosterEntry()], total: 1 })),
       findInTeamEntry: jest.fn(() => Promise.resolve<RosterEntryRecord | null>(buildRosterEntry())),
       hasApprovedNumber: jest.fn(() => Promise.resolve(false)),
-      decide: jest.fn((_league: string, _id: string, revision: number, data: RosterDecisionData) =>
+      changeStatus: jest.fn((_league: string, _id: string, revision: number, data: RosterStatusChangeData) =>
         Promise.resolve<RosterEntryRecord | null>(
           buildRosterEntry({ ...data, active: data.status === 'approved', revision: revision + 1 }),
         ),
@@ -207,13 +224,17 @@ describe('RostersService', () => {
     tournaments = {
       findById: jest.fn(() => Promise.resolve(buildTournament())),
       lockOpenTournament: jest.fn(() => Promise.resolve(buildTournament())),
+      findByIds: jest.fn(() => Promise.resolve([buildTournament()])),
     };
     teamEntries = { findRecord: jest.fn(() => Promise.resolve(buildTeamEntry())) };
+    teams = { findByIds: jest.fn(() => Promise.resolve([buildTeam(TEAM_ID), buildTeam(OTHER_TEAM_ID)])) };
     players = {
       lockForRoster: jest.fn(() => Promise.resolve(buildPlayer())),
       createInTransaction: jest.fn(() => Promise.resolve(buildPlayer({ id: '665f1c2e8a1b2c3d4e5f6a7f' }))),
       findByIds: jest.fn(() => Promise.resolve([buildPlayer()])),
+      findById: jest.fn(() => Promise.resolve(buildPlayer())),
     };
+    clock = new FakeClock();
     identities = {
       acceptCurp: jest.fn(() => FAKE_CURP),
       findPlayerIdByCurp: jest.fn(() => Promise.resolve<string | null>(null)),
@@ -236,11 +257,12 @@ describe('RostersService', () => {
         { provide: LeagueContextService, useValue: { assertLeagueExists: () => Promise.resolve() } },
         { provide: TournamentsService, useValue: tournaments },
         { provide: TeamEntriesService, useValue: teamEntries },
+        { provide: TeamsService, useValue: teams },
         { provide: PlayersService, useValue: players },
         { provide: PlayerIdentityService, useValue: identities },
         { provide: AuditLogService, useValue: { record } },
         { provide: TransactionRunner, useValue: transactions },
-        { provide: Clock, useValue: new FakeClock() },
+        { provide: Clock, useValue: clock },
       ],
     }).compile();
     service = moduleRef.get(RostersService);
@@ -561,13 +583,41 @@ describe('RostersService', () => {
     });
   });
 
-  describe('decide', () => {
-    const APPROVE: DecideRosterEntryInput = { status: 'approved', revision: 1 };
-    const REJECT: DecideRosterEntryInput = { status: 'rejected', revision: 1, reason: 'Fake reason: incomplete data' };
+  describe('changeStatus: decisions', () => {
+    const APPROVE: ChangeRosterEntryStatusInput = { status: 'approved', revision: 1 };
+    const REJECT: ChangeRosterEntryStatusInput = {
+      status: 'rejected',
+      revision: 1,
+      reason: 'Fake reason: incomplete data',
+    };
 
-    function decide(input: DecideRosterEntryInput): Promise<unknown> {
-      return service.decide(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, ROSTER_ENTRY_ID, input, BOARD, CONTEXT);
+    function decide(input: ChangeRosterEntryStatusInput, caller: AuthenticatedUser = BOARD): Promise<unknown> {
+      return service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, ROSTER_ENTRY_ID, input, caller, CONTEXT);
     }
+
+    it.each([
+      ['the team manager', MANAGER],
+      ['a scorer', SCORER],
+    ])('answers 403 FORBIDDEN to %s, reading nothing', async (_who, caller) => {
+      await expect(decide(APPROVE, caller)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      await expect(decide(REJECT, caller)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      expect(runs).toBe(0);
+    });
+
+    it('stores the league date of the approval as `from`, in America/Merida', async () => {
+      identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
+      clock.set(new Date('2026-01-16T05:59:00.000Z'));
+
+      await decide(APPROVE);
+
+      expect(repository.changeStatus).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        ROSTER_ENTRY_ID,
+        1,
+        expect.objectContaining({ from: '2026-01-15' }),
+        FAKE_SESSION,
+      );
+    });
 
     it('approves a proposed entry of a player with a CURP, locking the tournament and the player first', async () => {
       identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
@@ -576,11 +626,11 @@ describe('RostersService', () => {
 
       expect(tournaments.lockOpenTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
       expect(players.lockForRoster).toHaveBeenCalledWith(LEAGUE_ID, PLAYER_ID, FAKE_SESSION);
-      expect(repository.decide).toHaveBeenCalledWith(
+      expect(repository.changeStatus).toHaveBeenCalledWith(
         LEAGUE_ID,
         ROSTER_ENTRY_ID,
         1,
-        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID },
+        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID, from: '2026-01-15' },
         FAKE_SESSION,
       );
       expect(record).toHaveBeenCalledWith(
@@ -592,7 +642,7 @@ describe('RostersService', () => {
           organizationId: LEAGUE_ID,
           entityType: 'rosterEntry',
           entityId: ROSTER_ENTRY_ID,
-          changedFields: ['status'],
+          changedFields: ['status', 'from'],
           reason: 'withCurp',
         },
         FAKE_SESSION,
@@ -602,14 +652,14 @@ describe('RostersService', () => {
 
     it('answers 409 ROSTER_CURP_REQUIRED for a player without a CURP and no exception, writing nothing', async () => {
       await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_CURP_REQUIRED', status: 409 });
-      expect(repository.decide).not.toHaveBeenCalled();
+      expect(repository.changeStatus).not.toHaveBeenCalled();
       expect(record).not.toHaveBeenCalled();
     });
 
     it('approves a player without a CURP with the exception the board writes, recorded without its text', async () => {
       const result = await decide({ ...APPROVE, curpExceptionReason: 'Fake reason: document pending' });
 
-      expect(repository.decide).toHaveBeenCalledWith(
+      expect(repository.changeStatus).toHaveBeenCalledWith(
         LEAGUE_ID,
         ROSTER_ENTRY_ID,
         1,
@@ -617,7 +667,7 @@ describe('RostersService', () => {
         FAKE_SESSION,
       );
       expect(record).toHaveBeenCalledWith(
-        expect.objectContaining({ changedFields: ['status', 'curpExceptionReason'], reason: 'curpException' }),
+        expect.objectContaining({ changedFields: ['status', 'from', 'curpExceptionReason'], reason: 'curpException' }),
         FAKE_SESSION,
       );
       expect(JSON.stringify(record.mock.calls)).not.toContain('document pending');
@@ -629,11 +679,11 @@ describe('RostersService', () => {
 
       await decide({ ...APPROVE, curpExceptionReason: 'Fake reason: not needed' });
 
-      expect(repository.decide).toHaveBeenCalledWith(
+      expect(repository.changeStatus).toHaveBeenCalledWith(
         LEAGUE_ID,
         ROSTER_ENTRY_ID,
         1,
-        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID },
+        { status: 'approved', resolvedAt: FAKE_CLOCK_START, resolvedBy: ACTOR_ID, from: '2026-01-15' },
         FAKE_SESSION,
       );
     });
@@ -650,7 +700,7 @@ describe('RostersService', () => {
         repository.findInTeamEntry.mockResolvedValue(buildRosterEntry({ status }));
 
         await expect(decide(REJECT)).rejects.toMatchObject({ code: 'ROSTER_STATUS_TRANSITION_INVALID', status: 409 });
-        expect(repository.decide).not.toHaveBeenCalled();
+        expect(repository.changeStatus).not.toHaveBeenCalled();
       },
     );
 
@@ -697,13 +747,13 @@ describe('RostersService', () => {
 
     it('turns the unique index of approved numbers into 409 ROSTER_NUMBER_TAKEN', async () => {
       identities.playerIdsWithCurp.mockResolvedValue(new Set([PLAYER_ID]));
-      repository.decide.mockRejectedValue(new DuplicateKeyError(['leagueId', 'teamEntryId', 'number']));
+      repository.changeStatus.mockRejectedValue(new DuplicateKeyError(['leagueId', 'teamEntryId', 'number']));
 
       await expect(decide(APPROVE)).rejects.toMatchObject({ code: 'ROSTER_NUMBER_TAKEN', status: 409 });
     });
 
     it('answers 409 ROSTER_ENTRY_REVISION_CONFLICT when the guarded write finds nothing', async () => {
-      repository.decide.mockResolvedValue(null);
+      repository.changeStatus.mockResolvedValue(null);
 
       await expect(decide(REJECT)).rejects.toMatchObject({ code: 'ROSTER_ENTRY_REVISION_CONFLICT' });
     });
@@ -711,7 +761,7 @@ describe('RostersService', () => {
     it('rejects with the reason for the team and records it without the text, whatever the CURP', async () => {
       const result = await decide(REJECT);
 
-      expect(repository.decide).toHaveBeenCalledWith(
+      expect(repository.changeStatus).toHaveBeenCalledWith(
         LEAGUE_ID,
         ROSTER_ENTRY_ID,
         1,
@@ -738,7 +788,184 @@ describe('RostersService', () => {
       );
 
       await expect(decide(REJECT)).rejects.toMatchObject({ code: 'TOURNAMENT_CLOSED' });
-      expect(repository.decide).not.toHaveBeenCalled();
+      expect(repository.changeStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changeStatus: release', () => {
+    const RELEASE: ChangeRosterEntryStatusInput = {
+      status: 'released',
+      revision: 2,
+      reason: 'Fake reason: moved away',
+    };
+
+    beforeEach(() => {
+      repository.findInTeamEntry.mockResolvedValue(
+        buildRosterEntry({ status: 'approved', revision: 2, from: '2026-01-10' }),
+      );
+    });
+
+    function release(caller: AuthenticatedUser, input: ChangeRosterEntryStatusInput = RELEASE): Promise<unknown> {
+      return service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, TEAM_ENTRY_ID, ROSTER_ENTRY_ID, input, caller, CONTEXT);
+    }
+
+    it.each([
+      ['the board', BOARD],
+      ['the team manager', MANAGER],
+    ])(
+      'lets %s release an approved entry with the reason, the date and who, recorded without the text',
+      async (_who, caller) => {
+        clock.set(new Date('2026-02-01T05:30:00.000Z'));
+
+        const result = await release(caller);
+
+        expect(tournaments.lockOpenTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+        expect(players.lockForRoster).toHaveBeenCalledWith(LEAGUE_ID, PLAYER_ID, FAKE_SESSION);
+        expect(repository.changeStatus).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          ROSTER_ENTRY_ID,
+          2,
+          {
+            status: 'released',
+            releasedAt: new Date('2026-02-01T05:30:00.000Z'),
+            releasedBy: ACTOR_ID,
+            to: '2026-01-31',
+            reason: 'Fake reason: moved away',
+          },
+          FAKE_SESSION,
+        );
+        expect(record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'rosterEntry.released',
+            entityType: 'rosterEntry',
+            entityId: ROSTER_ENTRY_ID,
+            changedFields: ['status', 'reason', 'to'],
+          }),
+          FAKE_SESSION,
+        );
+        expect(JSON.stringify(record.mock.calls)).not.toContain('moved away');
+        expect(result).toMatchObject({ status: 'released', active: false, to: '2026-01-31' });
+        expect(repository.hasApprovedNumber).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['a manager of another team', OTHER_MANAGER],
+      ['a scorer', SCORER],
+    ])('answers 403 FORBIDDEN to %s, reading nothing', async (_who, caller) => {
+      await expect(release(caller)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      expect(runs).toBe(0);
+    });
+
+    it.each(['proposed', 'rejected', 'released'] as const)(
+      'answers 409 ROSTER_STATUS_TRANSITION_INVALID for an entry %s: only an approved one is released',
+      async (status) => {
+        repository.findInTeamEntry.mockResolvedValue(buildRosterEntry({ status, revision: 2 }));
+
+        await expect(release(MANAGER)).rejects.toMatchObject({ code: 'ROSTER_STATUS_TRANSITION_INVALID' });
+        expect(repository.changeStatus).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 409 ROSTER_ENTRY_REVISION_CONFLICT for an older revision', async () => {
+      await expect(release(MANAGER, { ...RELEASE, revision: 1 })).rejects.toMatchObject({
+        code: 'ROSTER_ENTRY_REVISION_CONFLICT',
+      });
+    });
+
+    it('gives the manager the released entry without the reason of a CURP exception', async () => {
+      repository.findInTeamEntry.mockResolvedValue(
+        buildRosterEntry({ status: 'approved', revision: 2, curpExceptionReason: 'Fake reason: pending' }),
+      );
+      repository.changeStatus.mockResolvedValue(
+        buildRosterEntry({
+          status: 'released',
+          active: false,
+          revision: 3,
+          curpExceptionReason: 'Fake reason: pending',
+        }),
+      );
+
+      await expect(release(MANAGER)).resolves.not.toHaveProperty('curpExceptionReason');
+    });
+
+    it('names to the manager a released player who was linked by CURP: it was approved before', async () => {
+      repository.changeStatus.mockResolvedValue(
+        buildRosterEntry({ status: 'released', active: false, revision: 3, linkedByCurp: true }),
+      );
+
+      await expect(release(MANAGER)).resolves.toMatchObject({ playerId: PLAYER_ID, player: { id: PLAYER_ID } });
+    });
+  });
+
+  describe('findPlayerHistory', () => {
+    const OTHER_ENTRY = '665f1c2e8a1b2c3d4e5f6a92';
+    const HIDDEN_ENTRY = '665f1c2e8a1b2c3d4e5f6a93';
+
+    beforeEach(() => {
+      repository.findByPlayer.mockResolvedValue([
+        buildRosterEntry({ status: 'released', active: false, from: '2026-01-10', to: '2026-01-20' }),
+        buildRosterEntry({
+          id: OTHER_ENTRY,
+          teamId: OTHER_TEAM_ID,
+          teamEntryId: OTHER_TEAM_ENTRY_ID,
+          status: 'approved',
+        }),
+        buildRosterEntry({ id: HIDDEN_ENTRY, linkedByCurp: true, status: 'rejected', active: false }),
+      ]);
+    });
+
+    function history(
+      caller: AuthenticatedUser,
+      page = 1,
+      limit = 20,
+    ): Promise<{ items: { id: string }[]; total: number }> {
+      return service.findPlayerHistory(LEAGUE_ID, PLAYER_ID, caller, { page, limit });
+    }
+
+    it('gives the board every entry, newest first, with its tournament and team names', async () => {
+      const page = await history(BOARD);
+
+      expect(page.items.map(({ id }) => id)).toEqual([HIDDEN_ENTRY, OTHER_ENTRY, ROSTER_ENTRY_ID]);
+      expect(page).toMatchObject({ total: 3, page: 1, limit: 20 });
+      expect(page.items[2]).toMatchObject({
+        tournament: { id: TOURNAMENT_ID, name: 'Fake Tournament' },
+        team: { id: TEAM_ID, name: 'Fake Team' },
+        from: '2026-01-10',
+        to: '2026-01-20',
+      });
+    });
+
+    it('gives a scorer every entry but the hidden one', async () => {
+      const page = await history(SCORER);
+
+      expect(page.items.map(({ id }) => id)).toEqual([OTHER_ENTRY, ROSTER_ENTRY_ID]);
+      expect(page.total).toBe(2);
+    });
+
+    it('gives a manager only the entries of its own teams that name the player', async () => {
+      expect((await history(MANAGER)).items.map(({ id }) => id)).toEqual([ROSTER_ENTRY_ID]);
+      expect((await history(OTHER_MANAGER)).items.map(({ id }) => id)).toEqual([OTHER_ENTRY]);
+    });
+
+    it('pages in memory and counts only what the caller sees', async () => {
+      const page = await history(BOARD, 2, 2);
+
+      expect(page.items.map(({ id }) => id)).toEqual([ROSTER_ENTRY_ID]);
+      expect(page.total).toBe(3);
+    });
+
+    it('passes on 404 PLAYER_NOT_FOUND, reading no entry', async () => {
+      players.findById.mockRejectedValue(new AppError(BASEBALL_ERRORS.PLAYER_NOT_FOUND, HttpStatus.NOT_FOUND));
+
+      await expect(history(BOARD)).rejects.toMatchObject({ code: 'PLAYER_NOT_FOUND' });
+      expect(repository.findByPlayer).not.toHaveBeenCalled();
+    });
+
+    it('fails on an entry whose tournament or team is missing (a broken invariant)', async () => {
+      teams.findByIds.mockResolvedValue([]);
+
+      await expect(history(BOARD)).rejects.toThrow('missing tournament or team');
     });
   });
 

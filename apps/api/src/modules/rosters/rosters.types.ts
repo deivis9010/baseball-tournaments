@@ -28,10 +28,17 @@ export interface RosterEntryRecord {
   /** The board's decision: when and who; absent while `proposed`. */
   readonly resolvedAt?: Date;
   readonly resolvedBy?: string;
-  /** Why it was rejected (for the team). */
+  /** Why it was rejected or released (for the team); the status tells which. */
   readonly reason?: string;
   /** Why it was approved without a CURP (board only). */
   readonly curpExceptionReason?: string;
+  /** League date (`YYYY-MM-DD`) of the approval; absent before it, and on entries approved before it existed. */
+  readonly from?: string;
+  /** League date (`YYYY-MM-DD`) of the release. */
+  readonly to?: string;
+  /** The release: when and who; absent unless `released`. */
+  readonly releasedAt?: Date;
+  readonly releasedBy?: string;
   readonly revision: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -43,14 +50,37 @@ export type RosterDecisionData =
       readonly status: 'approved';
       readonly resolvedAt: Date;
       readonly resolvedBy: string;
+      readonly from: string;
       readonly curpExceptionReason?: string;
     }
   | { readonly status: 'rejected'; readonly resolvedAt: Date; readonly resolvedBy: string; readonly reason: string };
+
+/** What a release writes on an `approved` entry; the repository sets `active` and the revision. */
+export interface RosterReleaseData {
+  readonly status: 'released';
+  readonly releasedAt: Date;
+  readonly releasedBy: string;
+  readonly to: string;
+  readonly reason: string;
+}
+
+/** Any status change the repository writes. */
+export type RosterStatusChangeData = RosterDecisionData | RosterReleaseData;
 
 /** A decision as the service receives it (texts already trimmed by the DTO). */
 export type DecideRosterEntryInput =
   | { readonly status: 'approved'; readonly revision: number; readonly curpExceptionReason?: string }
   | { readonly status: 'rejected'; readonly revision: number; readonly reason: string };
+
+/** A release as the service receives it (the reason already trimmed by the DTO). */
+export interface ReleaseRosterEntryInput {
+  readonly status: 'released';
+  readonly revision: number;
+  readonly reason: string;
+}
+
+/** Any status change of `PATCH .../roster-entries/:id/status`. */
+export type ChangeRosterEntryStatusInput = DecideRosterEntryInput | ReleaseRosterEntryInput;
 
 /** What the repository stores for a proposal; ids are the stored (lowercase) ones. */
 export interface CreateRosterEntryData {
@@ -109,6 +139,12 @@ export interface RosterEntryView extends Omit<RosterEntryRecord, 'playerId' | 'c
   readonly player: RosterEntryPlayerView | null;
   /** Only for the board; absent for everyone else. */
   readonly curpExceptionReason?: string;
+}
+
+/** An entry of a player's history with the names of its tournament and team. */
+export interface PlayerRosterHistoryView extends RosterEntryView {
+  readonly tournament: { readonly id: string; readonly name: string };
+  readonly team: { readonly id: string; readonly name: string };
 }
 
 /** A new entry with where its player came from. */

@@ -152,16 +152,25 @@ describe('RostersRepository (integration)', () => {
     });
   });
 
-  describe('decide', () => {
+  describe('changeStatus', () => {
     const BOARD_ID = new Types.ObjectId().toHexString();
+    const APPROVAL = { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID, from: '2026-03-01' } as const;
+    const RELEASE = {
+      status: 'released',
+      releasedAt: AT,
+      releasedBy: BOARD_ID,
+      to: '2026-03-02',
+      reason: 'Fake reason',
+    } as const;
 
     it('approves a proposed entry at its revision: active, resolved and one revision more', async () => {
       const created = await repository.createProposed(buildData());
 
-      const approved = await repository.decide(LEAGUE_A, created.id, 1, {
+      const approved = await repository.changeStatus(LEAGUE_A, created.id, 1, {
         status: 'approved',
         resolvedAt: AT,
         resolvedBy: BOARD_ID,
+        from: '2026-03-01',
         curpExceptionReason: 'Fake reason',
       });
 
@@ -171,6 +180,7 @@ describe('RostersRepository (integration)', () => {
         revision: 2,
         resolvedAt: AT,
         resolvedBy: BOARD_ID,
+        from: '2026-03-01',
         curpExceptionReason: 'Fake reason',
       });
     });
@@ -178,7 +188,7 @@ describe('RostersRepository (integration)', () => {
     it('rejects with the reason and frees the player: no longer active', async () => {
       const created = await repository.createProposed(buildData());
 
-      const rejected = await repository.decide(LEAGUE_A, created.id, 1, {
+      const rejected = await repository.changeStatus(LEAGUE_A, created.id, 1, {
         status: 'rejected',
         resolvedAt: AT,
         resolvedBy: BOARD_ID,
@@ -196,10 +206,8 @@ describe('RostersRepository (integration)', () => {
     ])('writes nothing for %s', async (_case, revision, leagueId) => {
       const created = await repository.createProposed(buildData());
 
-      const result = await repository.decide(leagueId, created.id, revision, {
-        status: 'approved',
-        resolvedAt: AT,
-        resolvedBy: BOARD_ID,
+      const result = await repository.changeStatus(leagueId, created.id, revision, {
+        ...APPROVAL,
       });
 
       expect(result).toBeNull();
@@ -210,25 +218,59 @@ describe('RostersRepository (integration)', () => {
       const created = await repository.createProposed(buildData());
       await setStatus(created.id, 'rejected', false);
 
-      expect(
-        await repository.decide(LEAGUE_A, created.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID }),
-      ).toBeNull();
+      expect(await repository.changeStatus(LEAGUE_A, created.id, 1, APPROVAL)).toBeNull();
     });
 
     it('refuses a second approved number in the team entry with a DuplicateKeyError, and tells it apart', async () => {
       const first = await repository.createProposed(buildData({ number: 9 }));
       const second = await repository.createProposed(buildData({ number: 9 }));
-      await repository.decide(LEAGUE_A, first.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID });
+      await repository.changeStatus(LEAGUE_A, first.id, 1, APPROVAL);
 
       const taken = await repository.hasApprovedNumber(LEAGUE_A, TEAM_ENTRY, 9, second.id);
       const self = await repository.hasApprovedNumber(LEAGUE_A, TEAM_ENTRY, 9, first.id);
-      const error = await errorOf(
-        repository.decide(LEAGUE_A, second.id, 1, { status: 'approved', resolvedAt: AT, resolvedBy: BOARD_ID }),
-      );
+      const error = await errorOf(repository.changeStatus(LEAGUE_A, second.id, 1, APPROVAL));
 
       expect([taken, self]).toEqual([true, false]);
       expect(error).toBeInstanceOf(DuplicateKeyError);
       expect((error as DuplicateKeyError).fields).toEqual(['leagueId', 'teamEntryId', 'number']);
+    });
+
+    it('releases an approved entry: inactive, with the reason, the date and who; the number is free again', async () => {
+      const created = await repository.createProposed(buildData({ number: 21 }));
+      await repository.changeStatus(LEAGUE_A, created.id, 1, APPROVAL);
+
+      const released = await repository.changeStatus(LEAGUE_A, created.id, 2, RELEASE);
+      const again = await repository.createProposed(buildData({ playerId: created.playerId, number: 21 }));
+      const approvedAgain = await repository.changeStatus(LEAGUE_A, again.id, 1, APPROVAL);
+
+      expect(released).toMatchObject({
+        status: 'released',
+        active: false,
+        revision: 3,
+        from: '2026-03-01',
+        to: '2026-03-02',
+        reason: 'Fake reason',
+        releasedAt: AT,
+        releasedBy: BOARD_ID,
+      });
+      expect(approvedAgain).toMatchObject({ status: 'approved', number: 21 });
+    });
+
+    it.each(['proposed', 'rejected', 'released'] as const)('does not release a %s entry', async (status) => {
+      const created = await repository.createProposed(buildData());
+      if (status !== 'proposed') await setStatus(created.id, status, false);
+
+      expect(await repository.changeStatus(LEAGUE_A, created.id, 1, RELEASE)).toBeNull();
+    });
+
+    it('refuses a date that is not YYYY-MM-DD', async () => {
+      const created = await repository.createProposed(buildData());
+
+      const error = await errorOf(
+        repository.changeStatus(LEAGUE_A, created.id, 1, { ...APPROVAL, from: '01/03/2026' }),
+      );
+
+      expect(error).toMatchObject({ name: 'ValidationError' });
     });
 
     it('finds an entry only in its team entry and league', async () => {

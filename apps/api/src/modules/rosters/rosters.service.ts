@@ -1,17 +1,20 @@
 import {
   isRosterPlayerHidden,
   isValidRosterNumber,
+  leagueToday,
   ROSTER_DECISIONS,
   ROSTER_ENTRY_STATUSES,
   ROSTER_PLAYER_SOURCES,
+  ROSTER_STATUS_CHANGES,
+  type RosterEntryStatus,
   type RosterPlayerRegisteredDetails,
   type RosterPlayerSource,
 } from '@baseball-tournaments/contracts/baseball';
-import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
+import { ERROR_CODES, type PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
-import type { PageRequest } from '../../common/database/page';
+import { type PageRequest, skipFor } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
 import { Clock } from '../../common/time/clock';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
@@ -28,19 +31,23 @@ import { PlayerIdentityService } from '../players/identity/player-identity.servi
 import { PlayersService } from '../players/players.service';
 import type { PlayerRecord } from '../players/players.types';
 import { TeamEntriesService } from '../team-entries/team-entries.service';
+import { TeamsService } from '../teams/teams.service';
 import type { TeamEntryRecord } from '../team-entries/team-entries.types';
 import { TournamentsService } from '../tournaments/tournaments.service';
 import type { TournamentRecord } from '../tournaments/tournaments.types';
 import { findRosterRuleViolation, type RosterRuleViolation } from './roster-rules';
 import { RostersRepository } from './rosters.repository';
 import type {
+  ChangeRosterEntryStatusInput,
   DecideRosterEntryInput,
   NewRosterPlayerInput,
-  RosterDecisionData,
+  PlayerRosterHistoryView,
   ProposedRosterEntryView,
   ProposeRosterEntryInput,
+  RosterDecisionData,
   RosterEntryRecord,
   RosterEntryView,
+  RosterStatusChangeData,
 } from './rosters.types';
 
 /** `entityType` of the audit log entries this service writes. */
@@ -85,9 +92,9 @@ interface ProposalContext {
  * inputs, string ids, the caller and its `AuditContext`, returns entries with their player and throws
  * `AppError` with a code.
  *
- * Access (OWASP A01): the route lets the board and managers propose, and the board, scorers and managers
- * read; this service narrows a manager to its own teams (`TeamAccessService`): another team's entry → 403
- * FORBIDDEN. Every query filters by the league of the route, so an entry or tournament of another league
+ * Access (OWASP A01): the routes let the board and managers propose and release, and the board, scorers
+ * and managers read; this service keeps the decisions to the board and narrows a manager to its own teams
+ * (`TeamAccessService`): another team's entry → 403 FORBIDDEN, another team's history is left out. Every query filters by the league of the route, so an entry or tournament of another league
  * is a 404. The access check reads the entry before the transaction, so a manager of another team gets
  * 403 whatever the state of the tournament.
  *
@@ -139,6 +146,7 @@ export class RostersService {
     private readonly access: TeamAccessService,
     private readonly tournaments: TournamentsService,
     private readonly teamEntries: TeamEntriesService,
+    private readonly teams: TeamsService,
     private readonly players: PlayersService,
     private readonly identities: PlayerIdentityService,
     private readonly auditLog: AuditLogService,
@@ -183,35 +191,53 @@ export class RostersService {
   }
 
   /**
-   * The board's decision on a `proposed` entry (approve or reject), in one transaction: it checks the
-   * league, locks the tournament (`lockOpenTournament`: draft or active, which also serializes decisions
-   * and proposals of the tournament), reads the entry again (404 ROSTER_ENTRY_NOT_FOUND), checks the
-   * revision (409 ROSTER_ENTRY_REVISION_CONFLICT) and the status (409 ROSTER_STATUS_TRANSITION_INVALID).
+   * A status change of an entry, in one transaction: the board's decision on a `proposed` entry (approve
+   * or reject) or the release of an `approved` one. Who: a decision is the board's (anyone else → 403
+   * FORBIDDEN); a release is the board's or a manager's of the entry's team (`assertCanManageTeam`, 403
+   * otherwise). The route already turns away scorers. The access check reads the team entry before the
+   * transaction, like a proposal.
    *
-   * Approve: locks the player (`lockForRoster`, against write skew with proposals of other tournaments);
-   * the player needs a CURP or the board's `curpExceptionReason` (409 ROSTER_CURP_REQUIRED; with a CURP
-   * the exception is not stored); the roster rules are checked again without the entry itself, since the
-   * state may have changed after the proposal (409 ROSTER_TRANSFER_LIMIT_REACHED /
+   * In the transaction it checks the league, locks the tournament (`lockOpenTournament`: draft or active,
+   * which also serializes status changes and proposals of the tournament), reads the entry again (404
+   * ROSTER_ENTRY_NOT_FOUND), checks the revision (409 ROSTER_ENTRY_REVISION_CONFLICT) and the status
+   * (`proposed` for a decision, `approved` for a release; 409 ROSTER_STATUS_TRANSITION_INVALID, so
+   * `rejected` and `released` are final), and locks the player (`lockForRoster`, against write skew with
+   * proposals of other tournaments).
+   *
+   * Approve: the player needs a CURP or the board's `curpExceptionReason` (409 ROSTER_CURP_REQUIRED; with
+   * a CURP the exception is not stored); the roster rules are checked again without the entry itself,
+   * since the state may have changed after the proposal (409 ROSTER_TRANSFER_LIMIT_REACHED /
    * ROSTER_ONE_CATEGORY_PER_SEASON); no other approved entry of the team may have the number (409
    * ROSTER_NUMBER_TAKEN, the unique index `{ leagueId, teamEntryId, number }` partial `approved` is the
-   * last barrier). Records `rosterEntry.approved` (`reason` `withCurp` / `curpException`, never the text).
+   * last barrier). Stores `from`, the league date of today. Records `rosterEntry.approved` (`reason`
+   * `withCurp` / `curpException`, never the text).
    *
    * Reject: `rejected`, `active: false` and the reason for the team, so the player is free for another
-   * team and the entry does not count for `transfersPerPlayer`. Records `rosterEntry.rejected` (the text
-   * is not written to the audit log).
+   * team and the entry does not count for `transfersPerPlayer`. Records `rosterEntry.rejected`.
+   *
+   * Release: `released`, `active: false`, the reason for the team and `to`, the league date of today. The
+   * number is free again and the player may be proposed again (to the same team always; to another one
+   * only within `transfersPerPlayer`, since a released entry still counts). Records `rosterEntry.released`.
+   * The texts of a rejection or release are never written to the audit log.
    *
    * No roster deadline applies: rules.md counts the proposal date, not the approval date.
    */
-  async decide(
+  async changeStatus(
     leagueId: string,
     tournamentId: string,
     teamEntryId: string,
     id: string,
-    input: DecideRosterEntryInput,
+    input: ChangeRosterEntryStatusInput,
     caller: AuthenticatedUser,
     context: AuditContext,
   ): Promise<RosterEntryView> {
     const teamEntry = await this.readableEntry(leagueId, tournamentId, teamEntryId);
+    const isBoard = this.access.canManageEveryTeam(caller, leagueId);
+    if (input.status === ROSTER_STATUS_CHANGES.RELEASED) {
+      this.access.assertCanManageTeam(caller, leagueId, teamEntry.teamId);
+    } else if (!isBoard) {
+      throw new AppError(ERROR_CODES.FORBIDDEN, HttpStatus.FORBIDDEN);
+    }
     try {
       return await this.transactions.run(async (session) => {
         await this.leagueContext.assertLeagueExists(leagueId, session);
@@ -221,24 +247,53 @@ export class RostersService {
         if (current.revision !== input.revision) {
           throw new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_REVISION_CONFLICT, HttpStatus.CONFLICT);
         }
-        if (current.status !== ROSTER_ENTRY_STATUSES.PROPOSED) {
+        if (current.status !== statusBefore(input)) {
           throw new AppError(BASEBALL_ERRORS.ROSTER_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
         }
         const player = await this.players.lockForRoster(tournament.leagueId, current.playerId, session);
         const hasCurp = (await this.identities.playerIdsWithCurp(tournament.leagueId, [player.id], session)).has(
           player.id,
         );
-        const data =
-          input.status === ROSTER_DECISIONS.APPROVED
-            ? await this.approvalOf(tournament, current, input, hasCurp, caller.id, session)
-            : rejectionOf(input.reason, this.clock.now(), caller.id);
-        const updated = await this.repository.decide(tournament.leagueId, current.id, current.revision, data, session);
+        const data = await this.statusChangeOf(tournament, current, input, hasCurp, caller.id, session);
+        const updated = await this.repository.changeStatus(
+          tournament.leagueId,
+          current.id,
+          current.revision,
+          data,
+          session,
+        );
         if (updated === null) throw new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_REVISION_CONFLICT, HttpStatus.CONFLICT);
-        await this.auditLog.record(decisionAudit(updated, data, context), session);
-        return toView(updated, player, hasCurp, true);
+        await this.auditLog.record(statusChangeAudit(updated, data, context), session);
+        return toView(updated, player, hasCurp, isBoard);
       });
     } catch (error: unknown) {
       throw toRosterConflict(error);
+    }
+  }
+
+  /** What a status change writes, after the checks of an approval. */
+  private async statusChangeOf(
+    tournament: TournamentRecord,
+    entry: RosterEntryRecord,
+    input: ChangeRosterEntryStatusInput,
+    hasCurp: boolean,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<RosterStatusChangeData> {
+    const now = this.clock.now();
+    switch (input.status) {
+      case ROSTER_STATUS_CHANGES.APPROVED:
+        return this.approvalOf(tournament, entry, input, hasCurp, actorId, session);
+      case ROSTER_STATUS_CHANGES.REJECTED:
+        return { status: input.status, resolvedAt: now, resolvedBy: actorId, reason: input.reason };
+      case ROSTER_STATUS_CHANGES.RELEASED:
+        return {
+          status: input.status,
+          releasedAt: now,
+          releasedBy: actorId,
+          to: leagueToday(now),
+          reason: input.reason,
+        };
     }
   }
 
@@ -269,10 +324,12 @@ export class RostersService {
     ) {
       throw new AppError(BASEBALL_ERRORS.ROSTER_NUMBER_TAKEN, HttpStatus.CONFLICT);
     }
+    const now = this.clock.now();
     return {
       status: ROSTER_DECISIONS.APPROVED,
-      resolvedAt: this.clock.now(),
+      resolvedAt: now,
       resolvedBy: actorId,
+      from: leagueToday(now),
       ...(hasCurp || input.curpExceptionReason === undefined ? {} : { curpExceptionReason: input.curpExceptionReason }),
     };
   }
@@ -301,6 +358,51 @@ export class RostersService {
     return {
       items: items.map((item) => toView(item, byId.get(item.playerId), withCurp.has(item.playerId), isBoard)),
       total,
+      page: request.page,
+      limit: request.limit,
+    };
+  }
+
+  /**
+   * One page of a player's roster history in the league, newest proposal first, each entry with its
+   * tournament and team names. 404 PLAYER_NOT_FOUND for a player of another league. What each caller sees:
+   * the board every entry; a scorer every entry that names the player (`isRosterPlayerHidden`); a manager
+   * only the entries of its own teams that name the player, so another team's history and a hidden
+   * proposal stay out of sight. A player has a handful of entries, so they are filtered and paged in
+   * memory, and `total` counts only what the caller sees.
+   */
+  async findPlayerHistory(
+    leagueId: string,
+    playerId: string,
+    caller: AuthenticatedUser,
+    request: PageRequest,
+  ): Promise<PaginatedResponse<PlayerRosterHistoryView>> {
+    const player = await this.players.findById(leagueId, playerId);
+    const isBoard = this.access.canManageEveryTeam(caller, leagueId);
+    const readsEveryTeam = this.access.canReadEveryTeam(caller, leagueId);
+    const managed = new Set(this.access.managedTeamIds(caller, leagueId));
+    const visible = (await this.repository.findByPlayer(player.leagueId, player.id))
+      .filter((entry) => isBoard || (!isRosterPlayerHidden(entry) && (readsEveryTeam || managed.has(entry.teamId))))
+      .reverse();
+    const start = skipFor(request);
+    const items = visible.slice(start, start + request.limit);
+    const [tournaments, teams, withCurp] = await Promise.all([
+      this.tournaments.findByIds(leagueId, [...new Set(items.map(({ tournamentId }) => tournamentId))]),
+      this.teams.findByIds(leagueId, [...new Set(items.map(({ teamId }) => teamId))]),
+      this.identities.playerIdsWithCurp(leagueId, [player.id]),
+    ]);
+    const tournamentById = new Map(tournaments.map(({ id, name }) => [id, { id, name }]));
+    const teamById = new Map(teams.map(({ id, name }) => [id, { id, name }]));
+    return {
+      items: items.map((entry) => {
+        const tournament = tournamentById.get(entry.tournamentId);
+        const team = teamById.get(entry.teamId);
+        if (tournament === undefined || team === undefined) {
+          throw new Error('A roster entry points to a missing tournament or team');
+        }
+        return { ...toView(entry, player, withCurp.has(player.id), isBoard), tournament, team };
+      }),
+      total: visible.length,
       page: request.page,
       limit: request.limit,
     };
@@ -525,21 +627,45 @@ function rosterEntryNotFound(): AppError {
   return new AppError(BASEBALL_ERRORS.ROSTER_ENTRY_NOT_FOUND, HttpStatus.NOT_FOUND);
 }
 
-function rejectionOf(reason: string, now: Date, actorId: string): RosterDecisionData {
-  return { status: ROSTER_DECISIONS.REJECTED, resolvedAt: now, resolvedBy: actorId, reason };
+/** The status a change needs: a decision takes a `proposed` entry, a release an `approved` one. */
+function statusBefore(input: ChangeRosterEntryStatusInput): RosterEntryStatus {
+  return input.status === ROSTER_STATUS_CHANGES.RELEASED
+    ? ROSTER_ENTRY_STATUSES.APPROVED
+    : ROSTER_ENTRY_STATUSES.PROPOSED;
 }
 
-/** The audit entry of a decision: the changed fields and, for an approval, whether a CURP exception was used. */
-function decisionAudit(entry: RosterEntryRecord, data: RosterDecisionData, context: AuditContext): AuditLogEntry {
-  const approved = data.status === ROSTER_DECISIONS.APPROVED;
-  const exception = approved && data.curpExceptionReason !== undefined;
-  return {
-    action: approved ? BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_APPROVED : BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_REJECTED,
+/**
+ * The audit entry of a status change: the changed fields and, for an approval, whether a CURP exception
+ * was used. Never the text of a reason.
+ */
+function statusChangeAudit(
+  entry: RosterEntryRecord,
+  data: RosterStatusChangeData,
+  context: AuditContext,
+): AuditLogEntry {
+  const base = {
     ...auditContextFields(context),
     organizationId: entry.leagueId,
     entityType: ROSTER_ENTRY_ENTITY_TYPE,
     entityId: entry.id,
-    changedFields: approved ? ['status', ...(exception ? ['curpExceptionReason'] : [])] : ['status', 'reason'],
-    ...(approved ? { reason: exception ? APPROVAL_REASONS.CURP_EXCEPTION : APPROVAL_REASONS.WITH_CURP } : {}),
   };
+  switch (data.status) {
+    case ROSTER_STATUS_CHANGES.APPROVED: {
+      const exception = data.curpExceptionReason !== undefined;
+      return {
+        ...base,
+        action: BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_APPROVED,
+        changedFields: ['status', 'from', ...(exception ? ['curpExceptionReason'] : [])],
+        reason: exception ? APPROVAL_REASONS.CURP_EXCEPTION : APPROVAL_REASONS.WITH_CURP,
+      };
+    }
+    case ROSTER_STATUS_CHANGES.REJECTED:
+      return { ...base, action: BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_REJECTED, changedFields: ['status', 'reason'] };
+    case ROSTER_STATUS_CHANGES.RELEASED:
+      return {
+        ...base,
+        action: BASEBALL_AUDIT_ACTIONS.ROSTER_ENTRY_RELEASED,
+        changedFields: ['status', 'reason', 'to'],
+      };
+  }
 }

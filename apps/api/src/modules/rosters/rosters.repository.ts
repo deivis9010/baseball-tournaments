@@ -4,16 +4,29 @@ import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { type ClientSession, type Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { CreateRosterEntryData, RosterDecisionData, RosterEntryRecord } from './rosters.types';
+import type { CreateRosterEntryData, RosterEntryRecord, RosterStatusChangeData } from './rosters.types';
 import { RosterEntry, type RosterEntryStored } from './schemas/roster-entry.schema';
 
 /**
  * The filter of the entries that name their player to a manager: the query form of
- * `isRosterPlayerHidden` (linked by CURP and not approved → hidden), so what the API shows and what it
+ * `isRosterPlayerHidden` (linked by CURP and never approved → hidden), so what the API shows and what it
  * lets a manager touch follow one rule. `sanitizeFilter` walks into `$or` by itself.
  */
-export const NAMED_TO_MANAGERS: { $or: [{ linkedByCurp: false }, { status: RosterEntryStatus }] } = {
-  $or: [{ linkedByCurp: false }, { status: ROSTER_ENTRY_STATUSES.APPROVED }],
+export const NAMED_TO_MANAGERS: {
+  $or: [{ linkedByCurp: false }, { status: RosterEntryStatus }, { status: RosterEntryStatus }];
+} = {
+  $or: [
+    { linkedByCurp: false },
+    { status: ROSTER_ENTRY_STATUSES.APPROVED },
+    { status: ROSTER_ENTRY_STATUSES.RELEASED },
+  ],
+};
+
+/** The status an entry must have for each change: a decision takes a `proposed` one, a release an `approved` one. */
+const STATUS_BEFORE: Record<RosterStatusChangeData['status'], RosterEntryStatus> = {
+  approved: ROSTER_ENTRY_STATUSES.PROPOSED,
+  rejected: ROSTER_ENTRY_STATUSES.PROPOSED,
+  released: ROSTER_ENTRY_STATUSES.APPROVED,
 };
 
 /** Roster order: by number, `_id` (proposal order) between equal numbers, so pages never overlap or skip. */
@@ -137,21 +150,22 @@ export class RostersRepository {
   }
 
   /**
-   * Writes the board's decision on a `proposed` entry with this revision, and adds one to it. `null` when
-   * the entry is no longer `proposed` or has another revision (the caller read it in the same
-   * transaction, so it decides which). A second approved number → `DuplicateKeyError`.
+   * Writes a status change on the entry with this revision, and adds one to it: a decision on a
+   * `proposed` entry, a release on an `approved` one (`STATUS_BEFORE`). Only an approved entry stays
+   * active. `null` when the entry no longer has that status or has another revision (the caller read it
+   * in the same transaction, so it decides which). A second approved number → `DuplicateKeyError`.
    */
-  async decide(
+  async changeStatus(
     leagueId: string,
     id: string,
     revision: number,
-    data: RosterDecisionData,
+    data: RosterStatusChangeData,
     session?: ClientSession,
   ): Promise<RosterEntryRecord | null> {
     try {
       const updated = await this.rosterEntryModel
         .findOneAndUpdate(
-          { _id: id, leagueId, revision, status: ROSTER_ENTRY_STATUSES.PROPOSED },
+          { _id: id, leagueId, revision, status: STATUS_BEFORE[data.status] },
           {
             $set: { ...data, active: data.status === ROSTER_ENTRY_STATUSES.APPROVED },
             $inc: { revision: 1 },
@@ -204,6 +218,10 @@ export function toRosterEntryRecord(stored: RosterEntryStored): RosterEntryRecor
     ...(stored.resolvedBy === undefined ? {} : { resolvedBy: stored.resolvedBy.toHexString() }),
     ...(stored.reason === undefined ? {} : { reason: stored.reason }),
     ...(stored.curpExceptionReason === undefined ? {} : { curpExceptionReason: stored.curpExceptionReason }),
+    ...(stored.from === undefined ? {} : { from: stored.from }),
+    ...(stored.to === undefined ? {} : { to: stored.to }),
+    ...(stored.releasedAt === undefined ? {} : { releasedAt: stored.releasedAt }),
+    ...(stored.releasedBy === undefined ? {} : { releasedBy: stored.releasedBy.toHexString() }),
     revision: stored.revision,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,

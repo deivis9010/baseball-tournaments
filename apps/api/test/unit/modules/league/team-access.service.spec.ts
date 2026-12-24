@@ -85,6 +85,28 @@ describe('TeamAccessService', () => {
     });
   });
 
+  describe('canReadEveryTeam', () => {
+    it('is true for a board member, a scorer of the league and a super admin', () => {
+      expect(service.canReadEveryTeam(userWith([membership({ role: 'board', scope: undefined })]), LEAGUE_ID)).toBe(
+        true,
+      );
+      expect(service.canReadEveryTeam(userWith([membership({ role: 'scorer', scope: undefined })]), LEAGUE_ID)).toBe(
+        true,
+      );
+      expect(service.canReadEveryTeam(userWith([], true), LEAGUE_ID)).toBe(true);
+    });
+
+    it('is false for a manager and for a scorer of another league', () => {
+      expect(service.canReadEveryTeam(userWith([membership()]), LEAGUE_ID)).toBe(false);
+      expect(
+        service.canReadEveryTeam(
+          userWith([membership({ role: 'scorer', scope: undefined, organizationId: OTHER_LEAGUE_ID })]),
+          LEAGUE_ID,
+        ),
+      ).toBe(false);
+    });
+  });
+
   describe('assertCanManageTeam', () => {
     it('lets a manager act on its own team, whatever the case of the id', () => {
       expect(() => {

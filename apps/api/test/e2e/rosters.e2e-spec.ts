@@ -900,9 +900,10 @@ describe('Roster entries (e2e)', () => {
     });
   });
 
-  it('writes neither the rejection reason nor the CURP exception reason to the logs or the audit log', async () => {
+  it('writes no rejection, release or CURP exception reason to the logs or the audit log', async () => {
     const exception = 'Fake exception text: paperwork pending';
     const rejection = 'Fake rejection text: form unsigned';
+    const release = 'Fake release text: moved away';
     const approved = idOf((await propose(entryA, existing(await createPlayer(), 1))).body as unknown);
     const rejected = idOf((await propose(entryA, existing(await createPlayer(), 2))).body as unknown);
     lines.length = 0;
@@ -918,14 +919,19 @@ describe('Roster entries (e2e)', () => {
         revision: 1,
         reason: rejection,
       }),
+      await send('patch', `${rosterOf(entryA)}/${approved}/status`, {
+        status: 'released',
+        revision: 2,
+        reason: release,
+      }),
     ];
     await flushLogs();
 
-    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
     expect(lines.join('\n')).toContain('roster-entries');
-    expect(lines.join('\n')).not.toMatch(/Fake exception text|Fake rejection text/);
+    expect(lines.join('\n')).not.toMatch(/Fake exception text|Fake rejection text|Fake release text/);
     const audit = JSON.stringify(await auditLogModel.find().lean().exec());
-    expect(audit).not.toMatch(/Fake exception text|Fake rejection text/);
+    expect(audit).not.toMatch(/Fake exception text|Fake rejection text|Fake release text/);
   });
 
   it('writes no CURP to the logs, the audit log or an error, whatever the answer', async () => {

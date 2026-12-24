@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   ACTIVE_ROSTER_ENTRY_STATUSES,
+  type ChangeRosterEntryStatusRequest,
   type DecideRosterEntryRequest,
   isRosterPlayerHidden,
   ROSTER_DECISIONS,
@@ -11,6 +12,7 @@ import {
   ROSTER_ENTRY_STATUSES,
   ROSTER_LIMITS,
   ROSTER_PLAYER_SOURCES,
+  ROSTER_STATUS_CHANGES,
 } from '../../src/baseball/index.js';
 
 describe('ROSTER_ENTRY_STATUSES', () => {
@@ -90,6 +92,11 @@ describe('roster decisions', () => {
     expectTypeOf<{ status: 'rejected'; revision: 1 }>().not.toExtend<DecideRosterEntryRequest>();
     expectTypeOf<{ status: 'approved'; revision: 1 }>().toExtend<DecideRosterEntryRequest>();
   });
+
+  it('asks a reason of a release', () => {
+    expectTypeOf<{ status: 'released'; revision: 1 }>().not.toExtend<ChangeRosterEntryStatusRequest>();
+    expectTypeOf<{ status: 'released'; revision: 1; reason: 'x' }>().toExtend<ChangeRosterEntryStatusRequest>();
+  });
 });
 
 describe('isRosterPlayerHidden', () => {
@@ -97,8 +104,16 @@ describe('isRosterPlayerHidden', () => {
     [true, 'proposed', true],
     [true, 'rejected', true],
     [true, 'approved', false],
+    [true, 'released', false],
     [false, 'proposed', false],
+    [false, 'released', false],
   ] as const)('linkedByCurp %s and %s → hidden %s', (linkedByCurp, status, hidden) => {
     expect(isRosterPlayerHidden({ linkedByCurp, status })).toBe(hidden);
+  });
+});
+
+describe('ROSTER_STATUS_CHANGES', () => {
+  it('holds the decisions and the release', () => {
+    expect(Object.values(ROSTER_STATUS_CHANGES)).toEqual(['approved', 'rejected', 'released']);
   });
 });

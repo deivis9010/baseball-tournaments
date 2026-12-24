@@ -22,10 +22,10 @@ import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-resp
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
-import { OrganizationAdmin, OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
+import { OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
-import { DecideRosterEntryDto, toDecideRosterEntryInput } from './dto/decide-roster-entry.dto';
+import { ChangeRosterEntryStatusDto, toChangeRosterEntryStatusInput } from './dto/change-roster-entry-status.dto';
 import { ProposeRosterEntryDto, toProposeRosterEntryInput } from './dto/propose-roster-entry.dto';
 import {
   ProposedRosterEntryResponseDto,
@@ -58,8 +58,9 @@ const UNAUTHENTICATED = 'UNAUTHENTICATED: missing, invalid, expired or revoked a
  * `/api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries`.
  * HTTP only: it maps the DTO to the service input, passes the caller (for the team scope) and the audit
  * context, and maps views to responses. The board and managers propose, and board, scorers and managers
- * read (`@OrganizationRoles`); only the board decides (`@OrganizationAdmin()`). The service narrows a
- * manager to its own teams (403 otherwise). Answers
+ * read, and the board and managers change the status (`@OrganizationRoles`; a scorer never does). The
+ * service keeps the decisions (approve, reject) to the board and narrows a manager to releasing its own
+ * teams' entries (403 otherwise). Answers
  * `Cache-Control: no-store`: an answer may hold the names of players not approved yet.
  */
 @ApiTags('rosters')
@@ -134,43 +135,48 @@ export class RostersController {
   }
 
   @Patch(':id/status')
-  @OrganizationAdmin()
+  @OrganizationRoles(LEAGUE_ROLES.BOARD, LEAGUE_ROLES.MANAGER)
   @Header('Cache-Control', 'no-store')
   @ApiParam({ name: 'id', description: 'ObjectId of the roster entry.' })
-  @ApiOkResponse({ type: RosterEntryResponseDto, description: 'The entry `approved` or `rejected`.' })
+  @ApiOkResponse({ type: RosterEntryResponseDto, description: 'The entry `approved`, `rejected` or `released`.' })
   @ApiBadRequestResponse({
     description:
-      `${VALIDATION_FAILED} A rejection without \`reason\` → \`requiredToReject\`; \`reason\` on an approval or ` +
-      '`curpExceptionReason` on a rejection → `notForDecision`.',
+      `${VALIDATION_FAILED} A rejection without \`reason\` → \`requiredToReject\`, a release without one → ` +
+      '`requiredToRelease`; `reason` on an approval or `curpExceptionReason` on a rejection or release → `notForDecision`.',
   })
-  @ApiForbiddenResponse({ description: 'FORBIDDEN: no admin role in this organization. PASSWORD_CHANGE_REQUIRED.' })
+  @ApiForbiddenResponse({
+    description:
+      'FORBIDDEN: neither board nor manager; a manager approving or rejecting; a manager of another team. ' +
+      'PASSWORD_CHANGE_REQUIRED.',
+  })
   @ApiNotFoundResponse({
     description: `${NOT_FOUND} ROSTER_ENTRY_NOT_FOUND: no entry with this id in this team entry. ORGANIZATION_NOT_FOUND.`,
   })
   @ApiConflictResponse({
     description:
-      'ROSTER_ENTRY_REVISION_CONFLICT, ROSTER_STATUS_TRANSITION_INVALID (not `proposed`), TOURNAMENT_CLOSED, ' +
+      'ROSTER_ENTRY_REVISION_CONFLICT, ROSTER_STATUS_TRANSITION_INVALID (a decision of an entry not `proposed`, ' +
+      'a release of one not `approved`), TOURNAMENT_CLOSED, ' +
       'ROSTER_CURP_REQUIRED, ROSTER_NUMBER_TAKEN, ROSTER_TRANSFER_LIMIT_REACHED, ROSTER_ONE_CATEGORY_PER_SEASON, ' +
       'ROSTER_PLAYER_ALREADY_REGISTERED.',
   })
-  async decide(
+  async changeStatus(
     @CurrentOrganizationId() organizationId: string,
     @CurrentUser() user: AuthenticatedUser,
     @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
     @Param('teamEntryId', ParseObjectIdPipe) teamEntryId: string,
     @Param('id', ParseObjectIdPipe) id: string,
-    @Body() dto: DecideRosterEntryDto,
+    @Body() dto: ChangeRosterEntryStatusDto,
     @Req() req: AuthRequest,
   ): Promise<RosterEntryResponse> {
-    const decided = await this.rosters.decide(
+    const changed = await this.rosters.changeStatus(
       organizationId,
       tournamentId,
       teamEntryId,
       id,
-      toDecideRosterEntryInput(dto),
+      toChangeRosterEntryStatusInput(dto),
       user,
       auditContextOf(user, req),
     );
-    return toRosterEntryResponse(decided);
+    return toRosterEntryResponse(changed);
   }
 }

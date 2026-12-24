@@ -1,8 +1,9 @@
 import {
-  type DecideRosterEntryRequest,
+  type ChangeRosterEntryStatusRequest,
   ROSTER_DECISIONS,
   ROSTER_REASON_LIMITS,
-  type RosterDecision,
+  ROSTER_STATUS_CHANGES,
+  type RosterStatusChange,
 } from '@baseball-tournaments/contracts/baseball';
 import { ERROR_CODES, type ValidationErrorDetails } from '@baseball-tournaments/contracts/core';
 import { HttpStatus } from '@nestjs/common';
@@ -12,25 +13,32 @@ import { AppError } from '../../../common/errors/app-error';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
-import { type DecideRosterEntryInput, FIRST_ROSTER_ENTRY_REVISION } from '../rosters.types';
+import { type ChangeRosterEntryStatusInput, FIRST_ROSTER_ENTRY_REVISION } from '../rosters.types';
 
 /** Constraint of `reason` on a rejection without one. */
 export const REQUIRED_TO_REJECT = 'requiredToReject';
 
-/** Constraint of a field the decision does not take (`reason` on an approval, the exception on a rejection). */
+/** Constraint of `reason` on a release without one. */
+export const REQUIRED_TO_RELEASE = 'requiredToRelease';
+
+/**
+ * Constraint of a field the status change does not take (`reason` on an approval, the exception on a
+ * rejection or a release).
+ */
 export const NOT_FOR_DECISION = 'notForDecision';
 
 const REASON_DESCRIPTION = 'Trimmed, 1–300 characters. Must not hold personal data (CURP, phones, addresses).';
 
 /**
- * Body of `PATCH .../roster-entries/:id/status` (board). The types and lengths are checked here; which
- * field goes with which decision is checked by `toDecideRosterEntryInput`, and the roster rules by the
+ * Body of `PATCH .../roster-entries/:id/status`: the board's decision (approve, reject) or a release
+ * (board or the team's manager). The types and lengths are checked here; which field goes with which
+ * status is checked by `toChangeRosterEntryStatusInput`, and who may do it and the roster rules by the
  * service.
  */
-export class DecideRosterEntryDto {
-  @ApiProperty({ enum: Object.values(ROSTER_DECISIONS) })
-  @IsIn(Object.values(ROSTER_DECISIONS))
-  readonly status!: RosterDecision;
+export class ChangeRosterEntryStatusDto {
+  @ApiProperty({ enum: Object.values(ROSTER_STATUS_CHANGES) })
+  @IsIn(Object.values(ROSTER_STATUS_CHANGES))
+  readonly status!: RosterStatusChange;
 
   @ApiProperty({
     type: 'integer',
@@ -43,7 +51,7 @@ export class DecideRosterEntryDto {
 
   @ApiPropertyOptional({
     maxLength: ROSTER_REASON_LIMITS.maxLength,
-    description: `Why it is rejected, shown to the team. Required to reject. ${REASON_DESCRIPTION}`,
+    description: `Why it is rejected or released, shown to the team. Required for both. ${REASON_DESCRIPTION}`,
   })
   @IsOptionalButNotNull()
   @Trim()
@@ -65,10 +73,11 @@ export class DecideRosterEntryDto {
 }
 
 /**
- * The service input of a validated body. A rejection without `reason` → 400 `requiredToReject`; `reason`
- * on an approval or `curpExceptionReason` on a rejection → 400 `notForDecision`.
+ * The service input of a validated body. A rejection without `reason` → 400 `requiredToReject`, a release
+ * without one → 400 `requiredToRelease`; `reason` on an approval, or `curpExceptionReason` on a rejection
+ * or a release → 400 `notForDecision`.
  */
-export function toDecideRosterEntryInput(dto: DecideRosterEntryDto): DecideRosterEntryInput {
+export function toChangeRosterEntryStatusInput(dto: ChangeRosterEntryStatusDto): ChangeRosterEntryStatusInput {
   if (dto.status === ROSTER_DECISIONS.APPROVED) {
     if (dto.reason !== undefined) throw invalidField('reason', NOT_FOR_DECISION);
     return {
@@ -78,11 +87,15 @@ export function toDecideRosterEntryInput(dto: DecideRosterEntryDto): DecideRoste
     };
   }
   if (dto.curpExceptionReason !== undefined) throw invalidField('curpExceptionReason', NOT_FOR_DECISION);
-  if (dto.reason === undefined) throw invalidField('reason', REQUIRED_TO_REJECT);
+  if (dto.status === ROSTER_DECISIONS.REJECTED) {
+    if (dto.reason === undefined) throw invalidField('reason', REQUIRED_TO_REJECT);
+    return { status: dto.status, revision: dto.revision, reason: dto.reason };
+  }
+  if (dto.reason === undefined) throw invalidField('reason', REQUIRED_TO_RELEASE);
   return { status: dto.status, revision: dto.revision, reason: dto.reason };
 }
 
-function invalidField(field: keyof DecideRosterEntryRequest, constraint: string): AppError {
+function invalidField(field: keyof ChangeRosterEntryStatusRequest, constraint: string): AppError {
   const details: ValidationErrorDetails = { fields: [{ field, constraints: [constraint] }] };
   return new AppError(ERROR_CODES.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, details);
 }

@@ -1,4 +1,5 @@
 import {
+  CALENDAR_DATE_PATTERN,
   PLAYER_POSITIONS,
   type PlayerPosition,
   ROSTER_ENTRY_STATUSES,
@@ -23,9 +24,13 @@ const isInteger = { validator: Number.isInteger, message: '{PATH} must be an int
  *
  * `active` is `true` for `proposed` and `approved`, `false` otherwise; it drives the unique "one team per
  * tournament" index. `proposedAt`/`proposedBy` record the proposal (the date that counts for the
- * deadline); `resolvedAt` and `resolvedBy` come with the board's decision, `reason` with a rejection (the
- * text the board writes for the team) and `curpExceptionReason` with an approval of a player without a
- * CURP (board only). `revision` grows with every decision; a decision sends the one it read.
+ * deadline); `resolvedAt` and `resolvedBy` come with the board's decision, `reason` with a rejection or a
+ * release (the text the board or the manager writes for the team; an entry has at most one, since both
+ * statuses are final) and `curpExceptionReason` with an approval of a player without a CURP (board only).
+ * `from` is the league date (`YYYY-MM-DD`, `America/Merida`) of the approval and `to` the one of the
+ * release, stored as strings like the tournament dates; `releasedAt`/`releasedBy` record the release.
+ * Entries approved before `from` existed have none (no backfill). `revision` grows with every status
+ * change; a change sends the one it read.
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -100,6 +105,18 @@ export class RosterEntry {
 
   @Prop({ type: String, maxlength: ROSTER_REASON_LIMITS.maxLength })
   curpExceptionReason?: string;
+
+  @Prop({ type: String, match: CALENDAR_DATE_PATTERN })
+  from?: string;
+
+  @Prop({ type: String, match: CALENDAR_DATE_PATTERN })
+  to?: string;
+
+  @Prop({ type: Date })
+  releasedAt?: Date;
+
+  @Prop({ type: SchemaTypes.ObjectId })
+  releasedBy?: Types.ObjectId;
 
   @Prop({ type: Number, required: true, default: FIRST_ROSTER_ENTRY_REVISION })
   revision!: number;

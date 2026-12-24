@@ -72,11 +72,14 @@ export {
   ROSTER_LIMITS,
   ROSTER_PLAYER_SOURCES,
   ROSTER_REASON_LIMITS,
+  ROSTER_STATUS_CHANGES,
 } from './rosters.js';
 export type {
+  ChangeRosterEntryStatusRequest,
   DecideRosterEntryRequest,
   NewRosterPlayer,
   PlayerPosition,
+  PlayerRosterHistoryItem,
   ProposedRosterEntryResponse,
   ProposeExistingPlayerRequest,
   ProposeNewPlayerRequest,
@@ -88,6 +91,8 @@ export type {
   RosterEntryStatus,
   RosterPlayerRegisteredDetails,
   RosterPlayerSource,
+  RosterStatusChange,
+  ReleaseRosterEntryRequest,
 } from './rosters.js';
 export { LEAGUE_ROLES, LEAGUE_SCOPE_TYPES } from './roles.js';
 export type { LeagueMembership, LeagueRole, LeagueScopeType } from './roles.js';

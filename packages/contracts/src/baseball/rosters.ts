@@ -4,7 +4,8 @@ import type { ErrorDetails } from '../core/index.js';
  * Status of a roster entry (a player on a team's roster for one tournament). Stable lowercase values:
  * they are stored, so a value is never renamed. A manager or the board proposes (`proposed`); the board
  * approves or rejects; `released` ends an entry; `provisional` comes with the score sheet (a player who
- * played without being on the roster). `proposed`, `approved` and `rejected` are written today.
+ * played without being on the roster). Everything but `provisional` is written today; `rejected` and
+ * `released` are final.
  */
 export const ROSTER_ENTRY_STATUSES = {
   PROVISIONAL: 'provisional',
@@ -67,15 +68,29 @@ export const ROSTER_DECISIONS = {
 
 export type RosterDecision = (typeof ROSTER_DECISIONS)[keyof typeof ROSTER_DECISIONS];
 
+/** Every status `PATCH .../roster-entries/:id/status` sets: the board's decisions and a release. */
+export const ROSTER_STATUS_CHANGES = {
+  ...ROSTER_DECISIONS,
+  RELEASED: ROSTER_ENTRY_STATUSES.RELEASED,
+} as const;
+
+export type RosterStatusChange = (typeof ROSTER_STATUS_CHANGES)[keyof typeof ROSTER_STATUS_CHANGES];
+
 /**
- * Whether an entry hides its player from anyone but the board: linked by CURP and not approved yet. The
- * one rule for both what the API shows and what it lets a manager touch.
+ * Whether an entry hides its player from anyone but the board: linked by CURP and never approved
+ * (`proposed` or `rejected`). An approved entry named the player to the team already, so it stays named
+ * once released (`released` only follows `approved`). The one rule for both what the API shows and what
+ * it lets a manager touch.
  */
 export function isRosterPlayerHidden(entry: {
   readonly linkedByCurp: boolean;
   readonly status: RosterEntryStatus;
 }): boolean {
-  return entry.linkedByCurp && entry.status !== ROSTER_ENTRY_STATUSES.APPROVED;
+  return (
+    entry.linkedByCurp &&
+    entry.status !== ROSTER_ENTRY_STATUSES.APPROVED &&
+    entry.status !== ROSTER_ENTRY_STATUSES.RELEASED
+  );
 }
 
 /**
@@ -126,6 +141,12 @@ export interface RosterEntryResponse {
   readonly resolvedAt: string | null;
   /** Why the board rejected it, for the team; `null` otherwise. */
   readonly rejectionReason: string | null;
+  /** Why the entry was released, for the team; `null` otherwise. */
+  readonly releaseReason: string | null;
+  /** Calendar date `YYYY-MM-DD` (league time zone) the player joined the team: the approval; `null` before. */
+  readonly from: string | null;
+  /** Calendar date `YYYY-MM-DD` (league time zone) the player left the team: the release; `null` before. */
+  readonly to: string | null;
   /**
    * Why the board approved it without a CURP (an exception). Only the board receives it: `null` for
    * everyone else and for an entry approved with a CURP.
@@ -155,6 +176,26 @@ export type DecideRosterEntryRequest =
       readonly reason: string;
       readonly curpExceptionReason?: never;
     };
+
+/**
+ * Body of a release (`approved` → `released`): the board or a manager of the team, with the `revision` it
+ * read and the reason the team will see. A released entry is final.
+ */
+export interface ReleaseRosterEntryRequest {
+  readonly status: typeof ROSTER_ENTRY_STATUSES.RELEASED;
+  readonly revision: number;
+  readonly reason: string;
+  readonly curpExceptionReason?: never;
+}
+
+/** Body of `PATCH .../roster-entries/:id/status`: a decision of the board or a release. */
+export type ChangeRosterEntryStatusRequest = DecideRosterEntryRequest | ReleaseRosterEntryRequest;
+
+/** One entry of a player's roster history in the league: the entry with its tournament and team names. */
+export interface PlayerRosterHistoryItem extends RosterEntryResponse {
+  readonly tournament: { readonly id: string; readonly name: string };
+  readonly team: { readonly id: string; readonly name: string };
+}
 
 /** Answer of the propose endpoint: the entry and where its player came from. */
 export interface ProposedRosterEntryResponse extends RosterEntryResponse {
