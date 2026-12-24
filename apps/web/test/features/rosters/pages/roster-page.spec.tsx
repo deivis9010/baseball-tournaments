@@ -1,4 +1,5 @@
 import type {
+  DecideRosterEntryRequest,
   PlayerResponse,
   ProposedRosterEntryResponse,
   ProposeRosterEntryRequest,
@@ -36,6 +37,17 @@ const rostersApi = vi.hoisted(() => ({
         id: string,
         body: ProposeRosterEntryRequest,
       ) => Promise<ProposedRosterEntryResponse>
+    >(),
+  decideRosterEntry:
+    vi.fn<
+      (
+        client: unknown,
+        leagueId: string,
+        tournamentId: string,
+        teamEntryId: string,
+        id: string,
+        body: DecideRosterEntryRequest,
+      ) => Promise<RosterEntryResponse>
     >(),
 }));
 const entriesApi = vi.hoisted(() => ({
@@ -361,6 +373,140 @@ describe('roster page', () => {
     );
     await waitFor(() => {
       expect(screen.queryByText('Sin CURP')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('decisions', () => {
+    function decidedAs(status: 'approved' | 'rejected', extra: Partial<RosterEntryResponse> = {}) {
+      rostersApi.decideRosterEntry.mockImplementation((_client, _league, _tournament, _entry, id) => {
+        const current = roster.find((item) => item.id === id);
+        if (current === undefined) return Promise.reject(new ApiError({ status: 404, code: 'ROSTER_ENTRY_NOT_FOUND' }));
+        return Promise.resolve({ ...current, status, active: status === 'approved', revision: 2, ...extra });
+      });
+    }
+
+    function actionsOf(name: string) {
+      return screen.findByRole('group', { name: `Decidir sobre ${name}` });
+    }
+
+    it('lets the board approve a player with a CURP after confirming, and announces it', async () => {
+      decidedAs('approved');
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: 'Aprobar' }));
+      const panel = screen.getByRole('form', { name: '¿Aprobar a B Dos con el número 12?' });
+      expect(panel).toHaveFocus();
+      await user.click(within(panel).getByRole('button', { name: 'Sí, aprobar' }));
+
+      expect(await screen.findByText('Se aprobó a B Dos con el número 12.')).toBeInTheDocument();
+      expect(rostersApi.decideRosterEntry).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        FAKE_TEAM_ENTRY_ID,
+        'e2',
+        { status: 'approved', revision: 1 },
+      );
+      expect(screen.getByText('Aprobado')).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Decidir sobre B Dos' })).not.toBeInTheDocument();
+    });
+
+    it('asks the reason of an exception to approve a player without a CURP', async () => {
+      decidedAs('approved', { curpExceptionReason: 'Fake reason: in process' });
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('Jugador Prueba Uno')).getByRole('button', { name: 'Aprobar' }));
+      await user.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
+      const field = screen.getByLabelText('Motivo de la excepción (solo lo ve la directiva)');
+
+      expect(field).toHaveFocus();
+      expect(field).toHaveAccessibleDescription(/No escribas datos personales.*Escribe el motivo\./);
+      expect(rostersApi.decideRosterEntry).not.toHaveBeenCalled();
+      await user.type(field, ' Fake reason: in process ');
+      await user.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
+      expect(await screen.findByText('Aprobado sin CURP por excepción: Fake reason: in process')).toBeInTheDocument();
+      expect(rostersApi.decideRosterEntry).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        FAKE_TEAM_ENTRY_ID,
+        'e1',
+        { status: 'approved', revision: 1, curpExceptionReason: 'Fake reason: in process' },
+      );
+    });
+
+    it('rejects with the reason for the team and shows it', async () => {
+      decidedAs('rejected', { rejectionReason: 'Fake reason: missing form' });
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: 'Rechazar' }));
+      await user.type(screen.getByLabelText('Motivo del rechazo (lo verá el equipo)'), 'Fake reason: missing form');
+      await user.click(screen.getByRole('button', { name: 'Sí, rechazar' }));
+
+      expect(await screen.findByText('Se rechazó a B Dos. El equipo verá el motivo.')).toBeInTheDocument();
+      expect(screen.getByText('Motivo del rechazo: Fake reason: missing form')).toBeInTheDocument();
+      expect(screen.getByText('Rechazado')).toBeInTheDocument();
+    });
+
+    it('offers to reload the roster after someone else changed the proposal', async () => {
+      rostersApi.decideRosterEntry.mockRejectedValue(
+        new ApiError({ status: 409, code: 'ROSTER_ENTRY_REVISION_CONFLICT' }),
+      );
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: 'Aprobar' }));
+      await user.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
+      expect(await screen.findByText(/Alguien más cambió esta propuesta/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Recargar nómina' }));
+
+      await waitFor(() => {
+        expect(rostersApi.fetchAllRosterEntries).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('lets the board cancel a decision and hides the other actions meanwhile', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: 'Rechazar' }));
+
+      expect(screen.queryByRole('button', { name: 'Proponer jugador' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+      expect(screen.getByRole('button', { name: 'Proponer jugador' })).toBeInTheDocument();
+      expect(rostersApi.decideRosterEntry).not.toHaveBeenCalled();
+    });
+
+    it.each(['Aprobar', 'Rechazar'])('returns the focus to "%s" when the decision is cancelled', async (action) => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(within(await actionsOf('B Dos')).getByRole('button', { name: action }));
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      expect(
+        within(screen.getByRole('group', { name: 'Decidir sobre B Dos' })).getByRole('button', { name: action }),
+      ).toHaveFocus();
+    });
+
+    it('shows a manager the status and the reason of a rejection, without the board actions', async () => {
+      roster = [buildRosterEntry({ status: 'rejected', active: false, rejectionReason: 'Fake reason: duplicated' })];
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      expect(await screen.findByText('Motivo del rechazo: Fake reason: duplicated')).toBeInTheDocument();
+      expect(screen.getByText('Rechazado')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+    });
+
+    it('offers no decisions in a finished tournament', async () => {
+      tournament = buildTournament({ status: 'finished' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      expect(await screen.findByRole('list', { name: TITLE })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
     });
   });
 });

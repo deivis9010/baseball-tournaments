@@ -118,6 +118,9 @@ export const es = mergeMessages(coreEs, {
       'El jugador ya está en otro torneo de esta temporada y este torneo permite una sola categoría.',
     ROSTER_NUMBER_INVALID: 'El número debe ser un entero del 0 al 99.',
     ROSTER_NUMBER_TAKEN: 'Otro jugador del equipo ya usa ese número. Elige otro.',
+    ROSTER_ENTRY_REVISION_CONFLICT: 'Alguien más cambió esta propuesta. Recarga la nómina para ver cómo quedó.',
+    ROSTER_STATUS_TRANSITION_INVALID: 'Esta propuesta ya fue resuelta. Recarga la nómina para ver cómo quedó.',
+    ROSTER_CURP_REQUIRED: 'El jugador no tiene CURP: agrégala o escribe el motivo de la excepción para aprobarlo.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

@@ -29,6 +29,28 @@ export const rostersEs = {
     matchedByCurp:
       'Esa CURP ya estaba registrada en la liga: se propuso a {name}, el jugador que la tiene, con el número {number}.',
   },
+  decision: {
+    approve: 'Aprobar',
+    reject: 'Rechazar',
+    actionsFor: 'Decidir sobre {name}',
+    approveQuestion: '¿Aprobar a {name} con el número {number}?',
+    approveWithoutCurp:
+      '{name} no tiene CURP. Para aprobarlo sin ella, escribe el motivo de la excepción, o cancela y agrega la CURP primero.',
+    exceptionReason: 'Motivo de la excepción (solo lo ve la directiva)',
+    rejectQuestion: '¿Rechazar a {name}?',
+    rejectReason: 'Motivo del rechazo (lo verá el equipo)',
+    reasonHelp: 'Hasta {max} caracteres. No escribas datos personales: CURP, teléfonos ni direcciones.',
+    reasonRequired: 'Escribe el motivo.',
+    confirmApprove: 'Sí, aprobar',
+    confirmReject: 'Sí, rechazar',
+    saving: 'Guardando…',
+    cancel: 'Cancelar',
+    reload: 'Recargar nómina',
+    approved: 'Se aprobó a {name} con el número {number}.',
+    rejected: 'Se rechazó a {name}. El equipo verá el motivo.',
+  },
+  rejectionReason: 'Motivo del rechazo: {reason}',
+  curpException: 'Aprobado sin CURP por excepción: {reason}',
   status: {
     provisional: 'Provisional',
     proposed: 'Propuesto',

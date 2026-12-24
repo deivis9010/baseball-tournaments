@@ -31,6 +31,28 @@ export const rostersEn: RostersMessages = {
     matchedByCurp:
       'That CURP was already registered in the league: {name}, the player who has it, was proposed with number {number}.',
   },
+  decision: {
+    approve: 'Approve',
+    reject: 'Reject',
+    actionsFor: 'Decide on {name}',
+    approveQuestion: 'Approve {name} with number {number}?',
+    approveWithoutCurp:
+      '{name} has no CURP. To approve them without it, write the reason for the exception, or cancel and add the CURP first.',
+    exceptionReason: 'Reason for the exception (only the board sees it)',
+    rejectQuestion: 'Reject {name}?',
+    rejectReason: 'Reason for the rejection (the team will see it)',
+    reasonHelp: 'Up to {max} characters. Do not write personal data: CURP, phones or addresses.',
+    reasonRequired: 'Write the reason.',
+    confirmApprove: 'Yes, approve',
+    confirmReject: 'Yes, reject',
+    saving: 'Saving…',
+    cancel: 'Cancel',
+    reload: 'Reload roster',
+    approved: '{name} was approved with number {number}.',
+    rejected: '{name} was rejected. The team will see the reason.',
+  },
+  rejectionReason: 'Reason for the rejection: {reason}',
+  curpException: 'Approved without a CURP by exception: {reason}',
   status: {
     provisional: 'Provisional',
     proposed: 'Proposed',

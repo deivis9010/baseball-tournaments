@@ -88,14 +88,14 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ### Teams and players
 
-| Collection         | Main fields                                                                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `teams`            | name, slug, colors, active, logo                                                                                                                                                     |
-| `teamEntries`      | tournamentId, teamId, joinedOn, status (active); withdrawnOn and `disqualified` come with withdrawals                                                                                |
-| `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, rosterRevision, photoId, photoConsent, mergedInto                                                 |
-| `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt, exception {reason, by}                                                                                           |
-| `privacyNotices`   | version, text, effectiveFrom                                                                                                                                                         |
-| `rosterEntries`    | seasonId, tournamentId, teamEntryId, teamId, playerId, number, positions[], status, active, linkedByCurp, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, revision, from, to |
+| Collection         | Main fields                                                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `teams`            | name, slug, colors, active, logo                                                                                                                                                                          |
+| `teamEntries`      | tournamentId, teamId, joinedOn, status (active); withdrawnOn and `disqualified` come with withdrawals                                                                                                     |
+| `players`          | firstName, lastName, normalizedName, bats (optional), throws (optional), revision, rosterRevision, photoId, photoConsent, mergedInto                                                                      |
+| `playerIdentities` | playerId, curpEncrypted, curpHash, noticeVersion, noticeAcceptedAt                                                                                                                                        |
+| `privacyNotices`   | version, text, effectiveFrom                                                                                                                                                                              |
+| `rosterEntries`    | seasonId, tournamentId, teamEntryId, teamId, playerId, number, positions[], status, active, linkedByCurp, proposedAt, proposedBy, resolvedAt, resolvedBy, reason, curpExceptionReason, revision, from, to |
 
 - `teams.active`: a team is deactivated, never deleted. `logo` is deferred until there is file storage.
 - Team managers are not a collection: each one is a core membership `{ organizationId, userId, role: 'manager', scope: { type: 'team', id: teamId } }` (unique per account, league, role and scope), assigned by the board.
@@ -129,10 +129,16 @@ extraInningsThenCoin, maxExtraInnings}.
   points to that player. Until the entry is approved, the API names that player only to the board.
 - `rosterEntries.teamId`: copied from the team entry, so the manager check needs no extra read.
   `number`: integer 0–99. `positions`: distinct values of `PLAYER_POSITIONS`, at most 10. `revision`:
-  starts at 1 for the coming approve and release. `from`/`to` come with transfers. `proposedBy` is never
-  returned.
+  starts at 1 and grows with each decision of the board; a decision sends the one it read (an older one
+  → `409 ROSTER_ENTRY_REVISION_CONFLICT`). `from`/`to` come with transfers. `proposedBy` and
+  `resolvedBy` are never returned.
+- `rosterEntries.resolvedAt` / `resolvedBy`: when and which board member approved or rejected it.
+  `reason`: the reason of a rejection, written by the board for the team (1–300 characters, no personal
+  data), returned as `rejectionReason`. `curpExceptionReason`: why a player without a CURP was approved
+  (same limits), returned only to the board; it is stored on the entry, not on the identity, because the
+  exception is a decision about this roster and the player still has no CURP.
 - `playerIdentities` is a separate collection so no ordinary query loads the CURP. At most one per player;
-  `exception` is deferred until board exceptions exist.
+  the board's CURP exception lives on the roster entry (`curpExceptionReason`), not here.
 - `playerIdentities.curpEncrypted`: the normalized CURP, encrypted with the AAD
   `player-identity:<leagueId>:<playerId>` (the lowercase ids of the stored player, never the text of the
   route), so copied to another document it does not decrypt. `curpHash`: its

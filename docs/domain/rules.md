@@ -24,7 +24,8 @@ Everything here is configurable per tournament unless it says otherwise. **[D]**
   privacy notice accepted). The player, its identity and the roster entry are written in one transaction.
 - **A new player whose CURP is already in the league is linked to the player who has it**: no duplicate
   is created, the entry is stored with `linkedByCurp`, and the answer says so (`playerSource:
-matchedByCurp`). Only the board sees who that player is; see [CURP privacy](#curp-privacy).
+matchedByCurp`). Only the board sees who that player is until it approves the entry; see
+  [CURP privacy](#curp-privacy).
 - The number is an integer 0–99, unique among the team's active entries (`409 ROSTER_NUMBER_TAKEN`). It
   is checked before the CURP is looked up, so a taken number answers the same whoever the CURP belongs to.
   Order of the checks: number 0–99 and CURP format/notice (400), tournament and entry (404), team scope
@@ -46,6 +47,32 @@ matchedByCurp`). Only the board sees who that player is; see [CURP privacy](#cur
 - Audit: `rosterEntry.proposed` with `reason` `existing` / `created` / `matchedByCurp`; a proposal of a new
   player with a CURP that ends in a 409 records `rosterEntry.proposalRejected` (see CURP privacy). Never a
   CURP or its fingerprint in logs, audit or error details.
+
+### Board decisions [D] (built)
+
+- Only the board (or a super admin) approves or rejects a `proposed` entry, in place on the roster
+  (`PATCH .../roster-entries/:id/status`), while the tournament is `draft` or `active`
+  (`409 TOURNAMENT_CLOSED` otherwise). Managers and scorers get `403`; an entry of another team entry or
+  league answers `404 ROSTER_ENTRY_NOT_FOUND`.
+- Each decision sends the `revision` it read: an older one → `409 ROSTER_ENTRY_REVISION_CONFLICT` (the
+  screen offers to reload); an entry that is no longer `proposed` → `409 ROSTER_STATUS_TRANSITION_INVALID`.
+  No other transition exists yet (release comes later).
+- **Approve:** the player needs a CURP, or the board writes the reason of an exception
+  (`409 ROSTER_CURP_REQUIRED` otherwise); the exception is stored on the entry and only the board sees
+  its text. The rules are checked again, because the state may have changed since the proposal
+  (transfers, one category per season), and the number must be free among the team's approved players
+  (`409 ROSTER_NUMBER_TAKEN`; the unique index of approved numbers is the last barrier). The decision locks
+  the tournament and the player like a proposal, so it serializes with proposals and other decisions.
+- **Reject:** needs a reason for the team; the entry becomes `rejected` (inactive), so the player is free
+  for another team and the entry does not count as a team change.
+- **Who sees the reasons:** the reason of a rejection is written for the team, so everyone who reads the
+  roster sees it (board, scorers, the team's managers). The reason of a CURP exception is board only.
+  Both are short texts (1–300 characters) and the screen asks not to write personal data in them; the
+  audit entries (`rosterEntry.approved` with `reason` `withCurp` / `curpException`, `rosterEntry.rejected`)
+  name the changed fields, never the texts.
+- **Roster deadline:** not applied to decisions. Rules say the proposal date counts, not the approval
+  date, and there is no deadline for additions yet; the deadline belongs to the score sheet flow
+  (provisional players), which is not built.
 
 ### Settings
 
@@ -258,7 +285,12 @@ cancelled; a postponed game stays pending for rescheduling.
   (the search by CURP is board only and audited):
   - A new player whose CURP is already registered is linked to that player, but for anyone except the
     board the answer and the roster show "Jugador existente de la liga (pendiente de aprobación)" with no
-    id or name (`playerId: null`, `player: null`) until the board approves the entry.
+    id or name (`playerId: null`, `player: null`) until the board approves the entry. Once approved, the
+    team sees the player like any other on its roster, and its managers may act on it (for example save
+    a first CURP). A rejected linked entry stays hidden.
+  - One rule decides both what is shown and what a manager may touch: `isRosterPlayerHidden` in the
+    contracts (linked by CURP and not approved), used by the API's redaction, and its query form
+    `NAMED_TO_MANAGERS`, used by the manager's access to a player.
   - A taken number is checked before the CURP, so it answers the same for any CURP.
   - The hidden player is like any foreign player on every route a manager reaches: saving its CURP
     answers `403 FORBIDDEN` (an entry linked by CURP gives the manager no access to the player until it
@@ -274,8 +306,8 @@ cancelled; a postponed game stays pending for rescheduling.
     not the board, and `playerIdentity.setRejected` (player); `reason` the code, the actor, never the
     CURP. Proposals have their own limit of 120 per client in 15 minutes (a board captures whole rosters,
     and managers may share a field Wi-Fi or carrier NAT); saving a CURP, 30 per client in 15 minutes.
-  - A manager who types somebody else's CURP to claim that player is stopped by the board's approval
-    (task 10): the board sees the linked player and the `linkedByCurp` mark before approving.
+  - A manager who types somebody else's CURP to claim that player is stopped by the board's approval:
+    the board sees the linked player, its other entries and the `linkedByCurp` mark before approving.
 - **[P]** The CURP of a minor (under 18 today, in the league's time zone, by the birth date in the CURP)
   is rejected and not stored until the league confirms how a parent or guardian gives consent.
   Leagues do not store a time zone yet: `America/Merida` applies to all (`LEAGUE_TIME_ZONE` in the

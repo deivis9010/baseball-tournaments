@@ -103,7 +103,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - PR3 (tasks 7–11): team entries, the manager's team, roster proposals, approvals and releases.
     Task 9 built (not committed): the board or the team's manager proposes players (existing, or new with
     an optional CURP that links to the league's player when it already exists) and reads the roster.
-    Browser steps in [manual testing](guides/manual-testing.md) 4.13; approvals come in task 10.
+    Browser steps in [manual testing](guides/manual-testing.md) 4.13. Task 10 built (not committed): the
+    board approves (CURP or a written exception) or rejects (reason for the team) each proposal; an
+    approved entry linked by CURP names its player to the team. Browser steps in 4.14.
 
 ## Pending (deferred on purpose)
 

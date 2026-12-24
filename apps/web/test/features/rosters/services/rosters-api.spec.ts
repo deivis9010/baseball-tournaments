@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
+  decideRosterEntry,
   fetchAllRosterEntries,
   isRosterEntryResponse,
   proposeRosterEntry,
@@ -45,6 +46,8 @@ describe('rosters api', () => {
       ['a hidden player with an id', { playerId: 'x', player: null }],
       ['a player id without its player', { playerId: null }],
       ['no linkedByCurp', { linkedByCurp: undefined }],
+      ['no revision', { revision: undefined }],
+      ['a rejection reason that is not text', { rejectionReason: 1 }],
     ])('rejects %s', (_case, overrides) => {
       const value: unknown = { ...buildRosterEntry(), ...overrides };
 
@@ -104,5 +107,34 @@ describe('rosters api', () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  it('patches the decision on the entry and answers the decided entry', async () => {
+    const client = fakeClient(() => buildRosterEntry({ status: 'approved', revision: 2 }));
+    const body = { status: 'approved', revision: 1 } as const;
+
+    const decided = await decideRosterEntry(
+      client,
+      FAKE_ORGANIZATION_ID,
+      FAKE_TOURNAMENT_ID,
+      FAKE_TEAM_ENTRY_ID,
+      'entry/1',
+      body,
+    );
+
+    expect(decided).toMatchObject({ status: 'approved', revision: 2 });
+    expect(client.patch).toHaveBeenCalledWith(`${PATH}/entry%2F1/status`, { body });
+  });
+
+  it('rejects a malformed decided entry with UNEXPECTED_RESPONSE', async () => {
+    const client = fakeClient(() => ({}));
+
+    await expect(
+      decideRosterEntry(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_TEAM_ENTRY_ID, 'x', {
+        status: 'rejected',
+        revision: 1,
+        reason: 'Fake',
+      }),
+    ).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
   });
 });

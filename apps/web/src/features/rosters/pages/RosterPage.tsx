@@ -1,7 +1,9 @@
 import '../../../core/ui/list-page.css';
 
 import {
+  type DecideRosterEntryRequest,
   type ProposedRosterEntryResponse,
+  ROSTER_DECISIONS,
   type ProposeRosterEntryRequest,
   type RosterEntryResponse,
   type SetPlayerIdentityRequest,
@@ -33,9 +35,10 @@ import { fetchTournament } from '../../tournaments/services/tournaments-api';
 import { TOURNAMENT_ID_PARAM, tournamentTeamsPath } from '../../tournaments/tournament-labels';
 import { PLAYER_SEARCH_LIMIT, type PlayerSearchResult, ProposePlayerForm } from '../components/ProposePlayerForm';
 import { type RosterCurpTarget, RosterEntryItem } from '../components/RosterEntryItem';
+import { canManageLeague } from '../../leagues/use-can-manage-league';
 import { canProposeForTeam } from '../roster-access';
 import { TEAM_ENTRY_ID_PARAM } from '../roster-paths';
-import { fetchAllRosterEntries, proposeRosterEntry } from '../services/rosters-api';
+import { decideRosterEntry, fetchAllRosterEntries, proposeRosterEntry } from '../services/rosters-api';
 
 /** What the page loads: the tournament, the team entry and its roster. */
 interface RosterData {
@@ -90,7 +93,7 @@ export function RosterPage() {
   return (
     <Container>
       {state.status === 'loaded' ? (
-        <RosterView initial={state.data} />
+        <RosterView initial={state.data} onReload={retry} />
       ) : (
         <>
           <PageHeader tournamentId={tournamentId} title={t('rosters.titleLoading')} />
@@ -136,8 +139,8 @@ function PageHeader({ tournamentId, title, describedBy, children }: PageHeaderPr
   );
 }
 
-/** The loaded roster, the propose form and the "add CURP" form. */
-function RosterView({ initial }: { initial: RosterData }) {
+/** The loaded roster, the propose form, the "add CURP" form and the board's decisions. */
+function RosterView({ initial, onReload }: { initial: RosterData; onReload: () => void }) {
   const { t } = useTranslation();
   const league = useLeague();
   const { state: session } = useSession();
@@ -146,6 +149,7 @@ function RosterView({ initial }: { initial: RosterData }) {
   const [proposing, setProposing] = useState(false);
   const [curpFor, setCurpFor] = useState<RosterCurpTarget | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const curpHeadingId = useId();
@@ -160,6 +164,8 @@ function RosterView({ initial }: { initial: RosterData }) {
   const closed =
     tournament.status === TOURNAMENT_STATUSES.FINISHED || tournament.status === TOURNAMENT_STATUSES.CANCELLED;
   const canPropose = canWrite && !closed;
+  // Only the board decides, while the tournament is open; the API checks it again.
+  const canDecide = session.status === 'authenticated' && canManageLeague(session.me, league.id) && !closed;
   const title = t('rosters.title', { team: entry.team.name });
   const sorted = [...roster].sort(byNumber);
 
@@ -200,7 +206,20 @@ function RosterView({ initial }: { initial: RosterData }) {
     });
   }
 
-  const busy = proposing || curpFor !== null;
+  async function handleDecide(target: RosterEntryResponse, body: DecideRosterEntryRequest) {
+    const decided = await decideRosterEntry(apiClient, league.id, tournament.id, entry.id, target.id, body);
+    setRoster((current) => current.map((item) => (item.id === decided.id ? decided : item)));
+    setDeciding(false);
+    const name =
+      decided.player === null ? t('rosters.hiddenPlayer') : `${decided.player.firstName} ${decided.player.lastName}`;
+    setDone(
+      body.status === ROSTER_DECISIONS.APPROVED
+        ? { key: 'rosters.decision.approved', params: { name, number: decided.number } }
+        : { key: 'rosters.decision.rejected', params: { name } },
+    );
+  }
+
+  const busy = proposing || curpFor !== null || deciding;
 
   return (
     <>
@@ -261,6 +280,12 @@ function RosterView({ initial }: { initial: RosterData }) {
             <RosterEntryItem
               key={item.id}
               entry={item}
+              onDecide={canDecide && !proposing && curpFor === null ? handleDecide : undefined}
+              onReload={onReload}
+              onDeciding={(open) => {
+                if (open) setDone(null);
+                setDeciding(open);
+              }}
               onAddCurp={
                 canWrite && !busy
                   ? (target) => {

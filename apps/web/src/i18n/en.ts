@@ -110,5 +110,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       'The player is already in another tournament of this season, and this tournament allows one category only.',
     ROSTER_NUMBER_INVALID: 'The number must be a whole number from 0 to 99.',
     ROSTER_NUMBER_TAKEN: 'Another player of the team already wears that number. Choose another one.',
+    ROSTER_ENTRY_REVISION_CONFLICT: 'Someone else changed this proposal. Reload the roster to see how it is now.',
+    ROSTER_STATUS_TRANSITION_INVALID: 'This proposal was already decided. Reload the roster to see how it is now.',
+    ROSTER_CURP_REQUIRED: 'The player has no CURP: add it or write the reason for the exception to approve them.',
   },
 });

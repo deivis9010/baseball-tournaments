@@ -1,4 +1,5 @@
 import {
+  type DecideRosterEntryRequest,
   PLAYER_POSITIONS,
   type ProposedRosterEntryResponse,
   type ProposeRosterEntryRequest,
@@ -59,9 +60,17 @@ export function isRosterEntryResponse(value: unknown): value is RosterEntryRespo
     STATUSES.includes(status) &&
     typeof active === 'boolean' &&
     typeof value.proposedAt === 'string' &&
+    isTextOrNull(value.resolvedAt) &&
+    isTextOrNull(value.rejectionReason) &&
+    isTextOrNull(value.curpExceptionReason) &&
+    typeof value.revision === 'number' &&
     typeof value.createdAt === 'string' &&
     typeof value.updatedAt === 'string'
   );
+}
+
+function isTextOrNull(value: unknown): boolean {
+  return value === null || typeof value === 'string';
 }
 
 function isProposedRosterEntryResponse(value: unknown): value is ProposedRosterEntryResponse {
@@ -116,6 +125,29 @@ export async function proposeRosterEntry(
 ): Promise<ProposedRosterEntryResponse> {
   const response = await client.post(rosterPath(leagueId, tournamentId, teamEntryId), { body });
   if (!isProposedRosterEntryResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * The board's decision on a proposed entry (approve, or reject with a reason), based on the `revision` it
+ * read. Rejects with the code of the broken rule, for example `409 ROSTER_ENTRY_REVISION_CONFLICT`,
+ * `ROSTER_CURP_REQUIRED` or `ROSTER_NUMBER_TAKEN`.
+ */
+export async function decideRosterEntry(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  teamEntryId: string,
+  id: string,
+  body: DecideRosterEntryRequest,
+): Promise<RosterEntryResponse> {
+  const response = await client.patch(
+    `${rosterPath(leagueId, tournamentId, teamEntryId)}/${encodeURIComponent(id)}/status`,
+    { body },
+  );
+  if (!isRosterEntryResponse(response)) {
     throw unexpectedResponse();
   }
   return response;

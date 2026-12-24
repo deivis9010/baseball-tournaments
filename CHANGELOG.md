@@ -174,6 +174,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   non-board caller, and a manager's `PLAYER_CURP_TAKEN` are audited (`rosterEntry.proposalRejected`,
   `playerIdentity.setRejected`); proposals have their own rate limit (120 per client in 15 minutes) and
   CURP saves another (30 per client in 15 minutes).
+- Roster decisions (B2, task 10): the board approves or rejects a proposed entry
+  (`PATCH /api/organizations/:organizationId/tournaments/:tournamentId/team-entries/:teamEntryId/roster-entries/:id/status`
+  with `status`, the `revision` it read, a `reason` to reject and a `curpExceptionReason` to approve a
+  player without a CURP). It locks the tournament and the player, checks the roster rules again and the
+  number among the approved players. New codes `ROSTER_ENTRY_REVISION_CONFLICT`,
+  `ROSTER_STATUS_TRANSITION_INVALID` and `ROSTER_CURP_REQUIRED`. Roster entries now answer `revision`,
+  `resolvedAt`, `rejectionReason` (everyone who reads the roster) and `curpExceptionReason` (board only).
+  An approved entry linked by CURP names its player to the team. Audit `rosterEntry.approved` /
+  `rosterEntry.rejected`, never the texts. On the web, "Aprobar" / "Rechazar" in place on the roster for
+  the board. New field `rosterEntries.curpExceptionReason`; no index change.
 
 ### Changed
 
