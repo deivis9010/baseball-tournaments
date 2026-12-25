@@ -5,5 +5,13 @@ import { type MeResponse, PLATFORM_ROLES } from '@baseball-tournaments/contracts
  * organization. It only decides what the web shows; the API checks each request on its own.
  */
 export function canUseAdministration(me: MeResponse): boolean {
-  return me.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN) || me.memberships.length > 0;
+  return isSuperAdmin(me) || me.memberships.length > 0;
+}
+
+/**
+ * Who may open the platform administration screens (the accounts): a super admin only. It only decides
+ * what the web shows; the API checks each request on its own.
+ */
+export function isSuperAdmin(me: MeResponse): boolean {
+  return me.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN);
 }

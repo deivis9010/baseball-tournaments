@@ -56,6 +56,7 @@ export { USER_STATUSES } from './users/index.js';
 export type {
   CreateUserRequest,
   CreateUserResponse,
+  ListUsersQuery,
   UpdateUserStatusRequest,
   UserResponse,
   UserStatus,

@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { type ClientSession, type Model, type PipelineStage, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
+import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { normalizeEmail } from './normalize-email';
 import { User, type UserStored } from './schemas/user.schema';
 import type {
@@ -18,6 +19,9 @@ const WITH_SECRET = '+passwordHash';
 
 /** Keeps a lockout update state-only: the lockout fields, nothing else. */
 const LOCKOUT_PROJECTION = { failedLoginCount: 1, lockedUntil: 1 } as const;
+
+/** By email; `_id` only makes the order total, so pages never overlap or skip. */
+const LIST_SORT = { email: 1, _id: 1 } as const;
 
 /**
  * Queries of the `users` collection. Ids arrive as valid ObjectId strings. It returns plain records,
@@ -72,6 +76,32 @@ export class UsersRepository {
       .lean<UserStored[]>()
       .exec();
     return found.map(toUserRecord);
+  }
+
+  /**
+   * One page of every account, whatever its status (platform administration), sorted by email. With
+   * `emailPrefix` (normalized first: trim + lowercase), only the accounts whose email starts with it.
+   *
+   * The prefix is matched literally: its regular expression characters are escaped, so `.*` or `a+`
+   * cannot widen the match or cost a backtracking scan (ReDoS). The pattern is anchored (`^`) and
+   * case-sensitive on the stored lowercase email, so it is a range scan of the unique `email` index.
+   * It is a `RegExp` value, not an operator object, so `sanitizeFilter` leaves it as it is and no
+   * `mongoose.trusted()` is needed. Never the password hash or the lockout counters.
+   */
+  async findPage(request: PageRequest, emailPrefix?: string): Promise<Page<UserRecord>> {
+    const prefix = normalizeEmail(emailPrefix ?? '');
+    const query = prefix === '' ? {} : { email: startingWith(prefix) };
+    const [found, total] = await Promise.all([
+      this.userModel
+        .find(query)
+        .sort(LIST_SORT)
+        .skip(skipFor(request))
+        .limit(request.limit)
+        .lean<UserStored[]>()
+        .exec(),
+      this.userModel.countDocuments(query).exec(),
+    ]);
+    return { items: found.map(toUserRecord), total };
   }
 
   /** The account with its password hash and lockout state. Only the login flow calls it. */
@@ -213,6 +243,11 @@ function failedLoginPipeline(now: Date, policy: LoginLockoutPolicy): PipelineSta
       },
     },
   ];
+}
+
+/** Matches a text that starts with `prefix` literally: its regular expression characters are escaped. */
+function startingWith(prefix: string): RegExp {
+  return new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 }
 
 /** Copies only the public fields, so no secret or internal key (`_id`, `$__`...) leaves the repository. */

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type Connection, type Model, Types } from 'mongoose';
@@ -205,6 +205,102 @@ describe('UsersRepository (integration)', () => {
       expect(await repository.findById(MISSING_ID)).toBeNull();
       expect(await repository.findByEmail('missing@example.test')).toBeNull();
       expect(await repository.findByEmailWithSecret('missing@example.test')).toBeNull();
+    });
+  });
+
+  describe('findPage', () => {
+    async function createEmails(...emails: string[]): Promise<void> {
+      for (const email of emails) await repository.create(buildUserInput({ email }));
+    }
+
+    async function emailsOf(emailPrefix?: string, page = 1, limit = 20): Promise<string[]> {
+      const { items } = await repository.findPage({ page, limit }, emailPrefix);
+      return items.map((item) => item.email);
+    }
+
+    it('lists every account sorted by email, with the total, without secrets', async () => {
+      await createEmails('carla@example.test', 'ana@example.test', 'bea@example.test');
+      await userModel.updateOne({ email: 'bea@example.test' }, { $set: { passwordHash: FAKE_HASH } }).exec();
+
+      const page = await repository.findPage({ page: 1, limit: 20 });
+
+      expect(page.total).toBe(3);
+      expect(page.items.map((item) => item.email)).toEqual([
+        'ana@example.test',
+        'bea@example.test',
+        'carla@example.test',
+      ]);
+      for (const record of page.items) expect(Object.keys(record).sort()).toEqual(PUBLIC_KEYS);
+    });
+
+    it('keeps only the accounts whose email starts with the prefix, in any case and with spaces', async () => {
+      await createEmails('ana@example.test', 'anabel@example.test', 'mariana@example.test', 'bea@example.test');
+
+      const page = await repository.findPage({ page: 1, limit: 20 }, '  ANA ');
+
+      expect(page.items.map((item) => item.email)).toEqual(['ana@example.test', 'anabel@example.test']);
+      expect(page.total).toBe(2);
+    });
+
+    it('lists every account for an empty or blank prefix', async () => {
+      await createEmails('ana@example.test', 'bea@example.test');
+
+      expect(await emailsOf('')).toHaveLength(2);
+      expect(await emailsOf('   ')).toHaveLength(2);
+    });
+
+    it.each(['.*', 'a+', '^', '(', '[a-z]', 'a|b', '\\'])(
+      'matches %p literally, never as a pattern',
+      async (prefix) => {
+        await createEmails('ana@example.test', 'bea@example.test');
+
+        expect(await emailsOf(prefix)).toEqual([]);
+      },
+    );
+
+    it('finds an email that really starts with pattern characters', async () => {
+      await createEmails('a+tag@example.test', 'aa@example.test', 'a.b@example.test', 'axb@example.test');
+
+      expect(await emailsOf('a+')).toEqual(['a+tag@example.test']);
+      expect(await emailsOf('a.')).toEqual(['a.b@example.test']);
+    });
+
+    it('looks the prefix up as a range of the email index, not a collection scan', async () => {
+      await createEmails('ana@example.test', 'bea@example.test');
+      const spy = jest.spyOn(userModel, 'find');
+
+      await repository.findPage({ page: 1, limit: 20 }, ' A.+ ');
+      const filter: unknown = spy.mock.calls[0]?.[0];
+      spy.mockRestore();
+      const plan = JSON.stringify(
+        await userModel
+          .find({ email: /^a\.\+/ })
+          .sort({ email: 1, _id: 1 })
+          .explain('queryPlanner'),
+      );
+
+      expect(filter).toEqual({ email: /^a\.\+/ });
+      expect(plan).toContain('"indexName":"email_1"');
+      expect(plan).toContain('"[\\"a.+\\", \\"a.,\\")"');
+      expect(plan).not.toContain('"COLLSCAN"');
+    });
+
+    it('pages in a stable order with no account twice or missing', async () => {
+      await createEmails('e@example.test', 'c@example.test', 'a@example.test', 'd@example.test', 'b@example.test');
+
+      const first = await repository.findPage({ page: 1, limit: 2 });
+      const second = await emailsOf(undefined, 2, 2);
+      const third = await emailsOf(undefined, 3, 2);
+
+      expect(first.total).toBe(5);
+      expect([...first.items.map((item) => item.email), ...second, ...third]).toEqual([
+        'a@example.test',
+        'b@example.test',
+        'c@example.test',
+        'd@example.test',
+        'e@example.test',
+      ]);
+      expect(await emailsOf(undefined, 4, 2)).toEqual([]);
     });
   });
 

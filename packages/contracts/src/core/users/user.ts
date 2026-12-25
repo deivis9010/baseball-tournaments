@@ -1,4 +1,5 @@
 import type { PasswordSetupLinkResponse, PlatformRole } from '../auth/index.js';
+import type { PaginationQuery } from '../pagination/index.js';
 
 /**
  * Status of an account. Stable lowercase values: they are stored, so a value is never renamed once
@@ -51,4 +52,13 @@ export interface CreateUserResponse {
  */
 export interface UpdateUserStatusRequest {
   readonly status: UserStatus;
+}
+
+/**
+ * `?page&limit&email` of the account list (super admin only). `email` is a prefix, matched in any
+ * case and literally (no pattern characters); without it, or with an empty one, every account is
+ * listed, sorted by email.
+ */
+export interface ListUsersQuery extends PaginationQuery {
+  readonly email?: string;
 }

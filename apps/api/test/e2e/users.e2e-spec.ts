@@ -188,6 +188,129 @@ describe('User administration (e2e)', () => {
     });
   });
 
+  describe('GET /api/users', () => {
+    const listUsers = (token: string, query: Record<string, string>): request.Test =>
+      request(server()).get('/api/users').query(query).set('Authorization', `Bearer ${token}`);
+
+    function emailsOf(body: unknown): string[] {
+      const { items } = body as { items: { email: string }[] };
+      return items.map((item) => item.email);
+    }
+
+    it('answers 200 with only the accounts whose email starts with the prefix, without secrets', async () => {
+      await createAccount(app, { email: 'ana.list@example.test' });
+      await createAccount(app, { email: 'ANAbel.list@example.test' });
+      await createAccount(app, { email: 'mariana.list@example.test' });
+
+      const response = await listUsers(superAdminToken, { page: '1', limit: '20', email: 'AnA' });
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body).toMatchObject({ page: 1, limit: 20 });
+      const emails = emailsOf(response.body);
+      expect(emails).toEqual(expect.arrayContaining(['ana.list@example.test', 'anabel.list@example.test']));
+      expect(emails.every((email) => email.startsWith('ana'))).toBe(true);
+      expect((response.body as { total: number }).total).toBe(emails.length);
+      expectNoSecrets(response.body);
+    });
+
+    it('lists every account sorted by email without a prefix, including inactive ones', async () => {
+      const inactive = await createAccount(app);
+      await setStatus(superAdminToken, inactive.id, { status: 'inactive' }).expect(200);
+
+      const response = await listUsers(superAdminToken, { limit: '100' });
+
+      expect(response.status).toBe(200);
+      const emails = emailsOf(response.body);
+      expect(emails).toContain(inactive.email);
+      expect(emails).toEqual([...emails].sort());
+    });
+
+    it.each(['.*', 'a+', '[a-z]'])('searches %p literally', async (email) => {
+      const response = await listUsers(superAdminToken, { email });
+
+      expect(response.status).toBe(200);
+      expect(emailsOf(response.body)).toEqual([]);
+    });
+
+    it.each<{ field: string; query: Record<string, string> }>([
+      { field: 'email', query: { email: 'a'.repeat(255) } },
+      { field: 'limit', query: { limit: '0' } },
+      { field: 'limit', query: { limit: '101' } },
+    ])('rejects an invalid $field with 400 VALIDATION_FAILED', async ({ field, query }) => {
+      const response = await listUsers(superAdminToken, query);
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body as unknown, 'VALIDATION_FAILED').details).toEqual({
+        fields: [expect.objectContaining({ field }) as unknown],
+      });
+    });
+
+    it('rejects an operator in the email (email[$ne]) with 400 VALIDATION_FAILED', async () => {
+      const response = await request(server())
+        .get('/api/users?email[$ne]=x')
+        .set('Authorization', `Bearer ${superAdminToken}`);
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body, 'VALIDATION_FAILED');
+    });
+
+    it.each([
+      'email[$regex]=.*',
+      'email[$regex]=.*&email[$options]=i',
+      'email[$gt]=',
+      'email[]=a&email[]=b',
+      'email=a&email=b',
+    ])('rejects the crafted query %p with 400 VALIDATION_FAILED, never as an operator', async (query) => {
+      const existing = await createAccount(app);
+
+      const response = await request(server())
+        .get(`/api/users?${query}`)
+        .set('Authorization', `Bearer ${superAdminToken}`);
+
+      expect(response.status).toBe(400);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expectErrorBody(response.body, 'VALIDATION_FAILED');
+      expect(JSON.stringify(response.body)).not.toContain(existing.email);
+    });
+
+    it('marks the 400, 401 and 403 answers as no-store', async () => {
+      const invalid = await listUsers(superAdminToken, { limit: '0' });
+      const unauthenticated = await request(server()).get('/api/users');
+      const forbidden = await listUsers(await organizationAdminToken(), {});
+
+      expect([invalid.status, unauthenticated.status, forbidden.status]).toEqual([400, 401, 403]);
+      for (const response of [invalid, unauthenticated, forbidden]) {
+        expect(response.headers['cache-control']).toBe('no-store');
+      }
+    });
+
+    it('answers no account to a prefix whose escape characters would widen a pattern', async () => {
+      await createAccount(app, { email: 'escape.check@example.test' });
+
+      const responses = await Promise.all(
+        ['e.', 'e.*', '\\w', 'escape|x', '(?:escape)'].map((email) => listUsers(superAdminToken, { email })),
+      );
+
+      expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
+      for (const response of responses) expect(emailsOf(response.body)).not.toContain('escape.check@example.test');
+    });
+
+    it('answers 401 UNAUTHENTICATED without a token', async () => {
+      const response = await request(server()).get('/api/users');
+
+      expect(response.status).toBe(401);
+      expectErrorBody(response.body, 'UNAUTHENTICATED');
+    });
+
+    it('answers 403 FORBIDDEN to an organization admin (the board)', async () => {
+      const response = await listUsers(await organizationAdminToken(), {});
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body, 'FORBIDDEN');
+    });
+  });
+
   describe('PATCH /api/users/:id/status', () => {
     it('deactivates an account: 200 with the account, and its access and refresh tokens die', async () => {
       const user = await createUserWithPassword(app);

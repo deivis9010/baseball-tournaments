@@ -1,6 +1,13 @@
-import { ERROR_CODES, PLATFORM_ROLES, USER_STATUSES, type UserStatus } from '@baseball-tournaments/contracts/core';
+import {
+  ERROR_CODES,
+  type PaginatedResponse,
+  PLATFORM_ROLES,
+  USER_STATUSES,
+  type UserStatus,
+} from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
+import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
 import { CORE_AUDIT_ACTIONS } from '../audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../audit-log/audit-actor';
@@ -17,7 +24,7 @@ import { PlatformLocksRepository } from './platform-locks.repository';
 import { PLATFORM_LOCK_KEYS } from './schemas/platform-lock.schema';
 import { UsersRepository } from './users.repository';
 import { UsersService } from './users.service';
-import type { CreateUserInput, UserRecord } from './users.types';
+import type { CreateUserInput, UserListFilter, UserRecord } from './users.types';
 
 /** `entityType` of the audit entries this service writes: the account. */
 export const USER_ENTITY_TYPE = 'user';
@@ -57,6 +64,8 @@ type StatusChangeOutcome =
  *   audit, the current account returned). The last active super admin cannot be deactivated: the
  *   refusal is recorded after the transaction as `user.statusChange.failed` (reason `lastSuperAdmin`,
  *   kept like the other `user.*` entries, no TTL).
+ * - List: one page of every account, whatever its status, sorted by email; optionally only those whose
+ *   email starts with a prefix (matched literally, in any case). A read: nothing is audited.
  * - Reset link: a `reset` link that replaces (deletes) the account's unused links. It works only while
  *   the account is active (the reset checks it).
  *
@@ -74,6 +83,11 @@ export class UserAdministrationService {
     private readonly transactions: TransactionRunner,
     private readonly locks: PlatformLocksRepository,
   ) {}
+
+  async listUsers(request: PageRequest, filter: UserListFilter = {}): Promise<PaginatedResponse<UserRecord>> {
+    const { items, total } = await this.usersRepository.findPage(request, filter.emailPrefix);
+    return { items, total, page: request.page, limit: request.limit };
+  }
 
   async createUser(input: CreateUserInput, context: AuditContext): Promise<CreatedUser> {
     return this.transactions.run(async (session): Promise<CreatedUser> => {

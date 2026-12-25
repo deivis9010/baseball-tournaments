@@ -40,8 +40,11 @@ function PickerFrame({ children }: { children: ReactNode }) {
   );
 }
 
-/** A super admin may open every organization: the list comes from `GET /api/organizations`. */
-function AllLeaguesPicker() {
+/**
+ * A super admin may open every organization: the list comes from `GET /api/organizations`. The
+ * platform links (`superAdminLinks`) go above it.
+ */
+function AllLeaguesPicker({ superAdminLinks }: { superAdminLinks: ReactNode }) {
   const { t } = useTranslation();
   const load = useCallback(
     async (signal: AbortSignal): Promise<LeagueLink[]> =>
@@ -56,6 +59,7 @@ function AllLeaguesPicker() {
 
   return (
     <PickerFrame>
+      {superAdminLinks}
       {state.status === 'loading' ? <LoadingStatus label={t('leagues.picker.loading')} /> : null}
       {state.status === 'failed' ? (
         <>
@@ -70,12 +74,21 @@ function AllLeaguesPicker() {
   );
 }
 
+export interface LeaguePickerPageProps {
+  /**
+   * Links to the platform administration (the accounts), shown only to a super admin above the league
+   * list. The app passes them, so this feature does not know those screens.
+   */
+  superAdminLinks?: ReactNode;
+}
+
 /**
  * Administration home (`/admin`). An account with exactly one league goes straight to it; with
  * several, it picks one from its memberships (no request: `GET /api/me` already names them). A super
- * admin always gets the picker, with every organization. It only decides what the web shows.
+ * admin always gets the picker, with every organization and the platform links. It only decides what
+ * the web shows.
  */
-export function LeaguePickerPage() {
+export function LeaguePickerPage({ superAdminLinks = null }: LeaguePickerPageProps) {
   const { state } = useSession();
 
   if (state.status !== 'authenticated') {
@@ -85,7 +98,7 @@ export function LeaguePickerPage() {
 
   const { me } = state;
   if (me.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN)) {
-    return <AllLeaguesPicker />;
+    return <AllLeaguesPicker superAdminLinks={superAdminLinks} />;
   }
 
   const leagues = leaguesOfMemberships(me.memberships);

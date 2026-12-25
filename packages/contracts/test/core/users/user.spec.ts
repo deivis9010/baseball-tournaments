@@ -3,6 +3,8 @@ import {
   USER_STATUSES,
   type CreateUserRequest,
   type CreateUserResponse,
+  type ListUsersQuery,
+  type PaginationQuery,
   type PasswordSetupLinkResponse,
   type UpdateUserStatusRequest,
   type UserResponse,
@@ -34,5 +36,12 @@ describe('user contract', () => {
 
   it('changes the status with the status only', () => {
     expectTypeOf<UpdateUserStatusRequest>().toEqualTypeOf<{ readonly status: UserStatus }>();
+  });
+
+  it('lists accounts by page with an optional email prefix', () => {
+    expectTypeOf<ListUsersQuery>().toExtend<PaginationQuery>();
+    expectTypeOf<keyof ListUsersQuery>().toEqualTypeOf<'page' | 'limit' | 'email'>();
+    expectTypeOf<ListUsersQuery['email']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Record<string, never>>().toExtend<ListUsersQuery>();
   });
 });

@@ -93,6 +93,33 @@ export const coreEs = {
       goToSignIn: 'Ir a iniciar sesión',
     },
   },
+  accounts: {
+    title: 'Cuentas',
+    description: 'Las cuentas que pueden iniciar sesión en la plataforma, ordenadas por correo.',
+    loading: 'Cargando las cuentas…',
+    retry: 'Intentar de nuevo',
+    empty: 'Aún no hay cuentas en la plataforma.',
+    active: 'Activa',
+    inactive: 'Desactivada',
+    search: {
+      label: 'Buscar por correo',
+      help: 'Escribe el inicio del correo, por ejemplo «ana».',
+      submit: 'Buscar',
+      clear: 'Ver todas',
+      results: 'Cuentas cuyo correo empieza con «{query}»: {total}',
+      noResults: 'Ninguna cuenta tiene un correo que empiece con «{query}».',
+    },
+    pagination: {
+      label: 'Páginas de cuentas',
+      previous: 'Anterior',
+      next: 'Siguiente',
+      status: 'Página {page} de {pages}',
+    },
+    card: {
+      title: 'Cuentas',
+      description: 'Consulta y busca las cuentas que pueden iniciar sesión.',
+    },
+  },
   pages: {
     notFound: {
       title: 'Página no encontrada',

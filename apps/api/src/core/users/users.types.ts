@@ -57,3 +57,9 @@ export interface LoginLockoutPolicy {
   /** How long a lock lasts. */
   readonly lockoutMs: number;
 }
+
+/** Filter of the account list. An absent or empty `emailPrefix` lists every account. */
+export interface UserListFilter {
+  /** Start of the email, in any case; matched literally. */
+  readonly emailPrefix?: string;
+}

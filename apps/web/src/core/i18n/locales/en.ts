@@ -82,6 +82,33 @@ export const coreEn: CoreMessages = {
       goToSignIn: 'Go to sign in',
     },
   },
+  accounts: {
+    title: 'Accounts',
+    description: 'The accounts that can sign in to the platform, sorted by email.',
+    loading: 'Loading the accounts…',
+    retry: 'Try again',
+    empty: 'There are no accounts on the platform yet.',
+    active: 'Active',
+    inactive: 'Deactivated',
+    search: {
+      label: 'Search by email',
+      help: 'Type the start of the email, for example “ana”.',
+      submit: 'Search',
+      clear: 'Show all',
+      results: 'Accounts whose email starts with “{query}”: {total}',
+      noResults: 'No account has an email that starts with “{query}”.',
+    },
+    pagination: {
+      label: 'Account pages',
+      previous: 'Previous',
+      next: 'Next',
+      status: 'Page {page} of {pages}',
+    },
+    card: {
+      title: 'Accounts',
+      description: 'View and search the accounts that can sign in.',
+    },
+  },
   pages: {
     notFound: {
       title: 'Page not found',

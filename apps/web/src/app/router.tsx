@@ -12,6 +12,8 @@ import { ForbiddenPage } from '../core/pages/ForbiddenPage';
 import { NotFoundPage } from '../core/pages/NotFoundPage';
 import { FocusOnNavigate } from '../core/routing/FocusOnNavigate';
 import { RequireSession } from '../core/session/RequireSession';
+import { AccountsCard } from '../core/users/components/AccountsCard';
+import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
 import { LEAGUE_ROUTE } from '../features/leagues/league-paths';
 import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
@@ -34,16 +36,19 @@ import { TournamentSettingsPage } from '../features/tournaments/pages/Tournament
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
 import { TOURNAMENT_ID_PARAM } from '../features/tournaments/tournament-labels';
 import { VenuesPage } from '../features/venues/pages/VenuesPage';
-import { canUseAdministration } from './access';
+import { canUseAdministration, isSuperAdmin } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { adminNavItems, leagueNavItems, publicNavItems } from './nav-items';
 import { HomePage } from './pages/HomePage';
 import { leagueRoleLabel } from './role-labels';
+import { apiClient } from './session';
 
 /** Paths the session flow moves between. */
 export const APP_PATHS = {
   SIGN_IN: '/sign-in',
   ADMIN_HOME: '/admin',
+  /** Super admin only: every account of the platform. */
+  ACCOUNTS: '/admin/accounts',
   ACCOUNT: '/account',
   PASSWORD_CHANGE: '/account/password',
   /** Public: the setup links built for the accounts point here (`/reset-password#token=...`). */
@@ -151,7 +156,23 @@ export const routes: RouteObject[] = [
                 element: adminSessionGuard,
                 children: [
                   // One league goes straight to it; several, or a super admin, pick one.
-                  { index: true, element: <LeaguePickerPage /> },
+                  {
+                    index: true,
+                    element: <LeaguePickerPage superAdminLinks={<AccountsCard to={APP_PATHS.ACCOUNTS} />} />,
+                  },
+                  {
+                    // Platform administration: a super admin only; anyone else in the area sees the 403.
+                    element: (
+                      <RequireSession
+                        signInPath={APP_PATHS.SIGN_IN}
+                        allow={isSuperAdmin}
+                        forbidden={<ForbiddenPage appNameKey="app.name" />}
+                      />
+                    ),
+                    children: [
+                      { path: 'accounts', element: <AccountsPage appNameKey="app.name" client={apiClient} /> },
+                    ],
+                  },
                   { path: '*', element: adminNotFound },
                 ],
               },

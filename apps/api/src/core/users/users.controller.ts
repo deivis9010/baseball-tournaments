@@ -1,10 +1,11 @@
 import {
   type CreateUserResponse,
+  type PaginatedResponse,
   PLATFORM_ROLES,
   type PasswordSetupLinkResponse,
   type UserResponse,
 } from '@baseball-tournaments/contracts/core';
-import { Body, Controller, Header, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -17,6 +18,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { PlatformRoles } from '../auth/decorators/access-policy.decorators';
@@ -27,13 +29,14 @@ import {
 } from '../auth/dto/password-setup-link-response.dto';
 import { type AuthRequest, auditContextOf } from '../auth/request-context';
 import { CreateUserDto, toCreateUserInput } from './dto/create-user.dto';
+import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { CreateUserResponseDto, toCreateUserResponse, toUserResponse, UserResponseDto } from './dto/user-response.dto';
 import { UserAdministrationService } from './user-administration.service';
 
 const UNAUTHENTICATED = 'UNAUTHENTICATED: missing, invalid, expired or revoked access token.';
 const FORBIDDEN = 'FORBIDDEN: not a super admin. PASSWORD_CHANGE_REQUIRED: change it first.';
-const VALIDATION_FAILED = 'VALIDATION_FAILED: invalid body or id (`details.fields`).';
+const VALIDATION_FAILED = 'VALIDATION_FAILED: invalid body, query or id (`details.fields`).';
 const NOT_FOUND = 'USER_NOT_FOUND: no account with this id.';
 
 /**
@@ -41,6 +44,7 @@ const NOT_FOUND = 'USER_NOT_FOUND: no account with this id.';
  * the controller): an organization admin resetting a super admin's password would be a privilege
  * escalation. HTTP only: the controller maps the DTOs and passes the caller as the audit actor.
  *
+ * The list carries emails, so it is sent with `Cache-Control: no-store` (no shared or browser cache).
  * The responses with a setup link carry the bare token once and `Cache-Control: no-store`; the web
  * builds `/reset-password#token=<token>`.
  */
@@ -52,6 +56,18 @@ const NOT_FOUND = 'USER_NOT_FOUND: no account with this id.';
 @Controller('users')
 export class UsersController {
   constructor(private readonly administration: UserAdministrationService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiPaginatedResponse(UserResponseDto)
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  async findPage(@Query() query: ListUsersQueryDto): Promise<PaginatedResponse<UserResponse>> {
+    const page = await this.administration.listUsers(
+      { page: query.page, limit: query.limit },
+      query.email === undefined ? {} : { emailPrefix: query.email },
+    );
+    return { ...page, items: page.items.map(toUserResponse) };
+  }
 
   @Post()
   @Header('Cache-Control', 'no-store')

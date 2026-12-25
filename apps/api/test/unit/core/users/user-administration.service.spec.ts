@@ -221,3 +221,41 @@ describe('UserAdministrationService.setStatus', () => {
     expect(users.setStatus).not.toHaveBeenCalled();
   });
 });
+
+describe('UserAdministrationService.listUsers', () => {
+  let findPage: jest.Mock<UsersRepository['findPage']>;
+  let auditLog: { record: jest.Mock<AuditLogService['record']> };
+  let service: UserAdministrationService;
+
+  beforeEach(async () => {
+    findPage = jest.fn<UsersRepository['findPage']>(() => Promise.resolve({ items: [buildRecord()], total: 41 }));
+    auditLog = { record: jest.fn<AuditLogService['record']>() };
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        UserAdministrationService,
+        { provide: UsersRepository, useValue: { findPage } },
+        { provide: AuditLogService, useValue: auditLog },
+        { provide: PlatformLocksRepository, useValue: {} },
+        { provide: TransactionRunner, useValue: {} },
+        { provide: UsersService, useValue: {} },
+        { provide: PasswordSetupService, useValue: {} },
+        { provide: RefreshTokenService, useValue: {} },
+      ],
+    }).compile();
+    service = moduleRef.get(UserAdministrationService);
+  });
+
+  it('answers the page of the repository with the requested page and limit', async () => {
+    const result = await service.listUsers({ page: 3, limit: 20 });
+
+    expect(result).toEqual({ items: [buildRecord()], total: 41, page: 3, limit: 20 });
+    expect(findPage).toHaveBeenCalledWith({ page: 3, limit: 20 }, undefined);
+  });
+
+  it('passes the email prefix to the repository and audits nothing', async () => {
+    await service.listUsers({ page: 1, limit: 20 }, { emailPrefix: 'ana' });
+
+    expect(findPage).toHaveBeenCalledWith({ page: 1, limit: 20 }, 'ana');
+    expect(auditLog.record).not.toHaveBeenCalled();
+  });
+});
