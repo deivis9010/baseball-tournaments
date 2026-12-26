@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { type Connection, type Model, Types } from 'mongoose';
+import { type Connection, type Model, Query, Types } from 'mongoose';
 import { DuplicateKeyError } from '../../../src/common/database/duplicate-key-error';
 import { Clock } from '../../../src/common/time/clock';
 import { ClockModule } from '../../../src/common/time/clock.module';
@@ -265,24 +265,30 @@ describe('UsersRepository (integration)', () => {
       expect(await emailsOf('a.')).toEqual(['a.b@example.test']);
     });
 
-    it('looks the prefix up as a range of the email index, not a collection scan', async () => {
+    it('looks the prefix up as a range of the email index, sorted by it: no collection scan, no in-memory sort', async () => {
       await createEmails('ana@example.test', 'bea@example.test');
       const spy = jest.spyOn(userModel, 'find');
+      const sortSpy = jest.spyOn(Query.prototype, 'sort');
 
       await repository.findPage({ page: 1, limit: 20 }, ' A.+ ');
       const filter: unknown = spy.mock.calls[0]?.[0];
+      const sort: unknown = sortSpy.mock.calls[0]?.[0];
       spy.mockRestore();
+      sortSpy.mockRestore();
       const plan = JSON.stringify(
         await userModel
           .find({ email: /^a\.\+/ })
-          .sort({ email: 1, _id: 1 })
+          .sort({ email: 1 })
           .explain('queryPlanner'),
       );
 
       expect(filter).toEqual({ email: /^a\.\+/ });
+      // The plan above is of this same sort, so the repository never needs an in-memory SORT stage.
+      expect(sort).toEqual({ email: 1 });
       expect(plan).toContain('"indexName":"email_1"');
       expect(plan).toContain('"[\\"a.+\\", \\"a.,\\")"');
       expect(plan).not.toContain('"COLLSCAN"');
+      expect(plan).not.toContain('"stage":"SORT"');
     });
 
     it('pages in a stable order with no account twice or missing', async () => {

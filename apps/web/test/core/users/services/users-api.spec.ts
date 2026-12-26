@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
-import { fetchUsersPage, isUserResponse } from '../../../../src/core/users/services/users-api';
+import {
+  createUser,
+  fetchUsersPage,
+  isCreateUserResponse,
+  isUserResponse,
+} from '../../../../src/core/users/services/users-api';
 import { buildUserResponse } from '../../../builders/user-response';
 
 /** A client whose every method answers with `answer`. */
@@ -80,5 +85,46 @@ describe('users api', () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  describe('create', () => {
+    const CREATED = {
+      user: buildUserResponse({ email: 'persona1@example.test', displayName: undefined }),
+      setupLink: { token: 'fake-token', expiresAt: '2026-12-26T15:00:00.000Z' },
+    };
+
+    it('accepts the new account with its invitation link', () => {
+      expect(isCreateUserResponse(CREATED)).toBe(true);
+    });
+
+    it.each([
+      ['null', null],
+      ['no setup link', { user: CREATED.user }],
+      ['a malformed account', { ...CREATED, user: { ...CREATED.user, status: 'locked' } }],
+      ['an empty token', { ...CREATED, setupLink: { ...CREATED.setupLink, token: '' } }],
+      ['a token that is not text', { ...CREATED, setupLink: { ...CREATED.setupLink, token: 42 } }],
+      ['an expiry that is not a date', { ...CREATED, setupLink: { ...CREATED.setupLink, expiresAt: 'tomorrow' } }],
+      ['no expiry', { ...CREATED, setupLink: { token: 'fake-token' } }],
+    ])('rejects a creation answer with %s', (_case, value) => {
+      expect(isCreateUserResponse(value)).toBe(false);
+    });
+
+    it('posts the body to the accounts endpoint and returns the answer', async () => {
+      const client = fakeClient(CREATED);
+
+      const result = await createUser(client, { email: 'persona1@example.test' });
+
+      expect(result).toEqual(CREATED);
+      expect(client.post).toHaveBeenCalledWith('/users', { body: { email: 'persona1@example.test' } });
+    });
+
+    it('rejects a malformed creation answer with UNEXPECTED_RESPONSE', async () => {
+      const client = fakeClient({ user: CREATED.user });
+
+      const error = await rejectionOf(createUser(client, { email: 'persona1@example.test' }));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
   });
 });

@@ -20,8 +20,11 @@ const WITH_SECRET = '+passwordHash';
 /** Keeps a lockout update state-only: the lockout fields, nothing else. */
 const LOCKOUT_PROJECTION = { failedLoginCount: 1, lockedUntil: 1 } as const;
 
-/** By email; `_id` only makes the order total, so pages never overlap or skip. */
-const LIST_SORT = { email: 1, _id: 1 } as const;
+/**
+ * By email. The email is unique, so the order is already total (pages never overlap or skip) without an
+ * `_id` tiebreaker; adding one would not match the `{ email: 1 }` index and force an in-memory SORT.
+ */
+const LIST_SORT = { email: 1 } as const;
 
 /**
  * Queries of the `users` collection. Ids arrive as valid ObjectId strings. It returns plain records,

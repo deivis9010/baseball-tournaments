@@ -115,6 +115,36 @@ export const coreEs = {
       next: 'Siguiente',
       status: 'Página {page} de {pages}',
     },
+    create: {
+      open: 'Nueva cuenta',
+      title: 'Nueva cuenta',
+      email: 'Correo',
+      emailHelp: 'La persona inicia sesión con él. Ella pondrá su contraseña con el enlace de invitación.',
+      displayName: 'Nombre para mostrar (opcional)',
+      displayNameHelp: 'Cómo se ve la cuenta en las listas. Hasta {max} caracteres.',
+      submit: 'Crear cuenta',
+      submitting: 'Creando…',
+      cancel: 'Cancelar',
+      problems: {
+        emailRequired: 'Escribe el correo.',
+        emailInvalid: 'Escribe un correo válido, por ejemplo nombre@example.com.',
+        emailMaxLength: 'El correo puede tener hasta {max} caracteres.',
+        displayNameMaxLength: 'El nombre para mostrar puede tener hasta {max} caracteres.',
+      },
+    },
+    link: {
+      title: 'Enlace de invitación para {name}',
+      description:
+        'La cuenta se creó. Envía este enlace para que la persona ponga su contraseña. Solo se muestra ahora.',
+      warning:
+        'Quien tenga este enlace puede poner la contraseña de la cuenta. Envíalo solo a esa persona, por un canal privado.',
+      label: 'Enlace de invitación',
+      expires: 'Funciona una sola vez, hasta el {date}.',
+      copy: 'Copiar enlace',
+      copied: 'Enlace copiado.',
+      copyByHand: 'No se pudo copiar el enlace. Está seleccionado: cópialo a mano.',
+      done: 'Listo',
+    },
     card: {
       title: 'Cuentas',
       description: 'Consulta y busca las cuentas que pueden iniciar sesión.',

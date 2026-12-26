@@ -1,7 +1,7 @@
 import '../../ui/list-page.css';
 
 import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
@@ -15,8 +15,12 @@ import { ActionButton } from '../../ui/ActionButton';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { ListPagination } from '../../ui/ListPagination';
 import { LoadingStatus } from '../../ui/LoadingStatus';
-import { AccountItem } from '../components/AccountItem';
-import { fetchUsersPage } from '../services/users-api';
+import { type AccountFormValues, toCreateUserRequest } from '../account-form';
+import { AccountItem, accountName } from '../components/AccountItem';
+import { CreateAccountForm } from '../components/CreateAccountForm';
+import { SetupLinkPanel } from '../components/SetupLinkPanel';
+import { createUser, fetchUsersPage } from '../services/users-api';
+import { buildSetupLink } from '../setup-link';
 
 /**
  * Longest email the API accepts (`USER_EMAIL_MAX_LENGTH`, RFC 5321). `maxLength` counts UTF-16 units,
@@ -29,6 +33,15 @@ export interface AccountsPageProps {
   appNameKey: TranslationKey;
   /** The client with the session; the app passes its own (core does not import the app). */
   client: HttpClient;
+  /** Path of the reset password page, which the invitation links open (`#token=...`). */
+  resetPasswordPath: string;
+}
+
+/** The invitation link of the account just created, shown once. It carries the token. */
+interface CreatedLink {
+  readonly accountName: string;
+  readonly link: string;
+  readonly expiresAt: string;
 }
 
 /**
@@ -37,8 +50,13 @@ export interface AccountsPageProps {
  * start of the email on submit, not on every key: fewer requests on a phone connection and no list
  * that moves while typing. `useLoad` drops the answer of an older search, so a slow one never replaces
  * a newer one.
+ *
+ * "New account" opens a form; on success the invitation link is shown once (`SetupLinkPanel`) and the
+ * list is searched by the new email, so the account shows up wherever its page is. The link, with its
+ * token, lives only in this component's state: never in the address, the router state, the storage or
+ * the console. "Done" drops it, and so does leaving or reloading the page (the state is gone).
  */
-export function AccountsPage({ appNameKey, client }: AccountsPageProps) {
+export function AccountsPage({ appNameKey, client, resetPasswordPath }: AccountsPageProps) {
   const { t } = useTranslation();
   const title = t('accounts.title');
   useDocumentTitle(title, t(appNameKey));
@@ -49,6 +67,11 @@ export function AccountsPage({ appNameKey, client }: AccountsPageProps) {
   /** Pages of the last list shown, so the pagination stays in place while the next page loads. */
   const [knownPages, setKnownPages] = useState(1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<CreatedLink | null>(null);
+  const newAccountRef = useRef<HTMLButtonElement>(null);
+  /** Set when the form or the panel closes, so "New account" receives the focus once it is back. */
+  const focusNewAccountRef = useRef(false);
   const searchId = useId();
   const helpId = useId();
 
@@ -58,6 +81,13 @@ export function AccountsPage({ appNameKey, client }: AccountsPageProps) {
   );
   const { state, retry } = useLoad(load);
 
+  useEffect(() => {
+    if (focusNewAccountRef.current && !creating && created === null) {
+      focusNewAccountRef.current = false;
+      newAccountRef.current?.focus();
+    }
+  }, [creating, created]);
+
   const pages = state.status === 'loaded' ? Math.max(1, Math.ceil(state.data.total / DEFAULT_PAGE_LIMIT)) : knownPages;
   const isEmpty = state.status === 'loaded' && state.data.total === 0;
 
@@ -65,6 +95,28 @@ export function AccountsPage({ appNameKey, client }: AccountsPageProps) {
     setSearch(next);
     setPage(1);
     setKnownPages(1);
+  }
+
+  async function handleCreate(values: AccountFormValues) {
+    const { user, setupLink } = await createUser(client, toCreateUserRequest(values));
+    setCreating(false);
+    setCreated({
+      accountName: accountName(user),
+      link: buildSetupLink(window.location.origin, resetPasswordPath, setupLink.token),
+      expiresAt: setupLink.expiresAt,
+    });
+    setText(user.email);
+    if (search === user.email && page === 1) {
+      retry();
+    } else {
+      applySearch(user.email);
+    }
+  }
+
+  function closeCreation() {
+    focusNewAccountRef.current = true;
+    setCreating(false);
+    setCreated(null);
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -85,6 +137,27 @@ export function AccountsPage({ appNameKey, client }: AccountsPageProps) {
         <h1>{title}</h1>
         <p className="list-page-lead mb-0">{t('accounts.description')}</p>
       </header>
+      {created === null ? null : (
+        <SetupLinkPanel
+          accountName={created.accountName}
+          link={created.link}
+          expiresAt={created.expiresAt}
+          onDone={closeCreation}
+        />
+      )}
+      {creating ? <CreateAccountForm onSubmit={handleCreate} onCancel={closeCreation} /> : null}
+      {creating || created !== null ? null : (
+        <ActionButton
+          ref={newAccountRef}
+          icon="plus"
+          className="w-100 mb-4"
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          {t('accounts.create.open')}
+        </ActionButton>
+      )}
       <Form role="search" className="mb-3" onSubmit={handleSubmit}>
         <Form.Group className="mb-2" controlId={searchId}>
           <Form.Label>{t('accounts.search.label')}</Form.Label>

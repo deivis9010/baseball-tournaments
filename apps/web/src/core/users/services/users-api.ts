@@ -1,5 +1,8 @@
 import {
+  type CreateUserRequest,
+  type CreateUserResponse,
   type PaginatedResponse,
+  type PasswordSetupLinkResponse,
   PLATFORM_ROLES,
   type PlatformRole,
   USER_STATUSES,
@@ -73,6 +76,35 @@ export async function fetchUsersPage(
   });
   if (!isPaginatedResponse(response, isUserResponse)) {
     throw new ApiError({ status: 200, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
+  }
+  return response;
+}
+
+/** Narrows an untrusted value to the `setupLink` of a creation: a non-empty token and a valid instant. */
+function isSetupLink(value: unknown): value is PasswordSetupLinkResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { token, expiresAt } = value;
+  return (
+    typeof token === 'string' && token !== '' && typeof expiresAt === 'string' && !Number.isNaN(Date.parse(expiresAt))
+  );
+}
+
+/** Narrows an untrusted value to a `CreateUserResponse`: the new account and its invitation link. */
+export function isCreateUserResponse(value: unknown): value is CreateUserResponse {
+  return isRecord(value) && isUserResponse(value.user) && isSetupLink(value.setupLink);
+}
+
+/**
+ * Creates an account (super admin only) and returns it with its one-use invitation link. The caller
+ * keeps the token only in memory and shows it once. Rejects with the `ApiError` of the API (for example
+ * `USER_EMAIL_TAKEN` or `VALIDATION_FAILED`), or `UNEXPECTED_RESPONSE` for a malformed body.
+ */
+export async function createUser(client: HttpClient, body: CreateUserRequest): Promise<CreateUserResponse> {
+  const response = await client.post(USERS_PATH, { body });
+  if (!isCreateUserResponse(response)) {
+    throw new ApiError({ status: 201, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
   }
   return response;
 }

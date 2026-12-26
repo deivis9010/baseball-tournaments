@@ -170,7 +170,16 @@ export const routes: RouteObject[] = [
                       />
                     ),
                     children: [
-                      { path: 'accounts', element: <AccountsPage appNameKey="app.name" client={apiClient} /> },
+                      {
+                        path: 'accounts',
+                        element: (
+                          <AccountsPage
+                            appNameKey="app.name"
+                            client={apiClient}
+                            resetPasswordPath={APP_PATHS.RESET_PASSWORD}
+                          />
+                        ),
+                      },
                     ],
                   },
                   { path: '*', element: adminNotFound },
