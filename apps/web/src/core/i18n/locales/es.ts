@@ -145,6 +145,20 @@ export const coreEs = {
       copyByHand: 'No se pudo copiar el enlace. Está seleccionado: cópialo a mano.',
       done: 'Listo',
     },
+    newLink: {
+      action: 'Nuevo enlace',
+      actionFor: 'Nuevo enlace para {name}',
+      question:
+        '¿Crear un nuevo enlace de contraseña para {name}? Los enlaces creados antes para esta cuenta dejarán de funcionar.',
+      confirm: 'Crear enlace',
+      creating: 'Creando…',
+      cancel: 'Cancelar',
+      title: 'Nuevo enlace para {name}',
+      description:
+        'Envía este enlace para que la persona ponga una contraseña nueva. Los enlaces creados antes ya no funcionan. Solo se muestra ahora.',
+      label: 'Enlace de contraseña',
+      notFound: 'Esa cuenta ya no existe, así que no se creó ningún enlace. La lista se cargó de nuevo.',
+    },
     card: {
       title: 'Cuentas',
       description: 'Consulta y busca las cuentas que pueden iniciar sesión.',

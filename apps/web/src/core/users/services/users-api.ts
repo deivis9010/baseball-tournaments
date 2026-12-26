@@ -80,8 +80,11 @@ export async function fetchUsersPage(
   return response;
 }
 
-/** Narrows an untrusted value to the `setupLink` of a creation: a non-empty token and a valid instant. */
-function isSetupLink(value: unknown): value is PasswordSetupLinkResponse {
+/**
+ * Narrows an untrusted value to a `PasswordSetupLinkResponse` (also the `setupLink` of a creation): a
+ * non-empty token and a valid instant.
+ */
+export function isPasswordSetupLinkResponse(value: unknown): value is PasswordSetupLinkResponse {
   if (!isRecord(value)) {
     return false;
   }
@@ -93,7 +96,7 @@ function isSetupLink(value: unknown): value is PasswordSetupLinkResponse {
 
 /** Narrows an untrusted value to a `CreateUserResponse`: the new account and its invitation link. */
 export function isCreateUserResponse(value: unknown): value is CreateUserResponse {
-  return isRecord(value) && isUserResponse(value.user) && isSetupLink(value.setupLink);
+  return isRecord(value) && isUserResponse(value.user) && isPasswordSetupLinkResponse(value.setupLink);
 }
 
 /**
@@ -104,6 +107,20 @@ export function isCreateUserResponse(value: unknown): value is CreateUserRespons
 export async function createUser(client: HttpClient, body: CreateUserRequest): Promise<CreateUserResponse> {
   const response = await client.post(USERS_PATH, { body });
   if (!isCreateUserResponse(response)) {
+    throw new ApiError({ status: 201, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
+  }
+  return response;
+}
+
+/**
+ * Issues a new one-use link for an existing account (super admin only), which opens the reset page so
+ * the person sets a new password. The earlier unused links of the account stop working. The caller
+ * keeps the token only in memory and shows it once. Rejects with the `ApiError` of the API (for example
+ * `USER_NOT_FOUND`), or `UNEXPECTED_RESPONSE` for a malformed body.
+ */
+export async function createPasswordSetupLink(client: HttpClient, userId: string): Promise<PasswordSetupLinkResponse> {
+  const response = await client.post(`${USERS_PATH}/${encodeURIComponent(userId)}/password-setup-links`);
+  if (!isPasswordSetupLinkResponse(response)) {
     throw new ApiError({ status: 201, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
   }
   return response;

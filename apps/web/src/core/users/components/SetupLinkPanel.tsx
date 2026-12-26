@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Form from 'react-bootstrap/Form';
 
 import { formatInstant } from '../../dates/instant';
+import type { TranslationKey } from '../../i18n/types';
 import { useTranslation } from '../../i18n/use-translation';
 import { ActionButton } from '../../ui/ActionButton';
 import { Notice } from '../../ui/Notice';
@@ -9,10 +10,30 @@ import { Notice } from '../../ui/Notice';
 /** Outcome of the last "Copy link": copied, or the clipboard failed and the text is selected instead. */
 type CopyState = 'idle' | 'copied' | 'manual';
 
+/** What the link is for: the invitation of a new account, or a new link for an existing one. */
+export type SetupLinkKind = 'invitation' | 'reset';
+
+interface SetupLinkTexts {
+  readonly title: TranslationKey;
+  readonly description: TranslationKey;
+  readonly label: TranslationKey;
+}
+
+const SETUP_LINK_TEXTS: Readonly<Record<SetupLinkKind, SetupLinkTexts>> = {
+  invitation: { title: 'accounts.link.title', description: 'accounts.link.description', label: 'accounts.link.label' },
+  reset: {
+    title: 'accounts.newLink.title',
+    description: 'accounts.newLink.description',
+    label: 'accounts.newLink.label',
+  },
+};
+
 export interface SetupLinkPanelProps {
-  /** Name of the new account (its display name, else its email), shown in the heading. */
+  /** Sets the heading, the description and the label of the box. Defaults to `invitation`. */
+  kind?: SetupLinkKind;
+  /** Name of the account (its display name, else its email), shown in the heading. */
   accountName: string;
-  /** The full invitation link, token included. Shown here only; never logged or stored. */
+  /** The full link, token included. Shown here only; never logged or stored. */
   link: string;
   /** ISO 8601 instant after which the link no longer works. */
   expiresAt: string;
@@ -27,17 +48,18 @@ function browserClipboard(): Pick<Clipboard, 'writeText'> | undefined {
 }
 
 /**
- * The invitation link of a new account, shown once: a read-only box with the link, a "Copy link" button,
- * its expiry and a warning that whoever has it can set the password. When the clipboard fails or is not
+ * A password setup link, shown once (the invitation of a new account, or a new link for an existing
+ * one): a read-only box with the link, a "Copy link" button, its expiry and a warning that whoever has it can set the password. When the clipboard fails or is not
  * available, the text of the box is selected so it can be copied by hand. Each outcome is announced
  * (`role="status"`). The heading receives the focus when the panel opens and is described by the warning.
  */
-export function SetupLinkPanel({ accountName, link, expiresAt, onDone }: SetupLinkPanelProps) {
+export function SetupLinkPanel({ kind = 'invitation', accountName, link, expiresAt, onDone }: SetupLinkPanelProps) {
   const { t, locale } = useTranslation();
   const [copy, setCopy] = useState<CopyState>('idle');
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const texts = SETUP_LINK_TEXTS[kind];
   const titleId = `${id}-title`;
   const warningId = `${id}-warning`;
   const expiryId = `${id}-expiry`;
@@ -70,14 +92,14 @@ export function SetupLinkPanel({ accountName, link, expiresAt, onDone }: SetupLi
   return (
     <section aria-labelledby={titleId} className="mb-4">
       <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-break" aria-describedby={warningId}>
-        {t('accounts.link.title', { name: accountName })}
+        {t(texts.title, { name: accountName })}
       </h2>
-      <p>{t('accounts.link.description')}</p>
+      <p>{t(texts.description)}</p>
       <Notice id={warningId} variant="warning">
         {t('accounts.link.warning')}
       </Notice>
       <Form.Group className="mb-3" controlId={`${id}-link`}>
-        <Form.Label>{t('accounts.link.label')}</Form.Label>
+        <Form.Label>{t(texts.label)}</Form.Label>
         <Form.Control
           ref={inputRef}
           readOnly

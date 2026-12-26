@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
+  createPasswordSetupLink,
   createUser,
   fetchUsersPage,
   isCreateUserResponse,
+  isPasswordSetupLinkResponse,
   isUserResponse,
 } from '../../../../src/core/users/services/users-api';
 import { buildUserResponse } from '../../../builders/user-response';
@@ -122,6 +124,52 @@ describe('users api', () => {
       const client = fakeClient({ user: CREATED.user });
 
       const error = await rejectionOf(createUser(client, { email: 'persona1@example.test' }));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('new link', () => {
+    const LINK = { token: 'fake-reset-token', expiresAt: '2026-12-26T15:00:00.000Z' };
+
+    it('accepts a link with a token and an expiry', () => {
+      expect(isPasswordSetupLinkResponse(LINK)).toBe(true);
+    });
+
+    it.each([
+      ['null', null],
+      ['an array', []],
+      ['an empty token', { ...LINK, token: '' }],
+      ['a token that is not text', { ...LINK, token: 42 }],
+      ['no token', { expiresAt: LINK.expiresAt }],
+      ['an expiry that is not a date', { ...LINK, expiresAt: 'tomorrow' }],
+      ['no expiry', { token: LINK.token }],
+    ])('rejects a link with %s', (_case, value) => {
+      expect(isPasswordSetupLinkResponse(value)).toBe(false);
+    });
+
+    it('posts to the links of the account and returns the answer', async () => {
+      const client = fakeClient(LINK);
+
+      const result = await createPasswordSetupLink(client, '665f1c2a9b1e8a00dddd0001');
+
+      expect(result).toEqual(LINK);
+      expect(client.post).toHaveBeenCalledWith('/users/665f1c2a9b1e8a00dddd0001/password-setup-links');
+    });
+
+    it('encodes the account id in the path', async () => {
+      const client = fakeClient(LINK);
+
+      await createPasswordSetupLink(client, 'a/b?c');
+
+      expect(client.post).toHaveBeenCalledWith('/users/a%2Fb%3Fc/password-setup-links');
+    });
+
+    it('rejects a malformed link with UNEXPECTED_RESPONSE', async () => {
+      const client = fakeClient({ token: '' });
+
+      const error = await rejectionOf(createPasswordSetupLink(client, '665f1c2a9b1e8a00dddd0001'));
 
       expect(error).toBeInstanceOf(ApiError);
       expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });

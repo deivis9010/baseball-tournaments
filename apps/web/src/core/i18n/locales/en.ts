@@ -133,6 +133,19 @@ export const coreEn: CoreMessages = {
       copyByHand: 'The link could not be copied. It is selected: copy it by hand.',
       done: 'Done',
     },
+    newLink: {
+      action: 'New link',
+      actionFor: 'New link for {name}',
+      question: 'Create a new password link for {name}? The links created before for this account will stop working.',
+      confirm: 'Create link',
+      creating: 'Creating…',
+      cancel: 'Cancel',
+      title: 'New link for {name}',
+      description:
+        'Send this link so the person sets a new password. The links created before no longer work. It is shown only now.',
+      label: 'Password link',
+      notFound: 'That account no longer exists, so no link was created. The list was loaded again.',
+    },
     card: {
       title: 'Accounts',
       description: 'View and search the accounts that can sign in.',

@@ -5,7 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { routes } from '../../../../src/app/router';
-import { readResetToken } from '../../../../src/core/auth/pages/ResetPasswordPage';
+import { readResetToken } from '../../../../src/core/auth/reset-token';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { Locale } from '../../../../src/core/i18n/types';
 import type { SessionController } from '../../../../src/core/session/session-controller';

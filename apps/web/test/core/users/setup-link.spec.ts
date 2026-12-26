@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readResetToken } from '../../../src/core/auth/pages/ResetPasswordPage';
+import { readResetToken } from '../../../src/core/auth/reset-token';
 import { buildSetupLink } from '../../../src/core/users/setup-link';
 
 const ORIGIN = 'https://app.example.test';

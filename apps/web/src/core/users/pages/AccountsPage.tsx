@@ -1,11 +1,17 @@
 import '../../ui/list-page.css';
 
-import { DEFAULT_PAGE_LIMIT } from '@baseball-tournaments/contracts/core';
+import {
+  DEFAULT_PAGE_LIMIT,
+  ERROR_CODES,
+  type PasswordSetupLinkResponse,
+  type UserResponse,
+} from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import Container from 'react-bootstrap/Container';
 import Form from 'react-bootstrap/Form';
 
+import { ApiError } from '../../http/api-error';
 import type { HttpClient } from '../../http/http-client';
 import { useLoad } from '../../http/use-load';
 import type { TranslationKey } from '../../i18n/types';
@@ -15,11 +21,12 @@ import { ActionButton } from '../../ui/ActionButton';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { ListPagination } from '../../ui/ListPagination';
 import { LoadingStatus } from '../../ui/LoadingStatus';
+import { Notice } from '../../ui/Notice';
 import { type AccountFormValues, toCreateUserRequest } from '../account-form';
 import { AccountItem, accountName } from '../components/AccountItem';
 import { CreateAccountForm } from '../components/CreateAccountForm';
-import { SetupLinkPanel } from '../components/SetupLinkPanel';
-import { createUser, fetchUsersPage } from '../services/users-api';
+import { type SetupLinkKind, SetupLinkPanel } from '../components/SetupLinkPanel';
+import { createPasswordSetupLink, createUser, fetchUsersPage } from '../services/users-api';
 import { buildSetupLink } from '../setup-link';
 
 /**
@@ -37,8 +44,16 @@ export interface AccountsPageProps {
   resetPasswordPath: string;
 }
 
-/** The invitation link of the account just created, shown once. It carries the token. */
+/**
+ * The link shown once: the invitation of the account just created, or a new link for an existing one.
+ * It carries the token.
+ */
 interface CreatedLink {
+  /** Changes with every link, so a new one mounts a fresh panel (focus on its heading, copy state reset). */
+  readonly key: number;
+  readonly kind: SetupLinkKind;
+  /** The account of the link, so `Done` gives the focus back to its "New link". */
+  readonly userId: string;
   readonly accountName: string;
   readonly link: string;
   readonly expiresAt: string;
@@ -55,6 +70,11 @@ interface CreatedLink {
  * list is searched by the new email, so the account shows up wherever its page is. The link, with its
  * token, lives only in this component's state: never in the address, the router state, the storage or
  * the console. "Done" drops it, and so does leaving or reloading the page (the state is gone).
+ *
+ * "New link" on an active account issues a new one-use link to set the password (the earlier ones stop
+ * working) and shows it in the same panel, which says the account it is for. Only one link is shown at
+ * a time: a new link or a new account replaces it. An account that no longer exists is announced and
+ * the list is read again.
  */
 export function AccountsPage({ appNameKey, client, resetPasswordPath }: AccountsPageProps) {
   const { t } = useTranslation();
@@ -70,8 +90,23 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedLink | null>(null);
   const newAccountRef = useRef<HTMLButtonElement>(null);
-  /** Set when the form or the panel closes, so "New account" receives the focus once it is back. */
-  const focusNewAccountRef = useRef(false);
+  /**
+   * Set when the form or the panel closes: the account whose "New link" receives the focus once it is
+   * back, or `''` for "New account" (also when that account is no longer in the list).
+   */
+  const focusTargetRef = useRef<string | null>(null);
+  /** The "New link" button of each account in the list, by account id. */
+  const newLinkButtons = useRef(new Map<string, HTMLButtonElement>());
+  const linkKeyRef = useRef(0);
+  /**
+   * The account whose new link is on its way. Meanwhile "New account" and the other "New link" are
+   * disabled, so the answer never opens a panel over the form or replaces a link not copied yet.
+   */
+  const [issuingFor, setIssuingFor] = useState<string | null>(null);
+  // State updates only show on the next render; the ref stops a second request at once.
+  const issuingRef = useRef(false);
+  const [notFound, setNotFound] = useState(false);
+  const notFoundRef = useRef<HTMLDivElement>(null);
   const searchId = useId();
   const helpId = useId();
 
@@ -82,11 +117,18 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   const { state, retry } = useLoad(load);
 
   useEffect(() => {
-    if (focusNewAccountRef.current && !creating && created === null) {
-      focusNewAccountRef.current = false;
-      newAccountRef.current?.focus();
+    const target = focusTargetRef.current;
+    if (target !== null && !creating && created === null) {
+      focusTargetRef.current = null;
+      (newLinkButtons.current.get(target) ?? newAccountRef.current)?.focus();
     }
   }, [creating, created]);
+
+  useEffect(() => {
+    if (notFound) {
+      notFoundRef.current?.focus();
+    }
+  }, [notFound]);
 
   const pages = state.status === 'loaded' ? Math.max(1, Math.ceil(state.data.total / DEFAULT_PAGE_LIMIT)) : knownPages;
   const isEmpty = state.status === 'loaded' && state.data.total === 0;
@@ -100,7 +142,12 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   async function handleCreate(values: AccountFormValues) {
     const { user, setupLink } = await createUser(client, toCreateUserRequest(values));
     setCreating(false);
+    setNotFound(false);
+    linkKeyRef.current += 1;
     setCreated({
+      key: linkKeyRef.current,
+      kind: 'invitation',
+      userId: user.id,
       accountName: accountName(user),
       link: buildSetupLink(window.location.origin, resetPasswordPath, setupLink.token),
       expiresAt: setupLink.expiresAt,
@@ -113,8 +160,42 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
     }
   }
 
+  /** Issues a new link for `account` and shows it; a rejection other than a gone account goes to the item. */
+  async function handleNewLink(account: UserResponse) {
+    if (issuingRef.current) {
+      return;
+    }
+    issuingRef.current = true;
+    setIssuingFor(account.id);
+    let setupLink: PasswordSetupLinkResponse;
+    try {
+      setupLink = await createPasswordSetupLink(client, account.id);
+    } catch (error: unknown) {
+      if (!(error instanceof ApiError && error.code === ERROR_CODES.USER_NOT_FOUND)) {
+        throw error;
+      }
+      // Gone meanwhile: say so and read the list again, so it no longer shows the account.
+      setNotFound(true);
+      retry();
+      return;
+    } finally {
+      issuingRef.current = false;
+      setIssuingFor(null);
+    }
+    setNotFound(false);
+    linkKeyRef.current += 1;
+    setCreated({
+      key: linkKeyRef.current,
+      kind: 'reset',
+      userId: account.id,
+      accountName: accountName(account),
+      link: buildSetupLink(window.location.origin, resetPasswordPath, setupLink.token),
+      expiresAt: setupLink.expiresAt,
+    });
+  }
+
   function closeCreation() {
-    focusNewAccountRef.current = true;
+    focusTargetRef.current = created?.kind === 'reset' ? created.userId : '';
     setCreating(false);
     setCreated(null);
   }
@@ -137,8 +218,14 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
         <h1>{title}</h1>
         <p className="list-page-lead mb-0">{t('accounts.description')}</p>
       </header>
+      {/* Receives the focus when the account of a new link is gone, because its item may be gone too. */}
+      <div ref={notFoundRef} tabIndex={-1} role="status">
+        {notFound ? <Notice variant="warning">{t('accounts.newLink.notFound')}</Notice> : null}
+      </div>
       {created === null ? null : (
         <SetupLinkPanel
+          key={created.key}
+          kind={created.kind}
           accountName={created.accountName}
           link={created.link}
           expiresAt={created.expiresAt}
@@ -151,7 +238,9 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
           ref={newAccountRef}
           icon="plus"
           className="w-100 mb-4"
+          disabled={issuingFor !== null}
           onClick={() => {
+            setNotFound(false);
             setCreating(true);
           }}
         >
@@ -210,7 +299,20 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
       {state.status === 'loaded' && state.data.items.length > 0 ? (
         <ul className="list-group mb-3" aria-label={title}>
           {state.data.items.map((account) => (
-            <AccountItem key={account.id} account={account} />
+            <AccountItem
+              key={account.id}
+              account={account}
+              // One thing at a time: no new link while the account form is open.
+              onNewLink={creating ? undefined : () => handleNewLink(account)}
+              newLinkDisabled={issuingFor !== null && issuingFor !== account.id}
+              newLinkRef={(element) => {
+                if (element === null) {
+                  newLinkButtons.current.delete(account.id);
+                } else {
+                  newLinkButtons.current.set(account.id, element);
+                }
+              }}
+            />
           ))}
         </ul>
       ) : null}
