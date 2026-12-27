@@ -577,6 +577,34 @@ Prerequisite: section 2 done. Sign in as the super admin (`admin@example.com`). 
 | Phone view (DevTools), keyboard only                                                  | Buttons and fields 44 px, the primary button full width, no horizontal scroll, focus always visible                                                  |
 | Switch to English                                                                     | "Accounts", "New account", "Copy link", "New link", "Deactivate", "Reactivate"                                                                       |
 
+### 4.17 League roles (Admin web, PR B, tasks 6–8)
+
+Prerequisite: section 4.16 done (`persona1@example.test` exists and has a password). Create
+`persona2@example.test` the same way and set its password. Sign in as the super admin
+(`admin@example.com`) and open a league.
+
+| Step                                                                                   | Expected                                                                                                          |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| League home                                                                            | A "Roles de la liga" card                                                                                         |
+| Open it                                                                                | "Directiva" and "Anotadores", each with its people or "Esta liga aún no tiene …"; "Ir a Equipos" for the managers |
+| "Asignar rol" → "Asignar" with nothing chosen                                          | "Busca y elige una cuenta activa." and "Elige un rol."; the focus goes to the first one missing                   |
+| Search `persona`, "Buscar"                                                             | "Encontramos 2 cuentas." as radio buttons with name and email                                                     |
+| Choose `persona1`, "Anotador", "Asignar"                                               | "Persona Uno ahora tiene el rol Anotador en la liga…" receives the focus; the row is under "Anotadores"           |
+| Assign the same again                                                                  | "Esa cuenta ya tiene ese rol en la liga."; the list reloads                                                       |
+| Deactivate `persona2` in "Cuentas", come back and search it                            | Its option is disabled and says "Cuenta desactivada"                                                              |
+| "Asignar rol" → "Cancelar"                                                             | The focus goes back to "Asignar rol"                                                                              |
+| Sign in as `persona1` in a private window                                              | "Mi cuenta" shows "Anotador" in that league                                                                       |
+| Reactivate `persona2`; assign them "Directivo"                                         | They appear under "Directiva"                                                                                     |
+| "Quitar" on `persona1` → "Cancelar"                                                    | "¿Quitar el rol Anotador a Persona Uno?…"; cancel returns the focus to "Quitar"                                   |
+| "Quitar" → "Confirmar"                                                                 | "Se quitó el rol Anotador a Persona Uno…" receives the focus; the row is gone                                     |
+| With only one board member left, "Quitar" on them                                      | The question adds "Es el último directivo de la liga…"; confirming is allowed and the group shows its empty text  |
+| Two tabs on the roles page: remove a role in one, then in the other                    | "… ya no tenía el rol …. Actualizamos la lista."                                                                  |
+| As a board member in another window, remove their role here, then open "Equipos" there | A permission error: the API checks the role on every request                                                      |
+| Sign in as `board@example.com`, type `/admin/leagues/<id>/roles`                       | "Sin permiso"; the league home shows no roles card                                                                |
+| In MongoDB, `auditLogs`                                                                | `membership.created` and `membership.deleted` entries, with field names only, never an email                      |
+| Phone view (360 px), keyboard only                                                     | Buttons and radios 44 px, no horizontal scroll, focus always visible                                              |
+| Switch to English                                                                      | "League roles", "Assign role", "Remove"                                                                           |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
