@@ -17,6 +17,16 @@ export const leagueRolesEs = {
     scorer: 'Esta liga aún no tiene anotadores.',
   },
   assign: 'Asignar rol',
+  remove: 'Quitar',
+  removeFor: 'Quitar {role} a {name}',
+  confirmRemove: {
+    question: '¿Quitar el rol {role} a {name}? Dejará de poder usarlo de inmediato.',
+    lastBoard:
+      'Es el último directivo de la liga: nadie de la liga podrá administrar sus equipos y torneos hasta que asignes otro.',
+    confirm: 'Confirmar',
+    removing: 'Quitando…',
+    cancel: 'Cancelar',
+  },
   form: {
     title: 'Asignar un rol',
     search: 'Correo de la cuenta',
@@ -40,6 +50,9 @@ export const leagueRolesEs = {
   },
   done: {
     assigned: '{name} ahora tiene el rol {role} en la liga. Lo verá la próxima vez que inicie sesión.',
+    removed:
+      'Se quitó el rol {role} a {name}. Ya no puede usarlo; si tiene la app abierta, la verá al día en su próximo inicio de sesión.',
+    alreadyRemoved: '{name} ya no tenía el rol {role}. Actualizamos la lista.',
   },
   errors: {
     MEMBERSHIP_EXISTS: 'Esa cuenta ya tiene ese rol en la liga.',

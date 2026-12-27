@@ -8,6 +8,7 @@ import {
   fetchAllLeagueMembers,
   isMembershipResponse,
   isMembershipWithAccountResponse,
+  removeLeagueRole,
 } from '../../../../src/features/league-roles/services/league-roles-api';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 import { buildMemberWithAccount } from '../../../builders/membership-with-account-response';
@@ -138,6 +139,30 @@ describe('league roles api', () => {
       ['no user id', { ...created, userId: undefined }],
     ])('does not take %s for a membership', (_case, value) => {
       expect(isMembershipResponse(value)).toBe(false);
+    });
+  });
+
+  describe('removeLeagueRole', () => {
+    it('deletes the membership of the league, with both ids encoded, and resolves on 204', async () => {
+      const client = fakeClient(undefined);
+
+      await expect(removeLeagueRole(client, 'fake/league', 'fake?membership')).resolves.toBeUndefined();
+
+      expect(client.delete).toHaveBeenCalledTimes(1);
+      expect(client.delete).toHaveBeenCalledWith('/organizations/fake%2Fleague/memberships/fake%3Fmembership');
+    });
+
+    it('rejects with the error of the API', async () => {
+      const client = fakeClient(undefined);
+      const notFound = new ApiError({ status: 404, code: 'MEMBERSHIP_NOT_FOUND' });
+      client.delete.mockRejectedValue(notFound);
+
+      const error = await removeLeagueRole(client, FAKE_ORGANIZATION_ID, '665f1c2a9b1e8a00dddd0001').then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBe(notFound);
     });
   });
 });

@@ -36,6 +36,8 @@ export interface AssignRoleFormProps {
   /** Gives the role. A rejection is shown above the form and the choices stay. */
   onSubmit: (assignment: RoleAssignment) => Promise<void>;
   onCancel: () => void;
+  /** Disables "Assign" while another action of the page (a removal) is on its way. */
+  submitDisabled?: boolean;
 }
 
 type SearchState =
@@ -72,7 +74,7 @@ function isActive(account: UserResponse): boolean {
  * `finally`). After a rejection that says the account is gone or deactivated, the last search runs
  * again, so the list shows the account as it is now.
  */
-export function AssignRoleForm({ onSearch, onSubmit, onCancel }: AssignRoleFormProps) {
+export function AssignRoleForm({ onSearch, onSubmit, onCancel, submitDisabled = false }: AssignRoleFormProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [searchState, setSearchState] = useState<SearchState>({ status: 'idle' });
@@ -156,7 +158,7 @@ export function AssignRoleForm({ onSearch, onSubmit, onCancel }: AssignRoleFormP
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current) {
+    if (submittingRef.current || submitDisabled) {
       return;
     }
     const found: Problems = { account: chosen === undefined, role: role === null };
@@ -303,7 +305,7 @@ export function AssignRoleForm({ onSearch, onSubmit, onCancel }: AssignRoleFormP
         </fieldset>
 
         <div className="action-group">
-          <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
+          <ActionButton type="submit" variant="primary" icon="check" disabled={submitting || submitDisabled}>
             {submitting ? t('leagueRoles.form.submitting') : t('leagueRoles.form.submit')}
           </ActionButton>
           <ActionButton icon="close" type="button" onClick={onCancel} disabled={submitting}>

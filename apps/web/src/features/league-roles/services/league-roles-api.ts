@@ -124,3 +124,12 @@ export async function addLeagueRole(
   }
   return response;
 }
+
+/**
+ * Removes a role of the league (super admin only); the API answers `204`. Rejects with the `ApiError` of
+ * the API, `404 MEMBERSHIP_NOT_FOUND` when it was removed already (or belongs to another league). Both
+ * ids are encoded: they come from the address and from an answer.
+ */
+export async function removeLeagueRole(client: HttpClient, leagueId: string, membershipId: string): Promise<void> {
+  await client.delete(`${membershipsPath(leagueId)}/${encodeURIComponent(membershipId)}`);
+}

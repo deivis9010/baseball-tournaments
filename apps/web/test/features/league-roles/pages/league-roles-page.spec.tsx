@@ -6,7 +6,7 @@ import type {
   PaginatedResponse,
   UserResponse,
 } from '@baseball-tournaments/contracts/core';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +21,7 @@ const rolesApi = vi.hoisted(() => ({
   fetchAllLeagueMembers: vi.fn<(client: unknown, leagueId: string) => Promise<MembershipWithAccountResponse[]>>(),
   addLeagueRole:
     vi.fn<(client: unknown, leagueId: string, body: CreateMembershipRequest) => Promise<MembershipResponse>>(),
+  removeLeagueRole: vi.fn<(client: unknown, leagueId: string, membershipId: string) => Promise<void>>(),
 }));
 const usersApi = vi.hoisted(() => ({
   fetchUsersPage:
@@ -311,6 +312,341 @@ describe('league roles page', () => {
 
       expect(screen.queryByRole('heading', { level: 2, name: 'Asignar un rol' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Asignar rol' })).toHaveFocus();
+    });
+  });
+
+  describe('removing a role', () => {
+    const PERSONA = buildMemberWithAccount({
+      id: '665f1c2a9b1e8a00dddd0004',
+      userId: '665f1c2a9b1e8a00ffff0104',
+      role: 'scorer',
+      account: { email: 'persona1@example.test', displayName: 'Fake Persona', active: true },
+    });
+    const SECOND_BOARD = buildMemberWithAccount({
+      id: '665f1c2a9b1e8a00dddd0005',
+      userId: '665f1c2a9b1e8a00ffff0105',
+      account: { email: 'board2@example.test', displayName: 'Fake Beto', active: true },
+    });
+    const LAST_BOARD_TEXT = /Es el último directivo de la liga/;
+
+    beforeEach(() => {
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, SCORER, PERSONA]);
+      rolesApi.removeLeagueRole.mockResolvedValue(undefined);
+    });
+
+    /** A promise the test settles when it wants, to keep a request on its way. */
+    function deferred() {
+      let resolve: () => void = () => undefined;
+      const promise = new Promise<void>((settle) => {
+        resolve = settle;
+      });
+      return { promise, resolve };
+    }
+
+    async function openConfirmation(user: ReturnType<typeof userEvent.setup>, name: string) {
+      await user.click(await screen.findByRole('button', { name }));
+    }
+
+    it('asks to confirm in place, naming the person and the role, with the focus on the question', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      const question = screen.getByText('¿Quitar el rol Anotador a Fake Persona? Dejará de poder usarlo de inmediato.');
+      expect(question.parentElement).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Confirmar' })).toBeEnabled();
+      expect(rolesApi.removeLeagueRole).not.toHaveBeenCalled();
+    });
+
+    it('removes the role, reads the list again and announces it in a focused status', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, SCORER]);
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      const status = await screen.findByText(/^Se quitó el rol Anotador a Fake Persona\. Ya no puede usarlo/);
+      expect(status.closest('[role="status"]')).toHaveFocus();
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, PERSONA.id);
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(2);
+      expect(itemsOf('Anotadores')).toHaveLength(1);
+      expect(screen.queryByText('Fake Persona')).not.toBeInTheDocument();
+    });
+
+    it('drops the row when reading the list again fails after the removal', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      rolesApi.fetchAllLeagueMembers.mockRejectedValue(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      await screen.findByText(/^Se quitó el rol Anotador a Fake Persona/);
+      expect(itemsOf('Anotadores')).toHaveLength(1);
+    });
+
+    it('changes nothing on cancel and gives the focus back to "Quitar"', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.queryByText(/¿Quitar el rol/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Quitar Anotador a Fake Persona' })).toHaveFocus();
+      expect(rolesApi.removeLeagueRole).not.toHaveBeenCalled();
+      expect(itemsOf('Anotadores')).toHaveLength(2);
+    });
+
+    it('warns when the board member is the last one of the league', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+
+      await openConfirmation(user, 'Quitar Directivo a Fake Ana');
+
+      const warning = screen.getByText(LAST_BOARD_TEXT);
+      expect(screen.getByRole('button', { name: 'Confirmar' })).toHaveAttribute('aria-describedby', warning.id);
+    });
+
+    it('does not warn for a board member who is not the last one', async () => {
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, SECOND_BOARD, SCORER]);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+
+      await openConfirmation(user, 'Quitar Directivo a Fake Ana');
+
+      expect(screen.getByText(/¿Quitar el rol Directivo a Fake Ana\?/)).toBeInTheDocument();
+      expect(screen.queryByText(LAST_BOARD_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('does not warn for a scorer, even with a single board member', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      expect(screen.queryByText(LAST_BOARD_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('says the role was removed already and reads the list again on MEMBERSHIP_NOT_FOUND', async () => {
+      rolesApi.removeLeagueRole.mockRejectedValue(new ApiError({ status: 404, code: 'MEMBERSHIP_NOT_FOUND' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, SCORER]);
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      const status = await screen.findByText('Fake Persona ya no tenía el rol Anotador. Actualizamos la lista.');
+      expect(status.closest('[role="status"]')).toHaveFocus();
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('Fake Persona')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows any other error in the row, keeps it and enables its buttons again', async () => {
+      rolesApi.removeLeagueRole.mockRejectedValue(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('No hay conexión con el servidor.');
+      expect(screen.getByRole('button', { name: 'Confirmar' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Quitar Directivo a Fake Ana' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Asignar rol' })).toBeEnabled();
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(1);
+      expect(itemsOf('Anotadores')).toHaveLength(2);
+    });
+
+    it('sends one request for a double click', async () => {
+      const pending = deferred();
+      rolesApi.removeLeagueRole.mockReturnValue(pending.promise);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.dblClick(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Quitando…' })).toBeDisabled();
+      pending.resolve();
+      await screen.findByText(/^Se quitó el rol/);
+    });
+
+    it('sends one request for two clicks in the same render cycle', async () => {
+      const pending = deferred();
+      rolesApi.removeLeagueRole.mockReturnValue(pending.promise);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      const confirm = screen.getByRole('button', { name: 'Confirmar' });
+
+      act(() => {
+        confirm.click();
+        confirm.click();
+      });
+
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledTimes(1);
+      pending.resolve();
+      await screen.findByText(/^Se quitó el rol/);
+    });
+
+    it('keeps the confirmation busy after two clicks in the same render cycle until the request ends', async () => {
+      const pending = deferred();
+      rolesApi.removeLeagueRole.mockReturnValue(pending.promise);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      const confirm = screen.getByRole('button', { name: 'Confirmar' });
+
+      await act(async () => {
+        confirm.click();
+        confirm.click();
+        await Promise.resolve();
+      });
+
+      expect(screen.getByRole('button', { name: 'Quitando…' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument();
+      pending.resolve();
+      await screen.findByText(/^Se quitó el rol/);
+    });
+
+    it('disables the other rows and the assignment while a removal is on its way', async () => {
+      const pending = deferred();
+      rolesApi.removeLeagueRole.mockReturnValue(pending.promise);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(screen.getByRole('button', { name: 'Quitar Directivo a Fake Ana' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Asignar' })).toBeDisabled();
+      pending.resolve();
+      await screen.findByText(/^Se quitó el rol/);
+      expect(screen.getByRole('button', { name: 'Quitar Directivo a Fake Ana' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Asignar' })).toBeEnabled();
+    });
+
+    it('disables "Asignar rol" while a removal is on its way', async () => {
+      const pending = deferred();
+      rolesApi.removeLeagueRole.mockReturnValue(pending.promise);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(screen.getByRole('button', { name: 'Asignar rol' })).toBeDisabled();
+      pending.resolve();
+      await screen.findByText(/^Se quitó el rol/);
+      expect(screen.getByRole('button', { name: 'Asignar rol' })).toBeEnabled();
+    });
+
+    it('disables every "Quitar" while an assignment is on its way', async () => {
+      const PERSON = buildUserResponse({ id: '665f1c2a9b1e8a00ffff0201', email: 'persona2@example.test' });
+      usersApi.fetchUsersPage.mockResolvedValue({ items: [PERSON], total: 1, page: 1, limit: 10 });
+      const pending = new Promise<MembershipResponse>(() => undefined);
+      rolesApi.addLeagueRole.mockReturnValue(pending);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+      await user.type(screen.getByLabelText('Correo de la cuenta'), 'persona2{Enter}');
+      await user.click(await screen.findByRole('radio', { name: /persona2/ }));
+      await user.click(screen.getByRole('radio', { name: 'Directivo' }));
+
+      await user.click(screen.getByRole('button', { name: 'Asignar' }));
+
+      expect(screen.getByRole('button', { name: 'Quitar Directivo a Fake Ana' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Quitar Anotador a Fake Persona' })).toBeDisabled();
+    });
+
+    it.each([
+      ['the removal', 'remove'],
+      ['the assignment', 'assign'],
+    ] as const)('sends only %s when both are clicked in the same render cycle', async (_case, first) => {
+      const PERSON = buildUserResponse({ id: '665f1c2a9b1e8a00ffff0201', email: 'persona2@example.test' });
+      usersApi.fetchUsersPage.mockResolvedValue({ items: [PERSON], total: 1, page: 1, limit: 10 });
+      rolesApi.addLeagueRole.mockReturnValue(new Promise<MembershipResponse>(() => undefined));
+      rolesApi.removeLeagueRole.mockReturnValue(new Promise<void>(() => undefined));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+      await user.type(screen.getByLabelText('Correo de la cuenta'), 'persona2{Enter}');
+      await user.click(await screen.findByRole('radio', { name: /persona2/ }));
+      await user.click(screen.getByRole('radio', { name: 'Directivo' }));
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+      const confirm = screen.getByRole('button', { name: 'Confirmar' });
+      const submit = screen.getByRole('button', { name: 'Asignar' });
+
+      act(() => {
+        (first === 'remove' ? confirm : submit).click();
+        (first === 'remove' ? submit : confirm).click();
+      });
+
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledTimes(first === 'remove' ? 1 : 0);
+      expect(rolesApi.addLeagueRole).toHaveBeenCalledTimes(first === 'assign' ? 1 : 0);
+    });
+
+    it('names an account without a display name by its email in the button, the question and the status', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a scorer1@example.test');
+      expect(
+        screen.getByText('¿Quitar el rol Anotador a scorer1@example.test? Dejará de poder usarlo de inmediato.'),
+      ).toBeInTheDocument();
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, PERSONA]);
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(await screen.findByText(/^Se quitó el rol Anotador a scorer1@example\.test\./)).toBeInTheDocument();
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, SCORER.id);
+    });
+
+    it('keeps the focus in the confirmation, not on the page body, after an error', async () => {
+      rolesApi.removeLeagueRole.mockRejectedValue(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Anotador a Fake Persona');
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      await screen.findByRole('alert');
+      const question = screen.getByText(/^¿Quitar el rol Anotador a Fake Persona\?/);
+      expect(question.parentElement).toHaveFocus();
+      expect(document.body).not.toHaveFocus();
+    });
+
+    it('removes the last board member after the warning', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openConfirmation(user, 'Quitar Directivo a Fake Ana');
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([SCORER, PERSONA]);
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+      expect(await screen.findByText(/^Se quitó el rol Directivo a Fake Ana\./)).toBeInTheDocument();
+      expect(rolesApi.removeLeagueRole).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, BOARD.id);
+      expect(screen.getByText('Esta liga aún no tiene directivos.')).toBeInTheDocument();
+    });
+
+    it('removes a role in english', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'en', asSuperAdmin());
+      await openConfirmation(user, 'Remove Board member from Fake Ana');
+      expect(screen.getByText(/This is the last board member of the league/)).toBeInTheDocument();
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([SCORER, PERSONA]);
+
+      await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+      const status = await screen.findByText(/^The Board member role was removed from Fake Ana\./);
+      expect(status.closest('[role="status"]')).toHaveFocus();
     });
   });
 

@@ -19,6 +19,16 @@ export const leagueRolesEn: LeagueRolesMessages = {
     scorer: 'This league has no scorers yet.',
   },
   assign: 'Assign role',
+  remove: 'Remove',
+  removeFor: 'Remove {role} from {name}',
+  confirmRemove: {
+    question: 'Remove the {role} role from {name}? They can no longer use it from now on.',
+    lastBoard:
+      'This is the last board member of the league: nobody in the league can manage its teams and tournaments until you assign another one.',
+    confirm: 'Confirm',
+    removing: 'Removing…',
+    cancel: 'Cancel',
+  },
   form: {
     title: 'Assign a role',
     search: 'Account email',
@@ -41,6 +51,9 @@ export const leagueRolesEn: LeagueRolesMessages = {
   },
   done: {
     assigned: '{name} now has the {role} role in the league. They will see it the next time they sign in.',
+    removed:
+      'The {role} role was removed from {name}. They can no longer use it; if they have the app open, it will be up to date on their next sign in.',
+    alreadyRemoved: '{name} no longer had the {role} role. We updated the list.',
   },
   errors: {
     MEMBERSHIP_EXISTS: 'That account already has that role in the league.',

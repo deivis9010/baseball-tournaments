@@ -20,6 +20,7 @@ import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
+import { Notice } from '../../../core/ui/Notice';
 import { fetchUsersPage } from '../../../core/users/services/users-api';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
@@ -30,20 +31,33 @@ import {
   AssignRoleForm,
   type RoleAssignment,
 } from '../components/AssignRoleForm';
-import { LeagueRoleItem } from '../components/LeagueRoleItem';
+import { LeagueRoleItem, memberName } from '../components/LeagueRoleItem';
 import { ADMIN_LEAGUE_ROLES, type AdminLeagueRole } from '../league-roles';
-import { addLeagueRole, fetchAllLeagueMembers } from '../services/league-roles-api';
+import { addLeagueRole, fetchAllLeagueMembers, removeLeagueRole } from '../services/league-roles-api';
 
 const GROUP_TEXTS: Readonly<Record<AdminLeagueRole, { heading: TranslationKey; empty: TranslationKey }>> = {
   [LEAGUE_ROLES.BOARD]: { heading: 'leagueRoles.groups.board', empty: 'leagueRoles.empty.board' },
   [LEAGUE_ROLES.SCORER]: { heading: 'leagueRoles.groups.scorer', empty: 'leagueRoles.empty.scorer' },
 };
 
-/** The last role given here, announced above the list. */
+type DoneKey = 'assigned' | 'removed' | 'alreadyRemoved';
+
+/** The last change made here (a role given or removed), announced above the list. */
 interface Done {
+  readonly key: DoneKey;
   readonly name: string;
-  readonly role: AdminLeagueRole;
+  /** The role as the API named it; the page shows its text. */
+  readonly role: string;
 }
+
+const DONE_TEXTS: Readonly<Record<DoneKey, TranslationKey>> = {
+  assigned: 'leagueRoles.done.assigned',
+  removed: 'leagueRoles.done.removed',
+  alreadyRemoved: 'leagueRoles.done.alreadyRemoved',
+};
+
+/** The action of the page on its way: an assignment, or the removal of one membership (its id). */
+type InFlight = { readonly kind: 'assign' } | { readonly kind: 'remove'; readonly id: string };
 
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof ApiError && error.code === code;
@@ -80,6 +94,15 @@ function withChosenAccount(created: MembershipResponse, { account }: RoleAssignm
  * focus; the person sees the role on their next sign in, because the web reads the roles once per
  * session. A duplicate reads the list again too (it was stale). Closing the form returns the focus to
  * the button that opened it. The form sends one request at a time and cannot be closed meanwhile.
+ *
+ * "Remove" on a member removes the role after a confirmation (it warns on the last board member, but
+ * allows it). The list is read again and the change is announced the same way; the API applies it at
+ * once, the person's open screens catch up on their next sign in. A role removed elsewhere meanwhile
+ * is announced as already removed, and the list is read again too.
+ *
+ * One action at a time on the whole page: while a removal is on its way, the other "Remove" buttons,
+ * "Assign role" and the form's "Assign" are disabled, and an assignment on its way disables every
+ * "Remove". `lockRef` stops a second request before the next render and is released in `finally`.
  */
 export function LeagueRolesPage() {
   const { t } = useTranslation();
@@ -126,6 +149,9 @@ function LeagueRolesView({ initial }: { initial: readonly MembershipWithAccountR
   const [members, setMembers] = useState(initial);
   const [assigning, setAssigning] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  const [inFlight, setInFlight] = useState<InFlight | null>(null);
+  // State updates only show on the next render; the ref stops a second request at once.
+  const lockRef = useRef(false);
   const doneRef = useRef<HTMLDivElement>(null);
   const assignRef = useRef<HTMLButtonElement>(null);
   /** Set when the form is cancelled: the "Assign role" button gets the focus back once it is shown. */
@@ -154,46 +180,102 @@ function LeagueRolesView({ initial }: { initial: readonly MembershipWithAccountR
     }
   }
 
+  /** Takes the page lock for one action; false when another one is on its way. */
+  function lock(next: InFlight): boolean {
+    if (lockRef.current) {
+      return false;
+    }
+    lockRef.current = true;
+    setInFlight(next);
+    return true;
+  }
+
+  function unlock() {
+    lockRef.current = false;
+    setInFlight(null);
+  }
+
   async function handleAssign(assignment: RoleAssignment) {
-    let created: MembershipResponse;
+    if (!lock({ kind: 'assign' })) {
+      return;
+    }
     try {
-      created = await addLeagueRole(apiClient, league.id, { userId: assignment.account.id, role: assignment.role });
-    } catch (error: unknown) {
-      // Already has the role: the list was stale, so it shows the account after the message.
-      if (hasCode(error, ERROR_CODES.MEMBERSHIP_EXISTS)) {
-        await reload();
+      let created: MembershipResponse;
+      try {
+        created = await addLeagueRole(apiClient, league.id, { userId: assignment.account.id, role: assignment.role });
+      } catch (error: unknown) {
+        // Already has the role: the list was stale, so it shows the account after the message.
+        if (hasCode(error, ERROR_CODES.MEMBERSHIP_EXISTS)) {
+          await reload();
+        }
+        throw error;
       }
-      throw error;
+      if (!(await reload())) {
+        // Best effort: the role was given, so the list shows it with the account the form chose.
+        setMembers((current) =>
+          current.some(({ id }) => id === created.id) ? current : [...current, withChosenAccount(created, assignment)],
+        );
+      }
+      setAssigning(false);
+      setDone({ key: 'assigned', name: accountName(assignment.account), role: assignment.role });
+    } finally {
+      unlock();
     }
-    if (!(await reload())) {
-      // Best effort: the role was given, so the list shows it with the account the form chose.
-      setMembers((current) =>
-        current.some(({ id }) => id === created.id) ? current : [...current, withChosenAccount(created, assignment)],
-      );
+  }
+
+  /**
+   * Removes the role of `member` and reads the list again. Resolves `false` when nothing was removed
+   * here: another action is on its way, or the role was gone already (announced, list read again). Any
+   * other rejection goes to the item.
+   */
+  async function handleRemove(member: MembershipWithAccountResponse): Promise<boolean> {
+    if (!lock({ kind: 'remove', id: member.id })) {
+      return false;
     }
-    setAssigning(false);
-    setDone({ name: accountName(assignment.account), role: assignment.role });
+    try {
+      let key: DoneKey = 'removed';
+      try {
+        await removeLeagueRole(apiClient, league.id, member.id);
+      } catch (error: unknown) {
+        if (!hasCode(error, ERROR_CODES.MEMBERSHIP_NOT_FOUND)) {
+          throw error;
+        }
+        // Removed elsewhere meanwhile: the list was stale.
+        key = 'alreadyRemoved';
+      }
+      if (!(await reload())) {
+        // Best effort: the role is gone either way, so the list drops it.
+        setMembers((current) => current.filter(({ id }) => id !== member.id));
+      }
+      setDone({ key, name: memberName(member), role: member.role });
+      return key === 'removed';
+    } finally {
+      unlock();
+    }
   }
 
   const doneRoleKey = done === null ? undefined : leagueRoleLabel(done.role);
+  const boardCount = members.filter((member) => member.role === LEAGUE_ROLES.BOARD).length;
+  const removingId = inFlight?.kind === 'remove' ? inFlight.id : null;
 
   return (
     <>
-      {/* Announces the last change; it receives the focus because the form that was used is gone. */}
+      {/* Announces the last change; it receives the focus because the form or the row that was used is gone. */}
       <div ref={doneRef} tabIndex={-1} role="status">
-        {done === null || assigning ? null : (
-          <div className="alert alert-success">
-            {t('leagueRoles.done.assigned', {
+        {done === null ? null : (
+          <Notice variant={done.key === 'alreadyRemoved' ? 'warning' : 'success'}>
+            {t(DONE_TEXTS[done.key], {
               name: done.name,
               role: doneRoleKey === undefined ? done.role : t(doneRoleKey),
             })}
-          </div>
+          </Notice>
         )}
       </div>
       {assigning ? (
         <AssignRoleForm
           onSearch={searchAccounts}
           onSubmit={handleAssign}
+          submitDisabled={removingId !== null}
           onCancel={() => {
             returnFocusRef.current = true;
             setAssigning(false);
@@ -204,6 +286,7 @@ function LeagueRolesView({ initial }: { initial: readonly MembershipWithAccountR
           ref={assignRef}
           icon="plus"
           className="w-100 mb-4"
+          disabled={inFlight !== null}
           onClick={() => {
             setDone(null);
             setAssigning(true);
@@ -213,7 +296,14 @@ function LeagueRolesView({ initial }: { initial: readonly MembershipWithAccountR
         </ActionButton>
       )}
       {ADMIN_LEAGUE_ROLES.map((role) => (
-        <RoleGroup key={role} role={role} members={members.filter((member) => member.role === role)} />
+        <RoleGroup
+          key={role}
+          role={role}
+          members={members.filter((member) => member.role === role)}
+          onRemove={handleRemove}
+          isLastBoard={(member) => member.role === LEAGUE_ROLES.BOARD && boardCount === 1}
+          isDisabled={(member) => inFlight !== null && removingId !== member.id}
+        />
       ))}
     </>
   );
@@ -222,10 +312,14 @@ function LeagueRolesView({ initial }: { initial: readonly MembershipWithAccountR
 interface RoleGroupProps {
   role: AdminLeagueRole;
   members: readonly MembershipWithAccountResponse[];
+  onRemove: (member: MembershipWithAccountResponse) => Promise<boolean>;
+  isLastBoard: (member: MembershipWithAccountResponse) => boolean;
+  /** True when another action of the page is on its way, so the member's "Remove" is disabled. */
+  isDisabled: (member: MembershipWithAccountResponse) => boolean;
 }
 
 /** One role of the league: its heading and its members, or a sentence when it has none. */
-function RoleGroup({ role, members }: RoleGroupProps) {
+function RoleGroup({ role, members, onRemove, isLastBoard, isDisabled }: RoleGroupProps) {
   const { t } = useTranslation();
   const headingId = useId();
   const texts = GROUP_TEXTS[role];
@@ -240,7 +334,13 @@ function RoleGroup({ role, members }: RoleGroupProps) {
       ) : (
         <ul className="list-group" aria-labelledby={headingId}>
           {members.map((member) => (
-            <LeagueRoleItem key={member.id} member={member} />
+            <LeagueRoleItem
+              key={member.id}
+              member={member}
+              onRemove={() => onRemove(member)}
+              lastBoard={isLastBoard(member)}
+              actionsDisabled={isDisabled(member)}
+            />
           ))}
         </ul>
       )}
