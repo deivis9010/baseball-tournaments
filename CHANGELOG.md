@@ -203,6 +203,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deactivated account is refused and nothing is written. New internal `users.revision`, bumped when a
   link is issued so a concurrent deactivation always conflicts; never in a response, no index change.
   New `danger` variant of `ActionButton`.
+- League roles screens for the super admin (admin web, PR B). New `GET /api/organizations/:id/members`
+  (super admin only, `no-store`) returns each membership with its account (email, display name,
+  active); the board keeps `GET …/memberships` without emails. The web page "Roles de la liga", linked
+  from a card on the league home only for the super admin, lists the board and the scorers, assigns a
+  role to an existing account searched by email (inactive accounts disabled) and removes a role
+  (removing the last board member warns). `POST …/memberships` now refuses an inactive account with
+  `409 USER_INACTIVE` and writes the account, so a concurrent deactivation conflicts. The web has a
+  text for the `isOrganizationRole` constraint on `role`.
 
 ### Changed
 

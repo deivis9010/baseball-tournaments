@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-27. Phase: **admin web** for the super admin. B2 merged; the accounts part is built,
-pull request pending.
+Updated: 2026-12-27. Phase: **admin web** for the super admin. The accounts part is merged; the league
+roles part is built, pull request pending.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -108,15 +108,20 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 ## In progress
 
 - **Admin web — super admin screens**, in two pull requests:
-  - PR A (tasks 1–5, built, pull request pending): accounts. `GET /api/users` lists and searches by
+  - PR A (#33, tasks 1–5, merged 2026-12-27): accounts. `GET /api/users` lists and searches by
     email prefix (escaped, anchored, uses the email index); the web accounts page creates an account and
     shows its invitation link once (token only in memory, in the URL fragment), issues a new link,
     deactivates and reactivates. A setup link for an inactive account answers `409 USER_INACTIVE`;
     issuing a link bumps an internal `revision` of the account so a concurrent deactivation always
     conflicts. Browser steps in [manual testing](guides/manual-testing.md) 4.16.
-  - PR B (tasks 6–9): league roles (board, scorer) of a league. Decided 2026-12-24: the accounts behind
-    the memberships are shown only to the super admin, and the API refuses a role for an inactive
-    account.
+  - PR B (tasks 6–9, built, pull request pending): league roles (board, scorer) of a league. Decided
+    2026-12-24: the accounts behind the memberships are shown only to the super admin, and the API
+    refuses a role for an inactive account. `GET /api/organizations/:id/members` (super admin only,
+    `no-store`) returns each membership with its account; the board keeps `GET …/memberships`, ids only.
+    The web roles page lists the board and the scorers, assigns a role to an existing account (inactive
+    accounts disabled; the API answers `409 USER_INACTIVE` and writes the account so a concurrent
+    deactivation conflicts) and removes a role (removing the last board member only warns). Browser
+    steps in [manual testing](guides/manual-testing.md) 4.17.
 
 ## Pending (deferred on purpose)
 
@@ -135,11 +140,14 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 - **Browser checks of B2 PR3 not done yet:** manual testing 4.11–4.15, phone view and keyboard.
 - **Browser checks of the accounts screens not done yet:** manual testing 4.16, phone view, keyboard and
   the focus ring of the new `danger` button.
+- **Browser checks of the league roles screens not done yet:** manual testing 4.17, phone view (360 px)
+  and keyboard.
 - `apps/api/test/integration/auth/refresh-tokens.spec.ts` (rotation) failed a few times under a loaded full
   run during the admin web PR A and passed alone every time. Review it with the other flaky tests.
 - Deferred in the admin web: an "invitation pending" mark on accounts (needs a `passwordSet` field),
   the `invite` purpose for a new link of an account that never set a password (today `reset`), and the
-  email and display name limits shared through the contracts (the web repeats 254 and 80).
+  email and display name limits shared through the contracts (the web repeats 254 and 80), and the
+  `isOrganizationRole` constraint name, which the web repeats too.
 - Three API tests failed once each under a loaded full run and passed on rerun (B2 PR3): `tournaments.spec.ts:686`,
   `tournaments.e2e-spec.ts:601` and an earlier `venues.e2e-spec.ts` (fixed). Review e2e timeouts and isolation together.
 - **Browser checks of B2 PR2 not done yet:** manual testing 4.8–4.10, phone view and keyboard.
@@ -157,9 +165,6 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 - A name made only of invisible characters (for example a zero-width space) is accepted: `@Trim` is
   shared by every DTO, so fix it there in a separate task.
 - The CURP check accepts sex `X`; not confirmed yet with an official source.
-- The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
-  `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
-  needs its text, with the first web form that creates memberships.
 - The per-IP auth rate limit is in memory, for one instance (the account lockout is stored in
   MongoDB). A second API instance needs a shared store.
 - Deploy checks not done yet ([deploy guide](guides/deploy.md), section 5): refresh cookie
@@ -192,7 +197,7 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 - Deferred on purpose after H6: emails (invitations and resets by email), breached password checks
   (HIBP), MFA, and a list of active sessions.
 - The web translates validation constraint keys (`details.fields[].constraints`) only for the password
-  fields; other forms will need texts for theirs.
+  fields and the membership `role` (`isOrganizationRole`); other forms will need texts for theirs.
 - `npm audit` was clean on 2026-12-05 (0 vulnerabilities, from 20 in dev tooling). `npm audit fix` moved
   `cross-spawn` to 7.1.2 (critical). Root `overrides` pin `glob` 14.0.7 and `minimatch` 11.0.10 (moderate),
   because Jest 30.5.2, `test-exclude` 7 and `@nestjs/cli` 12.0.15, the latest releases, still ask for older
@@ -217,9 +222,9 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                                                                                      |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admin web | PR B: league roles (board, scorer) for the super admin. Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
+| Milestone | Content                                                                                                                                                                             |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin web | Merge PR B (league roles). Then plan the next baseball module. Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
 
 ## Open questions with the league
 

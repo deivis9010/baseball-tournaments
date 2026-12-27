@@ -67,7 +67,7 @@ export interface OrganizationRolesOptions {
   readonly delegableRoles?: readonly string[];
 }
 
-/** The account of a delegated membership, as an organization admin sees it. */
+/** The public fields of the account of a membership (delegation lists and the super admin member list). */
 export interface MembershipAccountRecord {
   /** Trimmed and lowercase. */
   readonly email: string;
@@ -77,10 +77,13 @@ export interface MembershipAccountRecord {
   readonly active: boolean;
 }
 
-/** A membership of a delegable role with its account, what the delegation methods return. */
-export interface DelegatedMembershipRecord extends MembershipRecord {
+/** A membership with the public fields of its account, read in a second query by account id. */
+export interface MembershipWithAccountRecord extends MembershipRecord {
   readonly account: MembershipAccountRecord;
 }
+
+/** A membership of a delegable role with its account, what the delegation methods return. */
+export type DelegatedMembershipRecord = MembershipWithAccountRecord;
 
 /**
  * A membership an organization admin grants: the account is named by its email (looked up exactly,

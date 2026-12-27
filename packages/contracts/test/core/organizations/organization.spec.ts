@@ -4,7 +4,9 @@ import {
   type CreateMembershipRequest,
   type CreateOrganizationRequest,
   type Membership,
+  type MembershipAccount,
   type MembershipResponse,
+  type MembershipWithAccountResponse,
   type MembershipScope,
   type OrganizationResponse,
   type OrganizationStatus,
@@ -33,5 +35,18 @@ describe('membership response contract', () => {
   it('creates a membership with an optional scope', () => {
     expectTypeOf<CreateMembershipRequest['role']>().toEqualTypeOf<string>();
     expectTypeOf<CreateMembershipRequest['scope']>().toEqualTypeOf<MembershipScope | undefined>();
+  });
+});
+
+describe('membership with account contract', () => {
+  it('is a membership response plus its account', () => {
+    expectTypeOf<MembershipWithAccountResponse>().toExtend<MembershipResponse>();
+    expectTypeOf<MembershipWithAccountResponse['account']>().toEqualTypeOf<MembershipAccount>();
+  });
+
+  it('exposes only the email, the optional display name and whether the account is active', () => {
+    expectTypeOf<keyof MembershipAccount>().toEqualTypeOf<'email' | 'displayName' | 'active'>();
+    expectTypeOf<MembershipAccount['displayName']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<MembershipAccount['active']>().toEqualTypeOf<boolean>();
   });
 });

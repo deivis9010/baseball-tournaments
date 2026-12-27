@@ -190,6 +190,7 @@ describe('Route access coverage', () => {
         `${OrganizationsController.name}.addMembership`,
         `${OrganizationsController.name}.removeMembership`,
         `${OrganizationsController.name}.findMemberships`,
+        `${OrganizationsController.name}.findMembers`,
         `${HealthController.name}.check`,
         `${ExampleController.name}.create`,
         `${PlayerIdentityController.name}.find`,

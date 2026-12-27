@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { type Connection, type Model, Types } from 'mongoose';
@@ -16,7 +16,7 @@ import { OrganizationsService } from '../../../src/core/organizations/organizati
 import type { CreateMembershipInput } from '../../../src/core/organizations/organizations.types';
 import { Membership } from '../../../src/core/organizations/schemas/membership.schema';
 import { Organization } from '../../../src/core/organizations/schemas/organization.schema';
-import { User } from '../../../src/core/users/schemas/user.schema';
+import { User, type UserStored } from '../../../src/core/users/schemas/user.schema';
 import { UsersRepository } from '../../../src/core/users/users.repository';
 import { FAKE_ACTOR_ID } from '../../builders/audit-log-entry.builder';
 import { buildMembershipInput, buildOrganizationInput } from '../../builders/organization.builder';
@@ -48,6 +48,7 @@ describe('Organizations and memberships (integration)', () => {
   let service: OrganizationsService;
   let memberships: MembershipsRepository;
   let users: UsersRepository;
+  let userModel: Model<User>;
 
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({
@@ -74,7 +75,8 @@ describe('Organizations and memberships (integration)', () => {
     users = moduleRef.get(UsersRepository);
     // Collections and indexes exist before any transaction writes to them.
     await Promise.all([organizationModel.syncIndexes(), membershipModel.syncIndexes(), auditLogModel.syncIndexes()]);
-    await moduleRef.get<Model<User>>(getModelToken(User.name)).syncIndexes();
+    userModel = moduleRef.get<Model<User>>(getModelToken(User.name));
+    await userModel.syncIndexes();
   });
 
   beforeEach(async () => {
@@ -83,6 +85,10 @@ describe('Organizations and memberships (integration)', () => {
       membershipModel.deleteMany({}),
       auditLogModel.collection.deleteMany({}),
     ]);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -96,6 +102,32 @@ describe('Organizations and memberships (integration)', () => {
 
   async function createOrganizationId(): Promise<string> {
     return (await service.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT)).id;
+  }
+
+  /** The internal revision of an account, read from the stored document. */
+  async function revisionOf(userId: string): Promise<number | undefined> {
+    const stored = await userModel.findById(userId).lean<UserStored>().exec();
+    return stored?.revision;
+  }
+
+  /** Holds the next `users.findById` right after it read, until `release`; later calls run freely. */
+  function gateNextUserRead(): { readonly reached: Promise<void>; readonly release: () => void } {
+    const original = users.findById.bind(users);
+    let reached = (): void => undefined;
+    let release = (): void => undefined;
+    const reachedPromise = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    jest.spyOn(users, 'findById').mockImplementationOnce(async (id, session) => {
+      const found = await original(id, session);
+      reached();
+      await released;
+      return found;
+    });
+    return { reached: reachedPromise, release };
   }
 
   function auditActions(): Promise<string[]> {
@@ -351,10 +383,78 @@ describe('Organizations and memberships (integration)', () => {
       expect(await auditActions()).toEqual(['organization.created']);
     });
 
-    // TODO(status changes): organizations and accounts cannot change status yet; once they can, addMembership must
-    // reject an inactive organization or account. The session guard already ignores such memberships
-    // (inactive account → 401; inactive organization → `findActiveMembershipsOfUser`, below).
-    it.todo('rejects a membership in an inactive organization or for an inactive account');
+    // TODO(organization status): organizations cannot change status through the API yet; once they can,
+    // addMembership must reject an inactive organization. The session guard already ignores such memberships
+    // (`findActiveMembershipsOfUser`, below).
+    it.todo('rejects a membership in an inactive organization');
+
+    it('answers 409 USER_INACTIVE for an inactive account and writes nothing, not even an audit entry', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      await users.setStatus(userId, 'inactive');
+      const revision = await revisionOf(userId);
+
+      const error = await errorOf(service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT));
+
+      expect(error).toMatchObject({ code: 'USER_INACTIVE', status: 409 });
+      expect(await membershipModel.countDocuments().exec()).toBe(0);
+      expect(await auditActions()).toEqual(['organization.created']);
+      expect(await revisionOf(userId)).toBe(revision);
+    });
+
+    it('checks the status before duplicates, so an inactive account holding the role is a 409 USER_INACTIVE', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      await service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+      await users.setStatus(userId, 'inactive');
+
+      const error = await errorOf(service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT));
+
+      expect(error).toMatchObject({ code: 'USER_INACTIVE', status: 409 });
+    });
+
+    it('checks the role before the status, so an unregistered role for an inactive account is a 400', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      await users.setStatus(userId, 'inactive');
+
+      const error = await errorOf(
+        service.addMembership(organizationId, buildMembershipInput(userId, { role: 'roleC' }), SYSTEM_CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    });
+
+    it('checks the organization before the status, so an inactive account in a missing organization is a 404', async () => {
+      const userId = await createUserId();
+      await users.setStatus(userId, 'inactive');
+
+      const error = await errorOf(service.addMembership(MISSING_ID, buildMembershipInput(userId), SYSTEM_CONTEXT));
+
+      expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
+    });
+
+    it('claims the active account when adding a membership and keeps the revision out of the record', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      const before = await revisionOf(userId);
+
+      const created = await service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+
+      expect(await revisionOf(userId)).toBe((before ?? 0) + 1);
+      expect(Object.keys(created)).not.toContain('revision');
+      expect(Object.keys((await users.findById(userId)) ?? {})).not.toContain('revision');
+    });
+
+    it('refuses the membership when a deactivation commits after the assignment read the account active', async () => {
+      const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
+      const gate = gateNextUserRead();
+
+      const adding = errorOf(service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT));
+      await gate.reached;
+      await users.setStatus(userId, 'inactive');
+      gate.release();
+
+      expect(await adding).toMatchObject({ code: 'USER_INACTIVE', status: 409 });
+      expect(await membershipModel.countDocuments().exec()).toBe(0);
+      expect(await auditActions()).toEqual(['organization.created']);
+    });
 
     it('answers 409 MEMBERSHIP_EXISTS for a duplicate membership with the same scope', async () => {
       const [organizationId, userId] = await Promise.all([createOrganizationId(), createUserId()]);
@@ -532,6 +632,86 @@ describe('Organizations and memberships (integration)', () => {
       expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
     });
   });
+
+  describe('memberships with accounts', () => {
+    it('lists every membership of the organization with the public fields of its account', async () => {
+      const [organizationId, otherId] = await Promise.all([createOrganizationId(), createOrganizationId()]);
+      const named = await users.create(buildUserInput({ email: 'named1@example.test', displayName: 'Fake Ana' }));
+      const unnamed = await users.create(buildUserInput({ email: 'unnamed1@example.test', displayName: undefined }));
+      await service.addMembership(organizationId, { userId: named.id, role: 'roleA' }, SYSTEM_CONTEXT);
+      await service.addMembership(
+        organizationId,
+        { userId: unnamed.id, role: 'roleB', scope: TEAM_SCOPE },
+        SYSTEM_CONTEXT,
+      );
+      await service.addMembership(otherId, { userId: named.id, role: 'roleB' }, SYSTEM_CONTEXT);
+
+      const page = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 });
+
+      expect(page).toMatchObject({ total: 2, page: 1, limit: 20 });
+      expect(page.items).toEqual([
+        expect.objectContaining({
+          userId: named.id,
+          organizationId,
+          role: 'roleA',
+          account: { email: 'named1@example.test', displayName: 'Fake Ana', active: true },
+        }),
+        expect.objectContaining({
+          userId: unnamed.id,
+          role: 'roleB',
+          scope: TEAM_SCOPE,
+          account: { email: 'unnamed1@example.test', active: true },
+        }),
+      ]);
+    });
+
+    it('marks the account of a deactivated user as not active and keeps its membership', async () => {
+      const organizationId = await createOrganizationId();
+      const userId = await createUserId();
+      await service.addMembership(organizationId, { userId, role: 'roleA' }, SYSTEM_CONTEXT);
+      await users.setStatus(userId, 'inactive');
+
+      const page = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 });
+
+      expect(page.items).toEqual([
+        expect.objectContaining({ userId, account: expect.objectContaining({ active: false }) }),
+      ]);
+    });
+
+    it('pages the memberships, oldest first, with the total of the organization', async () => {
+      const organizationId = await createOrganizationId();
+      const [first, second, third] = await Promise.all([createUserId(), createUserId(), createUserId()]);
+      for (const userId of [first, second, third]) {
+        await service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+      }
+
+      const firstPage = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 2 });
+      const secondPage = await service.listMembershipsWithAccounts(organizationId, { page: 2, limit: 2 });
+
+      expect(firstPage).toMatchObject({ total: 3, page: 1, limit: 2 });
+      expect(firstPage.items.map(({ userId }) => userId)).toEqual([first, second]);
+      expect(secondPage).toMatchObject({ total: 3, page: 2, limit: 2 });
+      expect(secondPage.items.map(({ userId }) => userId)).toEqual([third]);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND for a missing organization', async () => {
+      const error = await errorOf(service.listMembershipsWithAccounts(MISSING_ID, { page: 1, limit: 20 }));
+
+      expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
+    });
+
+    it('fails the whole page, never skipping it, when a membership points to a missing account', async () => {
+      const organizationId = await createOrganizationId();
+      await service.addMembership(organizationId, buildMembershipInput(await createUserId()), SYSTEM_CONTEXT);
+      await memberships.create({ userId: MISSING_ID, organizationId, role: 'roleA' });
+
+      const error = await errorOf(service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 }));
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toHaveProperty('code');
+    });
+  });
+
   describe('delegated memberships', () => {
     const DELEGATED = { role: 'roleB', scope: TEAM_SCOPE } as const;
     const OTHER_SCOPE = { type: 'team', id: '665f1c2e8a1b2c3d4e5f6a71' } as const;

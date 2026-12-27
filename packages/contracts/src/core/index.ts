@@ -45,7 +45,9 @@ export { ORGANIZATION_STATUSES } from './organizations/index.js';
 export type {
   CreateMembershipRequest,
   CreateOrganizationRequest,
+  MembershipAccount,
   MembershipResponse,
+  MembershipWithAccountResponse,
   OrganizationResponse,
   OrganizationStatus,
 } from './organizations/index.js';

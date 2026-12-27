@@ -15,11 +15,14 @@ import { RequireSession } from '../core/session/RequireSession';
 import { AccountsCard } from '../core/users/components/AccountsCard';
 import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
+import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
+import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
 import { LEAGUE_ROUTE } from '../features/leagues/league-paths';
 import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
 import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
 import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
 import { RequireLeagueManager } from '../features/leagues/pages/RequireLeagueManager';
+import { RequireSuperAdmin } from '../features/leagues/pages/RequireSuperAdmin';
 import { useLeagueId } from '../features/leagues/use-league-id';
 import { CurpSearchPage } from '../features/players/pages/CurpSearchPage';
 import { PlayerPage } from '../features/players/pages/PlayerPage';
@@ -225,6 +228,11 @@ export const routes: RouteObject[] = [
                           { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
                           { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
                         ],
+                      },
+                      {
+                        // Super admin only (the list carries account emails); the board sees the 403.
+                        element: <RequireSuperAdmin />,
+                        children: [{ path: ROLES_SEGMENT, element: <LeagueRolesPage /> }],
                       },
                       { path: '*', element: adminNotFound },
                     ],
