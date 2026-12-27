@@ -102,7 +102,10 @@ export class OrganizationsController {
   @ApiBadRequestResponse({ description: ROLE_REJECTED })
   @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
   @ApiNotFoundResponse({ description: `${ORGANIZATION_NOT_FOUND} USER_NOT_FOUND: no account with \`userId\`.` })
-  @ApiConflictResponse({ description: 'MEMBERSHIP_EXISTS: the account already has this role and scope here.' })
+  @ApiConflictResponse({
+    description:
+      'USER_INACTIVE: the account is deactivated. MEMBERSHIP_EXISTS: the account already has this role and scope here.',
+  })
   async addMembership(
     @CurrentUser() user: AuthenticatedUser,
     @Param('organizationId', ParseObjectIdPipe) organizationId: string,

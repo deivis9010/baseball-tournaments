@@ -58,7 +58,8 @@ export const MEMBERSHIP_ENTITY_TYPE = 'membership';
  *
  * Errors: missing organization → 404 ORGANIZATION_NOT_FOUND; duplicate slug → 409
  * ORGANIZATION_SLUG_TAKEN; unregistered role → 400 VALIDATION_FAILED on `role`; missing account → 404
- * USER_NOT_FOUND; duplicate membership → 409 MEMBERSHIP_EXISTS; missing membership → 404
+ * USER_NOT_FOUND; inactive account (super admin route) → 409 USER_INACTIVE; duplicate membership → 409
+ * MEMBERSHIP_EXISTS; missing membership → 404
  * MEMBERSHIP_NOT_FOUND; role not delegable → 403 FORBIDDEN. A Mongoose `ValidationError` propagates
  * (400 from the filter).
  */
@@ -117,7 +118,19 @@ export class OrganizationsService {
 
   /**
    * Gives an account a role in an organization and records `membership.created`. The role is checked
-   * before anything is read; the organization and the account are read inside the transaction.
+   * before anything is read; the organization and the account are read inside the transaction. Errors in
+   * this order: unregistered role (400) → missing organization (404) → missing account (404) → inactive
+   * account (409 USER_INACTIVE) → duplicate (409 MEMBERSHIP_EXISTS). Only a super admin reaches this
+   * method and already lists the accounts, so telling an inactive account apart leaks nothing. A refusal
+   * aborts the transaction: nothing is written and nothing is audited (a precondition the admin sees in
+   * the list, like `UserAdministrationService.createResetLink`).
+   *
+   * Race safety: a deactivation committing between the read and the insert would leave an inactive
+   * account with a new membership, because inserting a membership does not touch the account. So this
+   * one writes the account (`claimActive`) before inserting: both transactions write the same document,
+   * one gets a write conflict and is retried on a fresh snapshot. If the deactivation committed first, the
+   * retry sees the account inactive (409); if this one did, the membership predates the deactivation, and
+   * the session guard already ignores the memberships of an inactive account.
    */
   async addMembership(
     organizationId: string,
@@ -128,7 +141,11 @@ export class OrganizationsService {
     try {
       return await this.transactions.run(async (session) => {
         if ((await this.organizations.findById(organizationId, session)) === null) throw organizationNotFound();
-        if ((await this.users.findById(input.userId, session)) === null) throw userNotFound();
+        const user = await this.users.findById(input.userId, session);
+        if (user === null) throw userNotFound();
+        if (user.status !== USER_STATUSES.ACTIVE || !(await this.users.claimActive(user.id, session))) {
+          throw new AppError(ERROR_CODES.USER_INACTIVE, HttpStatus.CONFLICT);
+        }
         const created = await this.memberships.create({ ...input, organizationId }, session);
         await this.auditLog.record(
           {

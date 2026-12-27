@@ -157,9 +157,6 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 - A name made only of invisible characters (for example a zero-width space) is accepted: `@Trim` is
   shared by every DTO, so fix it there in a separate task.
 - The CURP check accepts sex `X`; not confirmed yet with an official source.
-- The web has texts for the password constraints (`minLength`, `maxLength`, `differsFromEmail`,
-  `differsFromCurrent`, H6 task 14). The membership `role` check (`isOrganizationRole` on `role`) still
-  needs its text, with the first web form that creates memberships.
 - The per-IP auth rate limit is in memory, for one instance (the account lockout is stored in
   MongoDB). A second API instance needs a shared store.
 - Deploy checks not done yet ([deploy guide](guides/deploy.md), section 5): refresh cookie

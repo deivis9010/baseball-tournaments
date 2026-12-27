@@ -1,4 +1,11 @@
-import type { MembershipWithAccountResponse, OrganizationResponse } from '@baseball-tournaments/contracts/core';
+import type {
+  CreateMembershipRequest,
+  MembershipResponse,
+  MembershipWithAccountResponse,
+  OrganizationResponse,
+  PaginatedResponse,
+  UserResponse,
+} from '@baseball-tournaments/contracts/core';
 import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,10 +14,22 @@ import { ApiError } from '../../../../src/core/http/api-error';
 import { renderAppRoute } from '../../../app/render-app-route';
 import { buildMe, buildMembership, FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 import { buildMemberWithAccount } from '../../../builders/membership-with-account-response';
+import { buildUserResponse } from '../../../builders/user-response';
 import { createFakeSession } from '../../../helpers/fake-session';
 
 const rolesApi = vi.hoisted(() => ({
   fetchAllLeagueMembers: vi.fn<(client: unknown, leagueId: string) => Promise<MembershipWithAccountResponse[]>>(),
+  addLeagueRole:
+    vi.fn<(client: unknown, leagueId: string, body: CreateMembershipRequest) => Promise<MembershipResponse>>(),
+}));
+const usersApi = vi.hoisted(() => ({
+  fetchUsersPage:
+    vi.fn<
+      (
+        client: unknown,
+        query: { page: number; limit: number; email: string },
+      ) => Promise<PaginatedResponse<UserResponse>>
+    >(),
 }));
 const leaguesApi = vi.hoisted(() => ({
   fetchAllOrganizations: vi.fn<() => Promise<OrganizationResponse[]>>(),
@@ -21,6 +40,10 @@ const leaguesApi = vi.hoisted(() => ({
 // The real routes and page, with the API calls replaced: no network.
 vi.mock('../../../../src/features/league-roles/services/league-roles-api', () => rolesApi);
 vi.mock('../../../../src/features/leagues/services/leagues-api', () => leaguesApi);
+vi.mock('../../../../src/core/users/services/users-api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...usersApi,
+}));
 
 const HOME = `/admin/leagues/${FAKE_ORGANIZATION_ID}`;
 const PATH = `${HOME}/roles`;
@@ -165,6 +188,130 @@ describe('league roles page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'League roles' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Board' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Scorers' })).toBeInTheDocument();
+  });
+
+  describe('assigning a role', () => {
+    const PERSON = buildUserResponse({
+      id: '665f1c2a9b1e8a00ffff0201',
+      email: 'persona1@example.test',
+      displayName: 'Fake Persona',
+    });
+    const CREATED: MembershipResponse = {
+      id: '665f1c2a9b1e8a00dddd0201',
+      userId: PERSON.id,
+      organizationId: FAKE_ORGANIZATION_ID,
+      role: 'board',
+      createdAt: '2026-03-01T15:00:00.000Z',
+    };
+    const PERSON_MEMBER = buildMemberWithAccount({
+      id: CREATED.id,
+      userId: PERSON.id,
+      account: { email: PERSON.email, displayName: 'Fake Persona', active: true },
+    });
+
+    beforeEach(() => {
+      usersApi.fetchUsersPage.mockResolvedValue({ items: [PERSON], total: 1, page: 1, limit: 10 });
+      rolesApi.addLeagueRole.mockResolvedValue(CREATED);
+    });
+
+    async function openAndChoose(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+      await user.type(screen.getByLabelText('Correo de la cuenta'), 'persona1{Enter}');
+      await user.click(await screen.findByRole('radio', { name: /Fake Persona/ }));
+      await user.click(screen.getByRole('radio', { name: 'Directivo' }));
+    }
+
+    it('searches ten accounts at most by the typed start of the email', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+      await user.type(screen.getByLabelText('Correo de la cuenta'), 'persona1{Enter}');
+
+      expect(await screen.findByRole('radio', { name: /Fake Persona/ })).toBeInTheDocument();
+      expect(usersApi.fetchUsersPage).toHaveBeenCalledWith(
+        expect.anything(),
+        { page: 1, limit: 10, email: 'persona1' },
+        expect.any(AbortSignal),
+      );
+    });
+
+    it('gives the role, reads the list again and announces it in a focused status', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openAndChoose(user);
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, PERSON_MEMBER, SCORER]);
+
+      await user.click(screen.getByRole('button', { name: 'Asignar' }));
+
+      const status = await screen.findByText(
+        'Fake Persona ahora tiene el rol Directivo en la liga. Lo verá la próxima vez que inicie sesión.',
+      );
+      expect(status.closest('[role="status"]')).toHaveFocus();
+      expect(rolesApi.addLeagueRole).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, {
+        userId: PERSON.id,
+        role: 'board',
+      });
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(2);
+      expect(itemsOf('Directiva')).toHaveLength(2);
+      expect(itemsOf('Directiva')[1]).toContain('Fake Persona');
+      expect(screen.queryByRole('heading', { level: 2, name: 'Asignar un rol' })).not.toBeInTheDocument();
+    });
+
+    it('shows the new role with the chosen account when reading the list again fails', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openAndChoose(user);
+      rolesApi.fetchAllLeagueMembers.mockRejectedValue(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+
+      await user.click(screen.getByRole('button', { name: 'Asignar' }));
+
+      await screen.findByText(/Fake Persona ahora tiene el rol Directivo/);
+      expect(itemsOf('Directiva')[1]).toContain('persona1@example.test');
+    });
+
+    it('shows the duplicate text and reads the list again', async () => {
+      rolesApi.addLeagueRole.mockRejectedValue(new ApiError({ status: 409, code: 'MEMBERSHIP_EXISTS' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openAndChoose(user);
+      rolesApi.fetchAllLeagueMembers.mockResolvedValue([BOARD, PERSON_MEMBER, SCORER]);
+
+      await user.click(screen.getByRole('button', { name: 'Asignar' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Esa cuenta ya tiene ese rol en la liga.');
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(2);
+      expect(itemsOf('Directiva')[1]).toContain('Fake Persona');
+      expect(screen.getByRole('heading', { level: 2, name: 'Asignar un rol' })).toBeInTheDocument();
+    });
+
+    it.each([
+      ['USER_NOT_FOUND', 404, 'No encontramos esa cuenta. Búscala de nuevo.'],
+      ['USER_INACTIVE', 409, 'Esa cuenta está desactivada. Reactívala en Cuentas antes de darle un rol.'],
+      ['ORGANIZATION_NOT_FOUND', 404, 'No encontramos la organización. Es posible que se haya eliminado.'],
+    ])('shows the text of %s and keeps the list', async (code, status, text) => {
+      rolesApi.addLeagueRole.mockRejectedValue(new ApiError({ status, code }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await openAndChoose(user);
+
+      await user.click(screen.getByRole('button', { name: 'Asignar' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+      expect(rolesApi.fetchAllLeagueMembers).toHaveBeenCalledTimes(1);
+      expect(itemsOf('Directiva')).toHaveLength(1);
+    });
+
+    it('returns the focus to the button that opened the form on cancel', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', asSuperAdmin());
+      await user.click(await screen.findByRole('button', { name: 'Asignar rol' }));
+
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      expect(screen.queryByRole('heading', { level: 2, name: 'Asignar un rol' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Asignar rol' })).toHaveFocus();
+    });
   });
 
   describe('league home card', () => {

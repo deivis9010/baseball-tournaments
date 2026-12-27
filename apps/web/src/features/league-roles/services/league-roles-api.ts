@@ -1,4 +1,9 @@
-import type { MembershipWithAccountResponse, PaginatedResponse } from '@baseball-tournaments/contracts/core';
+import type {
+  CreateMembershipRequest,
+  MembershipResponse,
+  MembershipWithAccountResponse,
+  PaginatedResponse,
+} from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../../../core/http/api-error';
 import { WEB_ERROR_CODES } from '../../../core/http/error-codes';
@@ -23,6 +28,23 @@ function isAccount(value: unknown): boolean {
     typeof email === 'string' &&
     (displayName === undefined || typeof displayName === 'string') &&
     typeof active === 'boolean'
+  );
+}
+
+/** Narrows an untrusted value to a `MembershipResponse` (the answer of a new membership). */
+export function isMembershipResponse(value: unknown): value is MembershipResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { id, userId, organizationId, role, scope, createdAt } = value;
+  return (
+    typeof id === 'string' &&
+    id !== '' &&
+    typeof userId === 'string' &&
+    typeof organizationId === 'string' &&
+    typeof role === 'string' &&
+    isScope(scope) &&
+    typeof createdAt === 'string'
   );
 }
 
@@ -51,6 +73,11 @@ function unexpectedResponse(): ApiError {
   return new ApiError({ status: 200, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
 }
 
+/** `/organizations/:leagueId/memberships`. The id is encoded: it comes from the address. */
+function membershipsPath(leagueId: string): string {
+  return `/organizations/${encodeURIComponent(leagueId)}/memberships`;
+}
+
 /** `/organizations/:leagueId/members`. The id is encoded: it comes from the address. */
 function membersPath(leagueId: string): string {
   return `/organizations/${encodeURIComponent(leagueId)}/members`;
@@ -72,4 +99,28 @@ export function fetchAllLeagueMembers(
     }
     return response;
   });
+}
+
+/**
+ * Gives an existing account a role in the whole league (super admin only) and returns the new
+ * membership. Rejects with the `ApiError` of the API (`MEMBERSHIP_EXISTS`, `USER_NOT_FOUND`,
+ * `USER_INACTIVE`, `ORGANIZATION_NOT_FOUND`, or `VALIDATION_FAILED` with `isOrganizationRole` on
+ * `role`), or `UNEXPECTED_RESPONSE` for a malformed body or an answer for another account, league or role.
+ */
+export async function addLeagueRole(
+  client: HttpClient,
+  leagueId: string,
+  body: CreateMembershipRequest,
+): Promise<MembershipResponse> {
+  const response = await client.post(membershipsPath(leagueId), { body });
+  if (
+    !isMembershipResponse(response) ||
+    response.userId !== body.userId ||
+    // Ids are hexadecimal: the API answers in lowercase whatever the address had.
+    response.organizationId !== leagueId.toLowerCase() ||
+    response.role !== body.role
+  ) {
+    throw new ApiError({ status: 201, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
+  }
+  return response;
 }

@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
+  addLeagueRole,
   fetchAllLeagueMembers,
+  isMembershipResponse,
   isMembershipWithAccountResponse,
 } from '../../../../src/features/league-roles/services/league-roles-api';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
@@ -78,5 +80,64 @@ describe('league roles api', () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+  });
+
+  describe('addLeagueRole', () => {
+    const USER_ID = '665f1c2a9b1e8a00ffff0101';
+    const created = {
+      id: '665f1c2a9b1e8a00dddd0009',
+      userId: USER_ID,
+      organizationId: FAKE_ORGANIZATION_ID,
+      role: 'board',
+      createdAt: '2026-02-01T15:00:00.000Z',
+    };
+
+    it('posts the account and the role to the memberships of the league and returns the membership', async () => {
+      const client = fakeClient(created);
+
+      const membership = await addLeagueRole(client, FAKE_ORGANIZATION_ID, { userId: USER_ID, role: 'board' });
+
+      expect(membership).toEqual(created);
+      expect(client.post).toHaveBeenCalledWith(`/organizations/${FAKE_ORGANIZATION_ID}/memberships`, {
+        body: { userId: USER_ID, role: 'board' },
+      });
+    });
+
+    it('encodes the league id and accepts the answer in lowercase for an uppercase address', async () => {
+      const client = fakeClient(created);
+
+      await addLeagueRole(client, FAKE_ORGANIZATION_ID.toUpperCase(), { userId: USER_ID, role: 'board' });
+
+      expect(client.post).toHaveBeenCalledWith(
+        `/organizations/${FAKE_ORGANIZATION_ID.toUpperCase()}/memberships`,
+        expect.anything(),
+      );
+    });
+
+    it.each([
+      ['a malformed body', { ...created, createdAt: 1 }],
+      ['another account', { ...created, userId: '665f1c2a9b1e8a00ffff0199' }],
+      ['another league', { ...created, organizationId: '665f1c2a9b1e8a00eeee0099' }],
+      ['another role', { ...created, role: 'scorer' }],
+    ])('rejects %s with UNEXPECTED_RESPONSE', async (_case, answer) => {
+      const client = fakeClient(answer);
+
+      const error = await addLeagueRole(client, FAKE_ORGANIZATION_ID, { userId: USER_ID, role: 'board' }).then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+
+    it.each([
+      ['null', null],
+      ['an empty id', { ...created, id: '' }],
+      ['a malformed scope', { ...created, scope: { id: 'x' } }],
+      ['no user id', { ...created, userId: undefined }],
+    ])('does not take %s for a membership', (_case, value) => {
+      expect(isMembershipResponse(value)).toBe(false);
+    });
   });
 });

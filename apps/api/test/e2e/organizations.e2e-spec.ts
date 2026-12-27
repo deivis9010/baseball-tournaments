@@ -265,6 +265,47 @@ describe('Organizations and memberships (e2e)', () => {
       expectErrorBody(response.body, 'USER_NOT_FOUND');
     });
 
+    it('answers 409 USER_INACTIVE for a deactivated account and stores no membership', async () => {
+      const organization = await createOrganization();
+      const user = await createAccount(app);
+      await app.get(UsersRepository).setStatus(user.id, 'inactive');
+
+      const response = await asUser(superAdminToken).post(membershipsOf(organization.id), {
+        userId: user.id,
+        role: roles.member,
+      });
+
+      expect(response.status).toBe(409);
+      expectErrorBody(response.body, 'USER_INACTIVE');
+      expect(await membershipModel.countDocuments({ userId: user.id }).exec()).toBe(0);
+    });
+
+    it('records no audit entry when it refuses a deactivated account', async () => {
+      const organization = await createOrganization();
+      const user = await createAccount(app);
+      await app.get(UsersRepository).setStatus(user.id, 'inactive');
+      const entriesBefore = await auditLogModel.countDocuments().exec();
+
+      await asUser(superAdminToken)
+        .post(membershipsOf(organization.id), { userId: user.id, role: roles.member })
+        .expect(409);
+
+      expect(await auditLogModel.countDocuments().exec()).toBe(entriesBefore);
+    });
+
+    it('answers 409 USER_INACTIVE, not MEMBERSHIP_EXISTS, for a deactivated account that already holds the role', async () => {
+      const organization = await createOrganization();
+      const user = await createAccount(app);
+      const body = { userId: user.id, role: roles.member };
+      await asUser(superAdminToken).post(membershipsOf(organization.id), body).expect(201);
+      await app.get(UsersRepository).setStatus(user.id, 'inactive');
+
+      const response = await asUser(superAdminToken).post(membershipsOf(organization.id), body);
+
+      expect(response.status).toBe(409);
+      expectErrorBody(response.body, 'USER_INACTIVE');
+    });
+
     it('answers 409 MEMBERSHIP_EXISTS for the same account, role and scope', async () => {
       const organization = await createOrganization();
       const user = await createAccount(app);
@@ -448,7 +489,6 @@ describe('Organizations and memberships (e2e)', () => {
       const other = await createOrganization();
       const named = await createAccount(app, { email: 'member-e2e1@example.test', displayName: 'Fake Ana' });
       const inactive = await createAccount(app, { email: 'member-e2e2@example.test' });
-      await app.get(UsersRepository).setStatus(inactive.id, 'inactive');
       const service = app.get(OrganizationsService);
       const first = await service.addMembership(
         organization.id,
@@ -457,6 +497,8 @@ describe('Organizations and memberships (e2e)', () => {
       );
       await service.addMembership(organization.id, { userId: inactive.id, role: roles.member }, SYSTEM_CONTEXT);
       await service.addMembership(other.id, { userId: named.id, role: roles.member }, SYSTEM_CONTEXT);
+      // Deactivated after getting its role: a deactivated account cannot get a new one.
+      await app.get(UsersRepository).setStatus(inactive.id, 'inactive');
 
       const response = await asUser(superAdminToken).get(membersOf(organization.id.toUpperCase()));
 
