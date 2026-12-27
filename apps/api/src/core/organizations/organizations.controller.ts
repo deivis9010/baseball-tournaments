@@ -1,10 +1,11 @@
 import {
   type MembershipResponse,
+  type MembershipWithAccountResponse,
   type OrganizationResponse,
   type PaginatedResponse,
   PLATFORM_ROLES,
 } from '@baseball-tournaments/contracts/core';
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -28,8 +29,10 @@ import { CreateMembershipDto, toCreateMembershipInput } from './dto/create-membe
 import { CreateOrganizationDto, toCreateOrganizationInput } from './dto/create-organization.dto';
 import {
   MembershipResponseDto,
+  MembershipWithAccountResponseDto,
   OrganizationResponseDto,
   toMembershipResponse,
+  toMembershipWithAccountResponse,
   toOrganizationResponse,
 } from './dto/organization-response.dto';
 import { OrganizationsService } from './organizations.service';
@@ -48,8 +51,11 @@ const ORGANIZATION_NOT_FOUND = 'ORGANIZATION_NOT_FOUND: no organization with thi
  * Access (deny by default, one policy per route):
  * - creating and listing organizations, and adding or removing memberships: super admin only
  *   (`@PlatformRoles`). Granting roles is platform administration in H6.
- * - listing the members of an organization: its admins (`@OrganizationAdmin`, a super admin passes
- *   too); the only member endpoint for organization admins in H6.
+ * - listing the memberships of an organization (`GET …/memberships`, ids only): its admins
+ *   (`@OrganizationAdmin`, a super admin passes too); the only member endpoint for organization admins in H6.
+ * - listing the members of an organization with their accounts (`GET …/members`: email, display name,
+ *   active): super admin only (`@PlatformRoles`), never the board of the organization. It carries emails,
+ *   so it is sent with `Cache-Control: no-store`.
  *
  * The membership routes address one organization: a membership of another one answers the same 404
  * MEMBERSHIP_NOT_FOUND as a missing one, because the delete filters by the route's organization.
@@ -142,5 +148,24 @@ export class OrganizationsController {
   ): Promise<PaginatedResponse<MembershipResponse>> {
     const page = await this.organizations.listMemberships(organizationId, { page: query.page, limit: query.limit });
     return { ...page, items: page.items.map(toMembershipResponse) };
+  }
+
+  @Get(':organizationId/members')
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @Header('Cache-Control', 'no-store')
+  @ApiParam({ name: 'organizationId', description: 'ObjectId of the organization.' })
+  @ApiPaginatedResponse(MembershipWithAccountResponseDto)
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  @ApiNotFoundResponse({ description: ORGANIZATION_NOT_FOUND })
+  async findMembers(
+    @Param('organizationId', ParseObjectIdPipe) organizationId: string,
+    @Query() query: PaginationQueryDto,
+  ): Promise<PaginatedResponse<MembershipWithAccountResponse>> {
+    const page = await this.organizations.listMembershipsWithAccounts(organizationId.toLowerCase(), {
+      page: query.page,
+      limit: query.limit,
+    });
+    return { ...page, items: page.items.map(toMembershipWithAccountResponse) };
   }
 }

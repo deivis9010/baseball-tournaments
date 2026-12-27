@@ -532,6 +532,86 @@ describe('Organizations and memberships (integration)', () => {
       expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
     });
   });
+
+  describe('memberships with accounts', () => {
+    it('lists every membership of the organization with the public fields of its account', async () => {
+      const [organizationId, otherId] = await Promise.all([createOrganizationId(), createOrganizationId()]);
+      const named = await users.create(buildUserInput({ email: 'named1@example.test', displayName: 'Fake Ana' }));
+      const unnamed = await users.create(buildUserInput({ email: 'unnamed1@example.test', displayName: undefined }));
+      await service.addMembership(organizationId, { userId: named.id, role: 'roleA' }, SYSTEM_CONTEXT);
+      await service.addMembership(
+        organizationId,
+        { userId: unnamed.id, role: 'roleB', scope: TEAM_SCOPE },
+        SYSTEM_CONTEXT,
+      );
+      await service.addMembership(otherId, { userId: named.id, role: 'roleB' }, SYSTEM_CONTEXT);
+
+      const page = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 });
+
+      expect(page).toMatchObject({ total: 2, page: 1, limit: 20 });
+      expect(page.items).toEqual([
+        expect.objectContaining({
+          userId: named.id,
+          organizationId,
+          role: 'roleA',
+          account: { email: 'named1@example.test', displayName: 'Fake Ana', active: true },
+        }),
+        expect.objectContaining({
+          userId: unnamed.id,
+          role: 'roleB',
+          scope: TEAM_SCOPE,
+          account: { email: 'unnamed1@example.test', active: true },
+        }),
+      ]);
+    });
+
+    it('marks the account of a deactivated user as not active and keeps its membership', async () => {
+      const organizationId = await createOrganizationId();
+      const userId = await createUserId();
+      await service.addMembership(organizationId, { userId, role: 'roleA' }, SYSTEM_CONTEXT);
+      await users.setStatus(userId, 'inactive');
+
+      const page = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 });
+
+      expect(page.items).toEqual([
+        expect.objectContaining({ userId, account: expect.objectContaining({ active: false }) }),
+      ]);
+    });
+
+    it('pages the memberships, oldest first, with the total of the organization', async () => {
+      const organizationId = await createOrganizationId();
+      const [first, second, third] = await Promise.all([createUserId(), createUserId(), createUserId()]);
+      for (const userId of [first, second, third]) {
+        await service.addMembership(organizationId, buildMembershipInput(userId), SYSTEM_CONTEXT);
+      }
+
+      const firstPage = await service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 2 });
+      const secondPage = await service.listMembershipsWithAccounts(organizationId, { page: 2, limit: 2 });
+
+      expect(firstPage).toMatchObject({ total: 3, page: 1, limit: 2 });
+      expect(firstPage.items.map(({ userId }) => userId)).toEqual([first, second]);
+      expect(secondPage).toMatchObject({ total: 3, page: 2, limit: 2 });
+      expect(secondPage.items.map(({ userId }) => userId)).toEqual([third]);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND for a missing organization', async () => {
+      const error = await errorOf(service.listMembershipsWithAccounts(MISSING_ID, { page: 1, limit: 20 }));
+
+      expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND', status: 404 });
+    });
+
+    it('fails the whole page, never skipping it, when a membership points to a missing account', async () => {
+      const organizationId = await createOrganizationId();
+      await service.addMembership(organizationId, buildMembershipInput(await createUserId()), SYSTEM_CONTEXT);
+      await memberships.create({ userId: MISSING_ID, organizationId, role: 'roleA' });
+
+      const error = await errorOf(service.listMembershipsWithAccounts(organizationId, { page: 1, limit: 20 }));
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toHaveProperty('code');
+    });
+  });
+
   describe('delegated memberships', () => {
     const DELEGATED = { role: 'roleB', scope: TEAM_SCOPE } as const;
     const OTHER_SCOPE = { type: 'team', id: '665f1c2e8a1b2c3d4e5f6a71' } as const;

@@ -3,6 +3,7 @@ import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
+import { leagueRolesEs } from '../features/league-roles/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
 import { rostersEs } from '../features/rosters/i18n/es';
@@ -52,6 +53,7 @@ export const es = mergeMessages(coreEs, {
   },
   // Texts of each domain feature live next to it (`features/<name>/i18n`), one group per feature.
   leagues: leaguesEs,
+  leagueRoles: leagueRolesEs,
   categories: categoriesEs,
   seasons: seasonsEs,
   tournaments: tournamentsEs,

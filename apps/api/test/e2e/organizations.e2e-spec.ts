@@ -9,6 +9,7 @@ import { AuditLog } from '../../src/core/audit-log/schemas/audit-log.schema';
 import { OrganizationsService } from '../../src/core/organizations/organizations.service';
 import type { OrganizationRecord } from '../../src/core/organizations/organizations.types';
 import { Membership } from '../../src/core/organizations/schemas/membership.schema';
+import { UsersRepository } from '../../src/core/users/users.repository';
 import { buildOrganizationInput } from '../builders/organization.builder';
 import {
   accessTokenFor,
@@ -433,6 +434,90 @@ describe('Organizations and memberships (e2e)', () => {
       const token = await memberToken(other.id, roles.admin);
 
       const response = await asUser(token).get(membershipsOf(organization.id));
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body, 'FORBIDDEN');
+    });
+  });
+
+  describe('GET /api/organizations/:organizationId/members', () => {
+    const membersOf = (organizationId: string): string => `/api/organizations/${organizationId}/members`;
+
+    it('answers 200 to a super admin with the memberships of the organization and their accounts, not cached', async () => {
+      const organization = await createOrganization();
+      const other = await createOrganization();
+      const named = await createAccount(app, { email: 'member-e2e1@example.test', displayName: 'Fake Ana' });
+      const inactive = await createAccount(app, { email: 'member-e2e2@example.test' });
+      await app.get(UsersRepository).setStatus(inactive.id, 'inactive');
+      const service = app.get(OrganizationsService);
+      const first = await service.addMembership(
+        organization.id,
+        { userId: named.id, role: roles.admin },
+        SYSTEM_CONTEXT,
+      );
+      await service.addMembership(organization.id, { userId: inactive.id, role: roles.member }, SYSTEM_CONTEXT);
+      await service.addMembership(other.id, { userId: named.id, role: roles.member }, SYSTEM_CONTEXT);
+
+      const response = await asUser(superAdminToken).get(membersOf(organization.id.toUpperCase()));
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body).toMatchObject({ total: 2, page: 1, limit: 20 });
+      const body = response.body as { items: Record<string, unknown>[] };
+      expect(body.items[0]).toEqual({
+        id: first.id,
+        userId: named.id,
+        organizationId: organization.id,
+        role: roles.admin,
+        createdAt: first.createdAt.toISOString(),
+        account: { email: 'member-e2e1@example.test', displayName: 'Fake Ana', active: true },
+      });
+      expect(body.items[1]).toMatchObject({
+        userId: inactive.id,
+        account: { email: 'member-e2e2@example.test', active: false },
+      });
+      expectNoSecrets(response.body);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND for an unknown organization', async () => {
+      const response = await asUser(superAdminToken).get(membersOf(new Types.ObjectId().toHexString()));
+
+      expect(response.status).toBe(404);
+      expectErrorBody(response.body, 'ORGANIZATION_NOT_FOUND');
+    });
+
+    it('rejects an organization id that is not an ObjectId with 400 VALIDATION_FAILED', async () => {
+      const response = await asUser(superAdminToken).get(membersOf('not-an-id'));
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body, 'VALIDATION_FAILED');
+    });
+
+    it('answers 401 UNAUTHENTICATED without a token', async () => {
+      const organization = await createOrganization();
+
+      const response = await request(server()).get(membersOf(organization.id));
+
+      expect(response.status).toBe(401);
+      expectErrorBody(response.body, 'UNAUTHENTICATED');
+    });
+
+    it('answers 403 FORBIDDEN to an admin of the same organization (the board never sees the emails)', async () => {
+      const organization = await createOrganization();
+      const token = await memberToken(organization.id, roles.admin);
+
+      const response = await asUser(token).get(membersOf(organization.id));
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body, 'FORBIDDEN');
+      expect(JSON.stringify(response.body)).not.toContain('@example.test');
+    });
+
+    it('answers 403 FORBIDDEN to a member without an admin role', async () => {
+      const organization = await createOrganization();
+      const token = await memberToken(organization.id, roles.member);
+
+      const response = await asUser(token).get(membersOf(organization.id));
 
       expect(response.status).toBe(403);
       expectErrorBody(response.body, 'FORBIDDEN');

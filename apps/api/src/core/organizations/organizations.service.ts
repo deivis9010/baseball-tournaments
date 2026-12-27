@@ -8,7 +8,7 @@ import {
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
-import type { PageRequest } from '../../common/database/page';
+import type { Page, PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
 import { CORE_AUDIT_ACTIONS } from '../audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../audit-log/audit-actor';
@@ -27,6 +27,7 @@ import type {
   DelegatedMembershipInput,
   DelegatedMembershipRecord,
   MembershipRecord,
+  MembershipWithAccountRecord,
   OrganizationRecord,
 } from './organizations.types';
 
@@ -250,15 +251,8 @@ export class OrganizationsService {
     request: PageRequest,
   ): Promise<PaginatedResponse<DelegatedMembershipRecord>> {
     this.assertDelegableRole(filter.role);
-    const { items, total } = await this.memberships.findPageMatching(organizationId, filter, request);
-    const accounts = await this.users.findByIds([...new Set(items.map(({ userId }) => userId))]);
-    const byId = new Map(accounts.map((account) => [account.id, account]));
-    return {
-      items: items.map((membership) => withAccount(membership, byId.get(membership.userId))),
-      total,
-      page: request.page,
-      limit: request.limit,
-    };
+    const page = await this.memberships.findPageMatching(organizationId, filter, request);
+    return this.withAccounts(page, request);
   }
 
   /** Every membership of an account, in one indexed query, whatever the state of its organizations. */
@@ -280,6 +274,40 @@ export class OrganizationsService {
     if ((await this.organizations.findById(organizationId)) === null) throw organizationNotFound();
     const { items, total } = await this.memberships.findPageByOrganization(organizationId, request);
     return { items, total, page: request.page, limit: request.limit };
+  }
+
+  /**
+   * One page of every membership of an organization, oldest first, each with its account (email,
+   * display name, active). Platform administration only: the controller lets only a super admin in,
+   * because the board of the organization must not see the emails. Two queries per page; a missing
+   * organization is a 404 ORGANIZATION_NOT_FOUND.
+   */
+  async listMembershipsWithAccounts(
+    organizationId: string,
+    request: PageRequest,
+  ): Promise<PaginatedResponse<MembershipWithAccountRecord>> {
+    if ((await this.organizations.findById(organizationId)) === null) throw organizationNotFound();
+    const page = await this.memberships.findPageByOrganization(organizationId, request);
+    return this.withAccounts(page, request);
+  }
+
+  /**
+   * A page of memberships with their accounts, read in one more query by the page's account ids. A
+   * membership whose account is missing fails the whole page (see `withAccount`): skipping it would
+   * make the items disagree with `total`.
+   */
+  private async withAccounts(
+    { items, total }: Page<MembershipRecord>,
+    request: PageRequest,
+  ): Promise<PaginatedResponse<MembershipWithAccountRecord>> {
+    const accounts = await this.users.findByIds([...new Set(items.map(({ userId }) => userId))]);
+    const byId = new Map(accounts.map((account) => [account.id, account]));
+    return {
+      items: items.map((membership) => withAccount(membership, byId.get(membership.userId))),
+      total,
+      page: request.page,
+      limit: request.limit,
+    };
   }
 
   /** Throws 403 FORBIDDEN when an organization admin may not grant or revoke `role`. */
@@ -313,7 +341,7 @@ function userNotFound(): AppError {
  * The membership with the public fields of its account. Accounts are never deleted and the membership
  * was written for an existing one, so a missing account is a broken invariant (500), not a client error.
  */
-function withAccount(membership: MembershipRecord, user: UserRecord | undefined): DelegatedMembershipRecord {
+function withAccount(membership: MembershipRecord, user: UserRecord | undefined): MembershipWithAccountRecord {
   if (user === undefined) throw new Error('A membership points to a missing account');
   return {
     ...membership,

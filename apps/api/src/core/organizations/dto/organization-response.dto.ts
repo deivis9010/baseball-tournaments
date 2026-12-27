@@ -1,5 +1,7 @@
 import {
+  type MembershipAccount,
   type MembershipResponse,
+  type MembershipWithAccountResponse,
   type MembershipScope,
   ORGANIZATION_STATUSES,
   type OrganizationResponse,
@@ -7,7 +9,7 @@ import {
 } from '@baseball-tournaments/contracts/core';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MembershipScopeDto } from '../../auth/dto/me-response.dto';
-import type { MembershipRecord, OrganizationRecord } from '../organizations.types';
+import type { MembershipRecord, MembershipWithAccountRecord, OrganizationRecord } from '../organizations.types';
 
 /** OpenAPI description of `OrganizationResponse`. */
 export class OrganizationResponseDto implements OrganizationResponse {
@@ -51,6 +53,24 @@ export class MembershipResponseDto implements MembershipResponse {
   readonly createdAt!: string;
 }
 
+/** OpenAPI description of `MembershipAccount`: only the public fields of the account. */
+export class MembershipAccountDto implements MembershipAccount {
+  @ApiProperty({ example: 'member@example.test' })
+  readonly email!: string;
+
+  @ApiPropertyOptional({ example: 'Fake Member', description: 'Absent when the account has none.' })
+  readonly displayName?: string;
+
+  @ApiProperty({ description: '`false` when the account is deactivated.' })
+  readonly active!: boolean;
+}
+
+/** OpenAPI description of `MembershipWithAccountResponse`. */
+export class MembershipWithAccountResponseDto extends MembershipResponseDto implements MembershipWithAccountResponse {
+  @ApiProperty({ type: MembershipAccountDto })
+  readonly account!: MembershipAccount;
+}
+
 /** Field by field (a whitelist), dates as ISO 8601 strings. */
 export function toOrganizationResponse(record: OrganizationRecord): OrganizationResponse {
   return {
@@ -72,5 +92,18 @@ export function toMembershipResponse(record: MembershipRecord): MembershipRespon
     role: record.role,
     ...(record.scope === undefined ? {} : { scope: { type: record.scope.type, id: record.scope.id } }),
     createdAt: record.createdAt.toISOString(),
+  };
+}
+
+/** The membership plus its account, field by field, so no other field of the account is ever exposed. */
+export function toMembershipWithAccountResponse(record: MembershipWithAccountRecord): MembershipWithAccountResponse {
+  const { account } = record;
+  return {
+    ...toMembershipResponse(record),
+    account: {
+      email: account.email,
+      ...(account.displayName === undefined ? {} : { displayName: account.displayName }),
+      active: account.active,
+    },
   };
 }
