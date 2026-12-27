@@ -194,6 +194,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   hides its player). Audit `rosterEntry.released`, never the text. On the web, "Dar de baja" on approved
   players, a "Historial" section on the roster and a roster history on the player's page. New fields
   `rosterEntries.from`, `to`, `releasedAt`, `releasedBy`; no index change.
+- Accounts screens for the super admin (admin web, PR A). New `GET /api/users` (super admin, `no-store`)
+  lists accounts by email and searches by email prefix, matched literally on the email index. The web
+  page `/admin/accounts`, linked from a "Cuentas" card on the league picker, creates an account and
+  shows its invitation link once (the token stays in memory and travels in the URL fragment), issues a
+  new link (the earlier ones stop working), deactivates (closes the sessions and voids the links; your
+  own account signs you out) and reactivates. New error code `USER_INACTIVE` (409): a setup link for a
+  deactivated account is refused and nothing is written. New internal `users.revision`, bumped when a
+  link is issued so a concurrent deactivation always conflicts; never in a response, no index change.
+  New `danger` variant of `ActionButton`.
 
 ### Changed
 

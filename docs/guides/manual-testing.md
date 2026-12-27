@@ -545,6 +545,38 @@ still active. Use invented reasons, never personal data.
 | Phone view (DevTools), keyboard only                                             | Buttons and the field 44 px, no horizontal scroll; focus to the question, to an error and to the result                                                                                                                  |
 | Switch to English                                                                | "Release", "Yes, release", "History", "Roster history", "From … to …"                                                                                                                                                    |
 
+### 4.16 Accounts (Admin web, PR A, tasks 1–4)
+
+Prerequisite: section 2 done. Sign in as the super admin (`admin@example.com`). Use only invented
+`@example.test` emails. Keep a private window at hand to open the links.
+
+| Step                                                                                  | Expected                                                                                                                                             |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open "Administración"                                                                 | A "Cuentas" card above "Elige una liga"                                                                                                              |
+| Open "Cuentas"                                                                        | The accounts sorted by email, each with "Activa" or "Desactivada"; the super admin with its badge                                                    |
+| "Buscar por correo": `ADMIN` with spaces before it, "Buscar"                          | "Cuentas cuyo correo empieza con «admin»: 1"                                                                                                         |
+| Search `zzz`, then `.*`                                                               | "Ninguna cuenta tiene un correo que empiece con «…»" both times: the text is matched literally                                                       |
+| "Ver todas"                                                                           | The full list again                                                                                                                                  |
+| "Nueva cuenta" → "Crear cuenta" with the email empty                                  | "Escribe el correo."; the focus goes to the field; nothing is sent                                                                                   |
+| Email `persona1@example.test`, name "Persona Uno", "Crear cuenta"                     | "Enlace de invitación para Persona Uno" receives the focus: the link, "Funciona una sola vez, hasta el …" and the warning                            |
+| "Copiar enlace"                                                                       | "Enlace copiado."                                                                                                                                    |
+| Paste the link in the private window                                                  | The link ends in `/reset-password#token=…` (fragment, never `?token=`); "Poner contraseña" opens; set one and sign in as that account                |
+| Back in the admin window: "Listo"                                                     | The panel closes and the focus goes back to "Nueva cuenta"; reloading never shows the link again                                                     |
+| Create `persona1@example.test` again                                                  | The "email already taken" message above the form                                                                                                     |
+| "Nuevo enlace" on `persona1` → "Cancelar"                                             | The focus goes back to "Nuevo enlace"                                                                                                                |
+| "Nuevo enlace" → "Crear enlace"                                                       | "Nuevo enlace para Persona Uno" with a new link; the invitation link from before answers "invalid link" in the private window                        |
+| DevTools, Network "Slow 3G", then "Nuevo enlace" → "Crear enlace"                     | While it waits, "Nueva cuenta" and the other accounts' actions are disabled                                                                          |
+| Sign in as `persona1` in the private window; in the admin window "Desactivar" on them | "¿Desactivar a Persona Uno? Se cerrarán todas sus sesiones…"; "Cancelar" returns the focus to "Desactivar"                                           |
+| Confirm "Desactivar"                                                                  | "Cuenta de Persona Uno desactivada…" announced; the row shows "Desactivada" and "Reactivar"; no "Nuevo enlace"                                       |
+| In the private window, open another page                                              | The session ends and signing in again fails                                                                                                          |
+| "Reactivar"                                                                           | "La cuenta de Persona Uno está activa de nuevo… envíale un enlace nuevo"; "Nuevo enlace" is back                                                     |
+| With a link panel open for an account, deactivate that account                        | The panel closes: the server voided that link                                                                                                        |
+| "Desactivar" on your own account while you are the only active super admin            | The `LAST_SUPER_ADMIN` message inside the confirmation; nothing changes                                                                              |
+| In MongoDB, `users` and `auditLogs`                                                   | `persona1` has `status`, `tokenVersion` raised and an internal `revision`; entries for the creation, the links and the status changes, never a token |
+| Sign out, sign in as `board@example.com`, type `/admin/accounts`                      | "Sin permiso"; the "Cuentas" card is not shown                                                                                                       |
+| Phone view (DevTools), keyboard only                                                  | Buttons and fields 44 px, the primary button full width, no horizontal scroll, focus always visible                                                  |
+| Switch to English                                                                     | "Accounts", "New account", "Copy link", "New link", "Deactivate", "Reactivate"                                                                       |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
