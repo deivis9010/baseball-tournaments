@@ -29,6 +29,9 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Bitácora                     | `AuditLog`            | Who changed what, when and why                                                 | —                                    |
 | Bitácora de seguridad        | `AuditLog` (`auth.*`) | Sign ins, sign outs and failures; kept 365 days                                | `auth.login.failed`                  |
 | Organización                 | `Organization`        | Generic tenant of the platform; for us, the league                             | A neighborhood league                |
+| Cuenta                       | `User`                | A person who can sign in; only the super admin creates or deactivates it       | `persona1@example.test`              |
+| Enlace de invitación         | setup link (`invite`) | One-use link to set the password, valid 24 h; shown once to the super admin    | `/reset-password#token=…`            |
+| Enlace nuevo                 | setup link (`reset`)  | A new one-use link for an account; the earlier unused ones stop working        | —                                    |
 | Membresía                    | `Membership`          | An account's role in one organization, maybe scoped                            | `board` in a league                  |
 | Aviso de privacidad          | `PrivacyNotice`       | Text accepted before giving a CURP; `CURP_NOTICE_VERSION`                      | `v1`                                 |
 | Hoja de anotación            | score sheet           | The paper sheet scorers fill in during a game                                  | —                                    |

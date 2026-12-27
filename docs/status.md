@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-24. Phase: **players and rosters** (B2), parts 1 and 2 merged, part 3 built,
-pull request open.
+Updated: 2026-12-27. Phase: **admin web** for the super admin. B2 merged; the accounts part is built,
+pull request pending.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -90,9 +90,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   notices with color and icon; short motion that respects reduced motion. The `web-design` skill holds
   the rules for new screens. Decisions in [ADR 0013](decisions/0013-visual-identity-and-color-tokens.md).
 
-## In progress
-
-- **B2 — Players and rosters**, in three pull requests:
+- **B2 — Players and rosters** (2026-12-24), in three pull requests:
   - PR1 (#30, tasks 1–3, merged 2026-12-21): field encryption keys and
     `FieldEncryptionService` ([ADR 0014](decisions/0014-field-encryption.md)), CURP helpers in the
     contracts. No screen and no stored CURP yet.
@@ -100,12 +98,25 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     encrypted with the privacy notice and shown masked (a minor's CURP is rejected), reveal for 30 s and
     search by CURP, both audited. Logged paths mask segments that could hold personal data and every
     error response is `no-store`. Browser steps in [manual testing](guides/manual-testing.md) 4.8–4.10.
-  - PR3 (tasks 7–11, built, pull request pending merge): the board registers teams in
+  - PR3 (#32, tasks 7–11, merged 2026-12-24): the board registers teams in
     tournaments; the board assigns existing accounts as team managers and managers see "my team"; the
     board or the team's manager proposes players (existing, or new with an optional CURP that links to the
     league's player, hidden from non-board roles until approved); the board approves (CURP or a written
     exception) or rejects; the board or the manager releases an approved player; roster and player
     history. Browser steps in [manual testing](guides/manual-testing.md) 4.11–4.15.
+
+## In progress
+
+- **Admin web — super admin screens**, in two pull requests:
+  - PR A (tasks 1–5, built, pull request pending): accounts. `GET /api/users` lists and searches by
+    email prefix (escaped, anchored, uses the email index); the web accounts page creates an account and
+    shows its invitation link once (token only in memory, in the URL fragment), issues a new link,
+    deactivates and reactivates. A setup link for an inactive account answers `409 USER_INACTIVE`;
+    issuing a link bumps an internal `revision` of the account so a concurrent deactivation always
+    conflicts. Browser steps in [manual testing](guides/manual-testing.md) 4.16.
+  - PR B (tasks 6–9): league roles (board, scorer) of a league. Decided 2026-12-24: the accounts behind
+    the memberships are shown only to the super admin, and the API refuses a role for an inactive
+    account.
 
 ## Pending (deferred on purpose)
 
@@ -115,13 +126,20 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `playerIdentities {playerId}` (unique) and `playerIdentities {leagueId, curpHash}` (unique, partial).
   Without them a CURP is not unique in the league. In Git Bash, call `command node` inside `$(...)`,
   because `node` may be an alias of `winpty node` there and returns nothing when captured.
-- **Production indexes for B2 PR3:** after merging, run `sync-indexes` the same way.
+- **Production indexes for B2 PR3 (merged, not applied yet):** run `sync-indexes` the same way.
   Expected to create `teamEntries {leagueId, tournamentId, teamId}` (unique), `rosterEntries
 {leagueId, tournamentId, playerId}` (unique, partial `active: true`), `rosterEntries {leagueId,
 teamEntryId, number}` (unique, partial `status: approved`), `rosterEntries {leagueId, teamEntryId,
 number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without the unique ones two teams
   could hold the same player in a tournament.
 - **Browser checks of B2 PR3 not done yet:** manual testing 4.11–4.15, phone view and keyboard.
+- **Browser checks of the accounts screens not done yet:** manual testing 4.16, phone view, keyboard and
+  the focus ring of the new `danger` button.
+- `apps/api/test/integration/auth/refresh-tokens.spec.ts` (rotation) failed a few times under a loaded full
+  run during the admin web PR A and passed alone every time. Review it with the other flaky tests.
+- Deferred in the admin web: an "invitation pending" mark on accounts (needs a `passwordSet` field),
+  the `invite` purpose for a new link of an account that never set a password (today `reset`), and the
+  email and display name limits shared through the contracts (the web repeats 254 and 80).
 - Three API tests failed once each under a loaded full run and passed on rerun (B2 PR3): `tournaments.spec.ts:686`,
   `tournaments.e2e-spec.ts:601` and an earlier `venues.e2e-spec.ts` (fixed). Review e2e timeouts and isolation together.
 - **Browser checks of B2 PR2 not done yet:** manual testing 4.8–4.10, phone view and keyboard.
@@ -199,10 +217,9 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                                                                                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| B2        | PR3: team entries and rosters ([docs/domain](domain/))                                                                                                                                                                                                             |
-| Admin web | Super admin screens over the existing API: accounts (create, invitation link to copy, deactivate, new link) and league roles (board, scorer). Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
+| Milestone | Content                                                                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin web | PR B: league roles (board, scorer) for the super admin. Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
 
 ## Open questions with the league
 

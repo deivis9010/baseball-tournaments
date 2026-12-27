@@ -8,6 +8,7 @@ export type ActionIconName =
   | 'trash'
   | 'check'
   | 'close'
+  | 'copy'
   | 'previous'
   | 'next'
   | 'up'
@@ -71,6 +72,12 @@ const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    </>
+  ),
   previous: <path d="M15 5l-7 7 7 7" />,
   next: <path d="M9 5l7 7-7 7" />,
   up: <path d="M12 19V5M5 12l7-7 7 7" />,

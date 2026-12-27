@@ -9,10 +9,14 @@ import { ActionIcon } from './ActionIcon';
 import type { ActionIconName } from './ActionIcon';
 
 /**
- * Two looks only. `primary` (solid) is the one main action of a screen or form (save, sign in, change
- * password). `outline` is every other action. The meaning comes from the icon and the text, not a color.
+ * Three looks. `primary` (solid) is the one main action of a screen or form (save, sign in, change
+ * password). `danger` (red outline) marks a destructive action that asks for confirmation first (for
+ * example deactivating an account). `outline` is every other action. The meaning comes from the icon
+ * and the text too, never from the color alone.
  */
-export type ActionVariant = 'primary' | 'outline';
+export type ActionVariant = 'primary' | 'outline' | 'danger';
+
+const BUTTON_VARIANTS = { primary: 'primary', outline: 'outline-primary', danger: 'outline-danger' } as const;
 
 export interface ActionButtonProps extends Omit<ButtonProps, 'variant' | 'size'> {
   /** The icon of the action. The same for every action of the app, so all buttons look alike. */
@@ -36,13 +40,7 @@ function actionClasses(className: string | undefined): string {
  */
 export function ActionButton({ icon, children, className, variant = 'outline', ref, ...props }: ActionButtonProps) {
   return (
-    <Button
-      ref={ref}
-      size="lg"
-      variant={variant === 'primary' ? 'primary' : 'outline-primary'}
-      className={actionClasses(className)}
-      {...props}
-    >
+    <Button ref={ref} size="lg" variant={BUTTON_VARIANTS[variant]} className={actionClasses(className)} {...props}>
       <ActionIcon name={icon} />
       <span>{children}</span>
     </Button>
@@ -58,7 +56,7 @@ export interface ActionLinkProps extends Omit<LinkProps, 'className'> {
 
 /** The same look as `ActionButton`, for an address (a link keeps the link role for screen readers). */
 export function ActionLink({ icon, children, variant = 'outline', className, ...props }: ActionLinkProps) {
-  const variantClass = variant === 'primary' ? 'btn-primary' : 'btn-outline-primary';
+  const variantClass = `btn-${BUTTON_VARIANTS[variant]}`;
   return (
     <Link {...props} className={`btn btn-lg ${variantClass} ${actionClasses(className)}`}>
       <ActionIcon name={icon} />

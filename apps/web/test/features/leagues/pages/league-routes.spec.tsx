@@ -128,6 +128,25 @@ describe('league context routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Elige una liga' })).toBeInTheDocument();
   });
 
+  it('shows a super admin the accounts card above the league list', async () => {
+    api.fetchAllOrganizations.mockResolvedValue([buildOrganization()]);
+    renderAppRoute('/admin', 'es', signedInAs(superAdmin()));
+
+    const accounts = await screen.findByRole('link', { name: /^Cuentas/ });
+    const league = await screen.findByRole('link', { name: 'Fake League' });
+
+    expect(accounts).toHaveAttribute('href', '/admin/accounts');
+    expect(accounts.compareDocumentPosition(league) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows no accounts card to an account that is not a super admin', async () => {
+    renderAppRoute('/admin', 'es', signedInAs(buildMeWithTwoLeagues()));
+
+    await screen.findByRole('link', { name: 'Fake League' });
+
+    expect(screen.queryByRole('link', { name: /^Cuentas/ })).not.toBeInTheDocument();
+  });
+
   it('shows the picker to a super admin who is also a member of one league', async () => {
     api.fetchAllOrganizations.mockResolvedValue([buildOrganization()]);
     const { router } = renderAppRoute('/admin', 'es', signedInAs(buildMe({ platformRoles: ['superAdmin'] })));

@@ -221,3 +221,119 @@ describe('UserAdministrationService.setStatus', () => {
     expect(users.setStatus).not.toHaveBeenCalled();
   });
 });
+
+describe('UserAdministrationService.listUsers', () => {
+  let findPage: jest.Mock<UsersRepository['findPage']>;
+  let auditLog: { record: jest.Mock<AuditLogService['record']> };
+  let service: UserAdministrationService;
+
+  beforeEach(async () => {
+    findPage = jest.fn<UsersRepository['findPage']>(() => Promise.resolve({ items: [buildRecord()], total: 41 }));
+    auditLog = { record: jest.fn<AuditLogService['record']>() };
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        UserAdministrationService,
+        { provide: UsersRepository, useValue: { findPage } },
+        { provide: AuditLogService, useValue: auditLog },
+        { provide: PlatformLocksRepository, useValue: {} },
+        { provide: TransactionRunner, useValue: {} },
+        { provide: UsersService, useValue: {} },
+        { provide: PasswordSetupService, useValue: {} },
+        { provide: RefreshTokenService, useValue: {} },
+      ],
+    }).compile();
+    service = moduleRef.get(UserAdministrationService);
+  });
+
+  it('answers the page of the repository with the requested page and limit', async () => {
+    const result = await service.listUsers({ page: 3, limit: 20 });
+
+    expect(result).toEqual({ items: [buildRecord()], total: 41, page: 3, limit: 20 });
+    expect(findPage).toHaveBeenCalledWith({ page: 3, limit: 20 }, undefined);
+  });
+
+  it('passes the email prefix to the repository and audits nothing', async () => {
+    await service.listUsers({ page: 1, limit: 20 }, { emailPrefix: 'ana' });
+
+    expect(findPage).toHaveBeenCalledWith({ page: 1, limit: 20 }, 'ana');
+    expect(auditLog.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('UserAdministrationService.createResetLink', () => {
+  type ResetUsersPort = Pick<UsersRepository, 'findById' | 'claimActive'>;
+  type ResetLinksPort = Pick<PasswordSetupService, 'deleteUnusedOfUser' | 'issue'>;
+  const ISSUED = { token: 'fake-reset-token', expiresAt: CREATED_AT };
+  let users: jest.Mocked<ResetUsersPort>;
+  let passwordSetup: jest.Mocked<ResetLinksPort>;
+  let auditLog: { record: jest.Mock<AuditLogService['record']> };
+  let service: UserAdministrationService;
+
+  beforeEach(async () => {
+    users = {
+      findById: jest.fn<ResetUsersPort['findById']>(() => Promise.resolve(buildRecord())),
+      claimActive: jest.fn<ResetUsersPort['claimActive']>(() => Promise.resolve(true)),
+    };
+    passwordSetup = {
+      deleteUnusedOfUser: jest.fn<ResetLinksPort['deleteUnusedOfUser']>(() => Promise.resolve(0)),
+      issue: jest.fn<ResetLinksPort['issue']>(() => Promise.resolve(ISSUED)),
+    };
+    auditLog = { record: jest.fn<AuditLogService['record']>() };
+    const transactions: Pick<TransactionRunner, 'run'> = { run: (work) => work(FAKE_SESSION) };
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        UserAdministrationService,
+        { provide: UsersRepository, useValue: users },
+        { provide: PlatformLocksRepository, useValue: {} },
+        { provide: AuditLogService, useValue: auditLog },
+        { provide: TransactionRunner, useValue: transactions },
+        { provide: UsersService, useValue: {} },
+        { provide: PasswordSetupService, useValue: passwordSetup },
+        { provide: RefreshTokenService, useValue: {} },
+      ],
+    }).compile();
+    service = moduleRef.get(UserAdministrationService);
+  });
+
+  it('claims the active account before replacing its links and issuing a reset link', async () => {
+    const result = await service.createResetLink(TARGET_ID, CONTEXT);
+
+    expect(result).toBe(ISSUED);
+    expect(users.claimActive).toHaveBeenCalledWith(TARGET_ID, FAKE_SESSION);
+    expect(passwordSetup.issue).toHaveBeenCalledWith(TARGET_ID, 'reset', FAKE_SESSION);
+    const [claimOrder] = users.claimActive.mock.invocationCallOrder;
+    const [issueOrder] = passwordSetup.issue.mock.invocationCallOrder;
+    expect(claimOrder).toBeLessThan(issueOrder ?? 0);
+  });
+
+  it('answers 404 USER_NOT_FOUND for a missing account, writing nothing', async () => {
+    users.findById.mockResolvedValue(null);
+
+    const error = await errorOf(service.createResetLink(TARGET_ID, CONTEXT));
+
+    expect(error).toMatchObject({ code: 'USER_NOT_FOUND', status: 404 });
+    expect(users.claimActive).not.toHaveBeenCalled();
+    expect(passwordSetup.issue).not.toHaveBeenCalled();
+  });
+
+  it('refuses an inactive account with 409 USER_INACTIVE: no link, earlier links kept, no audit', async () => {
+    users.findById.mockResolvedValue(buildRecord({ status: 'inactive' }));
+
+    const error = await errorOf(service.createResetLink(TARGET_ID, CONTEXT));
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({ code: 'USER_INACTIVE', status: 409 });
+    expect(passwordSetup.deleteUnusedOfUser).not.toHaveBeenCalled();
+    expect(passwordSetup.issue).not.toHaveBeenCalled();
+    expect(auditLog.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses with 409 USER_INACTIVE when the account is no longer active at the claim', async () => {
+    users.claimActive.mockResolvedValue(false);
+
+    const error = await errorOf(service.createResetLink(TARGET_ID, CONTEXT));
+
+    expect(error).toMatchObject({ code: 'USER_INACTIVE', status: 409 });
+    expect(passwordSetup.issue).not.toHaveBeenCalled();
+  });
+});

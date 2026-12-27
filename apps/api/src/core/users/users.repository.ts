@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { type ClientSession, type Model, type PipelineStage, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
+import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { normalizeEmail } from './normalize-email';
 import { User, type UserStored } from './schemas/user.schema';
 import type {
@@ -18,6 +19,12 @@ const WITH_SECRET = '+passwordHash';
 
 /** Keeps a lockout update state-only: the lockout fields, nothing else. */
 const LOCKOUT_PROJECTION = { failedLoginCount: 1, lockedUntil: 1 } as const;
+
+/**
+ * By email. The email is unique, so the order is already total (pages never overlap or skip) without an
+ * `_id` tiebreaker; adding one would not match the `{ email: 1 }` index and force an in-memory SORT.
+ */
+const LIST_SORT = { email: 1 } as const;
 
 /**
  * Queries of the `users` collection. Ids arrive as valid ObjectId strings. It returns plain records,
@@ -72,6 +79,32 @@ export class UsersRepository {
       .lean<UserStored[]>()
       .exec();
     return found.map(toUserRecord);
+  }
+
+  /**
+   * One page of every account, whatever its status (platform administration), sorted by email. With
+   * `emailPrefix` (normalized first: trim + lowercase), only the accounts whose email starts with it.
+   *
+   * The prefix is matched literally: its regular expression characters are escaped, so `.*` or `a+`
+   * cannot widen the match or cost a backtracking scan (ReDoS). The pattern is anchored (`^`) and
+   * case-sensitive on the stored lowercase email, so it is a range scan of the unique `email` index.
+   * It is a `RegExp` value, not an operator object, so `sanitizeFilter` leaves it as it is and no
+   * `mongoose.trusted()` is needed. Never the password hash or the lockout counters.
+   */
+  async findPage(request: PageRequest, emailPrefix?: string): Promise<Page<UserRecord>> {
+    const prefix = normalizeEmail(emailPrefix ?? '');
+    const query = prefix === '' ? {} : { email: startingWith(prefix) };
+    const [found, total] = await Promise.all([
+      this.userModel
+        .find(query)
+        .sort(LIST_SORT)
+        .skip(skipFor(request))
+        .limit(request.limit)
+        .lean<UserStored[]>()
+        .exec(),
+      this.userModel.countDocuments(query).exec(),
+    ]);
+    return { items: found.map(toUserRecord), total };
   }
 
   /** The account with its password hash and lockout state. Only the login flow calls it. */
@@ -182,6 +215,25 @@ export class UsersRepository {
     return this.updateRecord(id, update, session);
   }
 
+  /**
+   * Writes the account inside `session`'s transaction only while it is active, and returns whether it
+   * matched. The write is what matters: any other transaction that writes the same account before this
+   * one commits, such as a deactivation, gets a write conflict and one of them is retried on a fresh
+   * snapshot. A plain read would not conflict, so a check-then-insert could commit next to a concurrent
+   * deactivation (write skew).
+   *
+   * It increases the internal `revision` (`$inc` creates it on an older account without one). An
+   * increment always changes the document; a date or a same-value `$set` can leave it unchanged (the
+   * same millisecond), and MongoDB raises no write conflict for an update that changes nothing.
+   * `timestamps: false` keeps `updatedAt` as it is: issuing a link is not a change of the account.
+   */
+  async claimActive(id: string, session: ClientSession): Promise<boolean> {
+    const { matchedCount } = await this.userModel
+      .updateOne({ _id: id, status: USER_STATUSES.ACTIVE }, { $inc: { revision: 1 } }, { session, timestamps: false })
+      .exec();
+    return matchedCount === 1;
+  }
+
   private async updateRecord(
     id: string,
     update: UpdateQuery<User>,
@@ -213,6 +265,11 @@ function failedLoginPipeline(now: Date, policy: LoginLockoutPolicy): PipelineSta
       },
     },
   ];
+}
+
+/** Matches a text that starts with `prefix` literally: its regular expression characters are escaped. */
+function startingWith(prefix: string): RegExp {
+  return new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 }
 
 /** Copies only the public fields, so no secret or internal key (`_id`, `$__`...) leaves the repository. */

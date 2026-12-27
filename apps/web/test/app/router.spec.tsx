@@ -1,10 +1,15 @@
 import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeSession } from '../helpers/fake-session';
-import { buildMeWithTwoLeagues } from '../builders/me-response';
+import { buildMe, buildMembership, buildMeWithTwoLeagues } from '../builders/me-response';
 import { renderAppRoute } from './render-app-route';
+
+const usersApi = vi.hoisted(() => ({ fetchUsersPage: vi.fn() }));
+
+// No network: a guarded page must not even ask.
+vi.mock('../../src/core/users/services/users-api', () => usersApi);
 
 function signedIn() {
   return createFakeSession({ me: buildMeWithTwoLeagues() }).controller;
@@ -53,6 +58,14 @@ describe('app routes', () => {
     const link = await screen.findByRole('link', { name: 'Go to administration' });
 
     expect(link).toHaveAttribute('href', '/admin');
+  });
+
+  it('shows the 403 page to a board account that opens the accounts, without requesting them', async () => {
+    const board = createFakeSession({ me: buildMe({ memberships: [buildMembership({ role: 'board' })] }) }).controller;
+    renderAppRoute('/admin/accounts', 'es', board);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sin acceso' })).toBeInTheDocument();
+    expect(usersApi.fetchUsersPage).not.toHaveBeenCalled();
   });
 
   it('renders /admin inside the administration layout', async () => {

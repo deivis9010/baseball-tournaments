@@ -103,6 +103,23 @@
   box-shadow: 0 6px 14px rgb(10 61 145 / 20%);
 }
 
+/* The destructive outline (deactivate): the brand red (about 6.5:1 on white), filled on hover with white
+   text, so it reads as a warning in both states. */
+.btn-outline-danger {
+  --bs-btn-color: var(--app-red);
+  --bs-btn-border-color: var(--app-red);
+  --bs-btn-hover-color: var(--app-surface);
+  --bs-btn-hover-bg: var(--app-red);
+  --bs-btn-hover-border-color: var(--app-red);
+  --bs-btn-focus-shadow-rgb: 180, 35, 24;
+  --bs-btn-active-color: var(--app-surface);
+  --bs-btn-active-bg: var(--app-red);
+  --bs-btn-active-border-color: var(--app-red);
+  --bs-btn-disabled-color: var(--app-red);
+  --bs-btn-disabled-border-color: var(--app-red);
+  border-width: 2px;
+}
+
 .btn-lg {
   --bs-btn-border-radius: 0.75rem;
 }

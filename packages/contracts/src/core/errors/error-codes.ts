@@ -38,12 +38,14 @@ export const AUTH_ERROR_CODES = {
 
 /**
  * Codes of the user administration endpoints. `LAST_SUPER_ADMIN`: the change would leave the platform
- * without any active super admin, so it is refused.
+ * without any active super admin, so it is refused. `USER_INACTIVE`: the account is deactivated, so
+ * the operation (a new password setup link) is refused; reactivate it first.
  */
 export const USER_ERROR_CODES = {
   USER_NOT_FOUND: 'USER_NOT_FOUND',
   USER_EMAIL_TAKEN: 'USER_EMAIL_TAKEN',
   LAST_SUPER_ADMIN: 'LAST_SUPER_ADMIN',
+  USER_INACTIVE: 'USER_INACTIVE',
 } as const;
 
 /** Codes of the organization and membership endpoints. */
