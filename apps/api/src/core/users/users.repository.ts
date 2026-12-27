@@ -215,6 +215,25 @@ export class UsersRepository {
     return this.updateRecord(id, update, session);
   }
 
+  /**
+   * Writes the account inside `session`'s transaction only while it is active, and returns whether it
+   * matched. The write is what matters: any other transaction that writes the same account before this
+   * one commits, such as a deactivation, gets a write conflict and one of them is retried on a fresh
+   * snapshot. A plain read would not conflict, so a check-then-insert could commit next to a concurrent
+   * deactivation (write skew).
+   *
+   * It increases the internal `revision` (`$inc` creates it on an older account without one). An
+   * increment always changes the document; a date or a same-value `$set` can leave it unchanged (the
+   * same millisecond), and MongoDB raises no write conflict for an update that changes nothing.
+   * `timestamps: false` keeps `updatedAt` as it is: issuing a link is not a change of the account.
+   */
+  async claimActive(id: string, session: ClientSession): Promise<boolean> {
+    const { matchedCount } = await this.userModel
+      .updateOne({ _id: id, status: USER_STATUSES.ACTIVE }, { $inc: { revision: 1 } }, { session, timestamps: false })
+      .exec();
+    return matchedCount === 1;
+  }
+
   private async updateRecord(
     id: string,
     update: UpdateQuery<User>,

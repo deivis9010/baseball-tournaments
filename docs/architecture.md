@@ -402,7 +402,7 @@ is also open to the organization's admins. Every write runs in one transaction w
 | `GET /api/users`                                                      | `@PlatformRoles(superAdmin)` | `200` page of `UserResponse` by email; `?email` is a literal, case-insensitive prefix; `no-store`                                                                                                                                         |
 | `POST /api/users`                                                     | `@PlatformRoles(superAdmin)` | `201` `{ user, setupLink }` (`invite`), no password, `no-store`                                                                                                                                                                           |
 | `PATCH /api/users/:id/status`                                         | `@PlatformRoles(superAdmin)` | `200` `UserResponse`; `inactive` raises `tokenVersion`, revokes every refresh family and deletes unused links; the same status again is a no-op (`200`, nothing written or audited); the last active super admin → `409 LAST_SUPER_ADMIN` |
-| `POST /api/users/:id/password-setup-links`                            | `@PlatformRoles(superAdmin)` | `201` `PasswordSetupLinkResponse` (`reset`), `no-store`; earlier unused links stop working                                                                                                                                                |
+| `POST /api/users/:id/password-setup-links`                            | `@PlatformRoles(superAdmin)` | `201` `PasswordSetupLinkResponse` (`reset`), `no-store`; earlier unused links stop working; an inactive account → `409 USER_INACTIVE` (nothing written)                                                                                   |
 
 **Last active super admin.** Deactivating the only active super admin (itself included) answers
 `409 LAST_SUPER_ADMIN` and writes nothing; the refusal is recorded after the transaction as
@@ -414,6 +414,18 @@ shared document, `platformLocks/activeSuperAdmins`, in its transaction, then cou
 super admins. Two such transactions write the same document: one gets a write conflict and is retried
 on a fresh snapshot, where it sees the other's change and is refused. Any future path that removes the
 role or deactivates a super admin must take the same lock.
+
+**Links of an inactive account.** `POST /api/users/:id/password-setup-links` checks, in its
+transaction, an unknown id (`404 USER_NOT_FOUND`) and then an inactive account (`409 USER_INACTIVE`); a
+refusal writes nothing (no token, the earlier links kept) and is not audited, like the 404. A
+deactivation deletes the unused links, but it cannot see a link a concurrent transaction inserts after
+reading the account active, and the reactivation would revive it. So the link transaction first writes
+the account (`claimActive`: `$inc` of the internal `revision`, never in a response, matched only while
+active; `updatedAt` stays as it is): the two transactions write the same document, one gets a write
+conflict and is retried, and either the link is refused or the retried deactivation deletes it. It is
+an increment, not a date or a same-value `$set`, because an update that leaves the document unchanged
+raises no write conflict. The deactivation needs no increment: it already changes `status` and
+`tokenVersion`.
 
 Only a super admin issues setup links: an organization admin resetting a super admin's password would
 be a privilege escalation. `POST /api/users` accepts only `email` and `displayName`: platform roles are

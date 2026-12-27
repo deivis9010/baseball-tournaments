@@ -158,6 +158,25 @@ export const coreEs = {
         'Envía este enlace para que la persona ponga una contraseña nueva. Los enlaces creados antes ya no funcionan. Solo se muestra ahora.',
       label: 'Enlace de contraseña',
       notFound: 'Esa cuenta ya no existe, así que no se creó ningún enlace. La lista se cargó de nuevo.',
+      inactive: 'Esa cuenta está desactivada, así que no se creó ningún enlace. La lista se cargó de nuevo.',
+    },
+    status: {
+      deactivate: 'Desactivar',
+      deactivateFor: 'Desactivar a {name}',
+      reactivate: 'Reactivar',
+      reactivateFor: 'Reactivar a {name}',
+      deactivateQuestion:
+        '¿Desactivar a {name}? Se cerrarán todas sus sesiones y sus enlaces de contraseña dejarán de funcionar.',
+      deactivateSelfQuestion:
+        '¿Desactivar tu propia cuenta? Se cerrarán todas tus sesiones, también esta: saldrás de la plataforma ahora. Tus enlaces de contraseña dejarán de funcionar.',
+      confirm: 'Desactivar',
+      deactivating: 'Desactivando…',
+      reactivating: 'Reactivando…',
+      cancel: 'Cancelar',
+      deactivated: 'Cuenta de {name} desactivada. Se cerraron sus sesiones y sus enlaces ya no funcionan.',
+      reactivated:
+        'La cuenta de {name} está activa de nuevo. Sus sesiones y enlaces anteriores no vuelven: si la persona aún no ha puesto una contraseña, envíale un enlace nuevo.',
+      notFound: 'Esa cuenta ya no existe, así que no se cambió nada. La lista se cargó de nuevo.',
     },
     card: {
       title: 'Cuentas',
@@ -210,6 +229,7 @@ export const coreEs = {
     USER_NOT_FOUND: 'No encontramos al usuario. Es posible que se haya eliminado.',
     USER_EMAIL_TAKEN: 'Ya existe un usuario con ese correo. Usa otro.',
     LAST_SUPER_ADMIN: 'No puedes desactivar al último superadministrador activo. Activa o nombra otro primero.',
+    USER_INACTIVE: 'Esa cuenta está desactivada. Reactívala antes de crear un enlace.',
     ORGANIZATION_NOT_FOUND: 'No encontramos la organización. Es posible que se haya eliminado.',
     ORGANIZATION_SLUG_TAKEN: 'Ya existe una organización con ese identificador. Elige otro.',
     MEMBERSHIP_NOT_FOUND: 'No encontramos ese rol en la organización. Es posible que se haya quitado.',

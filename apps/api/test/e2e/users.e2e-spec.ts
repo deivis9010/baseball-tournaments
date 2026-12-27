@@ -7,7 +7,7 @@ import { Clock } from '../../src/common/time/clock';
 import { CORE_AUDIT_ACTIONS } from '../../src/core/audit-log/audit-actions';
 import type { AuditContext } from '../../src/core/audit-log/audit-actor';
 import { AuditLog } from '../../src/core/audit-log/schemas/audit-log.schema';
-import { PASSWORD_SETUP_LINK_TTL_MS } from '../../src/core/auth/password-setup.service';
+import { PASSWORD_SETUP_LINK_TTL_MS, PasswordSetupService } from '../../src/core/auth/password-setup.service';
 import { PasswordSetupToken } from '../../src/core/auth/schemas/password-setup-token.schema';
 import { OrganizationsService } from '../../src/core/organizations/organizations.service';
 import { User, type UserStored } from '../../src/core/users/schemas/user.schema';
@@ -519,6 +519,31 @@ describe('User administration (e2e)', () => {
         reason: 'reset',
       });
       expect(JSON.stringify(entries)).not.toContain(setupTokenOf(response.body));
+    });
+
+    it('answers 409 USER_INACTIVE for an inactive account, without a token, an audit entry or voiding links', async () => {
+      const user = await createAccount(app);
+      await setStatus(superAdminToken, user.id, { status: 'inactive' }).expect(200);
+      // A link left from before, made directly: the API no longer makes one for this account.
+      await app.get(PasswordSetupService).issue(user.id, 'reset');
+
+      const response = await createResetLink(superAdminToken, user.id).set('x-request-id', 'fake-inactive-link');
+
+      expect(response.status).toBe(409);
+      expectErrorBody(response.body, 'USER_INACTIVE');
+      expect(await tokenModel.countDocuments({ userId: user.id }).exec()).toBe(1);
+      expect(await auditLogModel.countDocuments({ requestId: 'fake-inactive-link' }).exec()).toBe(0);
+    });
+
+    it('answers 201 again once the account is reactivated', async () => {
+      const user = await createAccount(app);
+      await setStatus(superAdminToken, user.id, { status: 'inactive' }).expect(200);
+      await setStatus(superAdminToken, user.id, { status: 'active' }).expect(200);
+
+      const response = await createResetLink(superAdminToken, user.id);
+
+      expect(response.status).toBe(201);
+      expect(setupTokenOf(response.body)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     });
 
     it('answers 404 USER_NOT_FOUND for an unknown account', async () => {

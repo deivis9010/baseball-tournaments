@@ -145,6 +145,25 @@ export const coreEn: CoreMessages = {
         'Send this link so the person sets a new password. The links created before no longer work. It is shown only now.',
       label: 'Password link',
       notFound: 'That account no longer exists, so no link was created. The list was loaded again.',
+      inactive: 'That account is deactivated, so no link was created. The list was loaded again.',
+    },
+    status: {
+      deactivate: 'Deactivate',
+      deactivateFor: 'Deactivate {name}',
+      reactivate: 'Reactivate',
+      reactivateFor: 'Reactivate {name}',
+      deactivateQuestion:
+        'Deactivate {name}? All their sessions will be closed and their password links will stop working.',
+      deactivateSelfQuestion:
+        'Deactivate your own account? All your sessions will be closed, this one too: you will be signed out now. Your password links will stop working.',
+      confirm: 'Deactivate',
+      deactivating: 'Deactivating…',
+      reactivating: 'Reactivating…',
+      cancel: 'Cancel',
+      deactivated: 'Account {name} deactivated. Its sessions were closed and its links no longer work.',
+      reactivated:
+        'Account {name} is active again. Its earlier sessions and links do not come back: if the person has not set a password, send them a new link.',
+      notFound: 'That account no longer exists, so nothing was changed. The list was loaded again.',
     },
     card: {
       title: 'Accounts',
@@ -196,6 +215,7 @@ export const coreEn: CoreMessages = {
     USER_NOT_FOUND: 'We could not find the user. It may have been deleted.',
     USER_EMAIL_TAKEN: 'A user with that email already exists. Use another one.',
     LAST_SUPER_ADMIN: 'You cannot deactivate the last active super admin. Activate or appoint another one first.',
+    USER_INACTIVE: 'That account is deactivated. Reactivate it before creating a link.',
     ORGANIZATION_NOT_FOUND: 'We could not find the organization. It may have been deleted.',
     ORGANIZATION_SLUG_TAKEN: 'An organization with that identifier already exists. Choose another one.',
     MEMBERSHIP_NOT_FOUND: 'We could not find that role in the organization. It may have been removed.',

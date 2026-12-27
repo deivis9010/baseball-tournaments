@@ -9,6 +9,7 @@ import {
   isCreateUserResponse,
   isPasswordSetupLinkResponse,
   isUserResponse,
+  setUserStatus,
 } from '../../../../src/core/users/services/users-api';
 import { buildUserResponse } from '../../../builders/user-response';
 
@@ -170,6 +171,39 @@ describe('users api', () => {
       const client = fakeClient({ token: '' });
 
       const error = await rejectionOf(createPasswordSetupLink(client, '665f1c2a9b1e8a00dddd0001'));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('status', () => {
+    const ID = '665f1c2a9b1e8a00dddd0001';
+
+    it('patches the status of the account and returns the answer', async () => {
+      const answer = buildUserResponse({ status: 'inactive' });
+      const client = fakeClient(answer);
+
+      const result = await setUserStatus(client, ID, 'inactive');
+
+      expect(result).toEqual(answer);
+      expect(client.patch).toHaveBeenCalledWith(`/users/${ID}/status`, { body: { status: 'inactive' } });
+    });
+
+    it('encodes the account id in the path', async () => {
+      const client = fakeClient(buildUserResponse({ id: 'a/b?c' }));
+
+      await setUserStatus(client, 'a/b?c', 'active');
+
+      expect(client.patch).toHaveBeenCalledWith('/users/a%2Fb%3Fc/status', { body: { status: 'active' } });
+    });
+
+    it.each([
+      ['a malformed account', { ...buildUserResponse({ status: 'inactive' }), status: 'locked' }],
+      ['another account', buildUserResponse({ id: '665f1c2a9b1e8a00dddd0009', status: 'inactive' })],
+      ['another status', buildUserResponse({ status: 'active' })],
+    ])('rejects %s with UNEXPECTED_RESPONSE', async (_case, answer) => {
+      const error = await rejectionOf(setUserStatus(fakeClient(answer), ID, 'inactive'));
 
       expect(error).toBeInstanceOf(ApiError);
       expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });

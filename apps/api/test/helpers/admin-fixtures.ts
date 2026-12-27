@@ -15,8 +15,15 @@ import { UsersRepository } from '../../src/core/users/users.repository';
 import type { CreateUserData, UserRecord } from '../../src/core/users/users.types';
 import { buildUserInput } from '../builders/user.builder';
 
-/** Fields that must never appear in a response body. */
-const SECRET_KEYS = ['passwordHash', 'tokenHash', 'tokenVersion', 'failedLoginCount', 'lockedUntil'] as const;
+/** Fields that must never appear in a response body: secrets and internal counters. */
+const SECRET_KEYS = [
+  'passwordHash',
+  'tokenHash',
+  'tokenVersion',
+  'failedLoginCount',
+  'lockedUntil',
+  'revision',
+] as const;
 
 /** Creates every collection a transaction of the administration endpoints writes to (transactions need them). */
 export async function syncAdministrationCollections(app: NestExpressApplication): Promise<void> {

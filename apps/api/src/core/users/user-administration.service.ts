@@ -66,11 +66,12 @@ type StatusChangeOutcome =
  *   kept like the other `user.*` entries, no TTL).
  * - List: one page of every account, whatever its status, sorted by email; optionally only those whose
  *   email starts with a prefix (matched literally, in any case). A read: nothing is audited.
- * - Reset link: a `reset` link that replaces (deletes) the account's unused links. It works only while
- *   the account is active (the reset checks it).
+ * - Reset link: a `reset` link that replaces (deletes) the account's unused links, only for an active
+ *   account (an inactive one → 409 USER_INACTIVE, nothing written; the reset checks it again).
  *
  * Errors: missing account → 404 USER_NOT_FOUND; duplicate email → 409 USER_EMAIL_TAKEN; deactivating
- * the last active super admin → 409 LAST_SUPER_ADMIN.
+ * the last active super admin → 409 LAST_SUPER_ADMIN; a link for an inactive account → 409
+ * USER_INACTIVE.
  */
 @Injectable()
 export class UserAdministrationService {
@@ -183,9 +184,26 @@ export class UserAdministrationService {
     return others > 0;
   }
 
+  /**
+   * A `reset` link for an active account, replacing its unused links. Unknown id → 404 USER_NOT_FOUND
+   * first; an inactive account → 409 USER_INACTIVE. Either refusal aborts the transaction, so nothing
+   * is written: no token, the earlier links untouched, and no audit entry (like a 404, it is a
+   * precondition the admin sees in the list; only refusals that protect the platform, such as
+   * LAST_SUPER_ADMIN, are recorded).
+   *
+   * Race safety: a deactivation deletes the unused links in its transaction, but it cannot see a link
+   * inserted by a concurrent transaction that read the account still active. So this one writes the
+   * account (`claimActive`) before inserting: the two transactions write the same document, one gets
+   * a write conflict and is retried on a fresh snapshot. If the deactivation committed first, the retry
+   * sees the account inactive (409); if this one did, the retried deactivation deletes the new link.
+   */
   async createResetLink(id: string, context: AuditContext): Promise<IssuedPasswordSetupLink> {
     return this.transactions.run(async (session): Promise<IssuedPasswordSetupLink> => {
-      if ((await this.usersRepository.findById(id, session)) === null) throw userNotFound();
+      const target = await this.usersRepository.findById(id, session);
+      if (target === null) throw userNotFound();
+      if (target.status !== USER_STATUSES.ACTIVE || !(await this.usersRepository.claimActive(id, session))) {
+        throw new AppError(ERROR_CODES.USER_INACTIVE, HttpStatus.CONFLICT);
+      }
       await this.passwordSetup.deleteUnusedOfUser(id, session);
       const link = await this.passwordSetup.issue(id, PASSWORD_SETUP_PURPOSES.RESET, session);
       await this.recordLinkCreated(id, PASSWORD_SETUP_PURPOSES.RESET, context, session);

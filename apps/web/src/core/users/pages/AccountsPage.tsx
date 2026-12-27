@@ -4,7 +4,9 @@ import {
   DEFAULT_PAGE_LIMIT,
   ERROR_CODES,
   type PasswordSetupLinkResponse,
+  USER_STATUSES,
   type UserResponse,
+  type UserStatus,
 } from '@baseball-tournaments/contracts/core';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
@@ -17,6 +19,7 @@ import { useLoad } from '../../http/use-load';
 import type { TranslationKey } from '../../i18n/types';
 import { useTranslation } from '../../i18n/use-translation';
 import { useDocumentTitle } from '../../routing/use-document-title';
+import { useSession } from '../../session/use-session';
 import { ActionButton } from '../../ui/ActionButton';
 import { ErrorAlert } from '../../ui/ErrorAlert';
 import { ListPagination } from '../../ui/ListPagination';
@@ -26,7 +29,7 @@ import { type AccountFormValues, toCreateUserRequest } from '../account-form';
 import { AccountItem, accountName } from '../components/AccountItem';
 import { CreateAccountForm } from '../components/CreateAccountForm';
 import { type SetupLinkKind, SetupLinkPanel } from '../components/SetupLinkPanel';
-import { createPasswordSetupLink, createUser, fetchUsersPage } from '../services/users-api';
+import { createPasswordSetupLink, createUser, fetchUsersPage, setUserStatus } from '../services/users-api';
 import { buildSetupLink } from '../setup-link';
 
 /**
@@ -59,6 +62,15 @@ interface CreatedLink {
   readonly expiresAt: string;
 }
 
+/** What the page announces above the list when the account of an action is gone or inactive. */
+type PageNotice = 'accounts.newLink.notFound' | 'accounts.newLink.inactive' | 'accounts.status.notFound';
+
+/** An account as the list shows it: the answer of a status change when it is newer than the page read. */
+function shownAccount(account: UserResponse, changed: ReadonlyMap<string, UserResponse>): UserResponse {
+  const latest = changed.get(account.id);
+  return latest !== undefined && Date.parse(latest.updatedAt) > Date.parse(account.updatedAt) ? latest : account;
+}
+
 /**
  * Every account of the platform (`/admin/accounts`), super admin only (the route guard hides it from
  * anyone else; the API checks it again). The list is paged with "previous / next" and searched by the
@@ -74,10 +86,24 @@ interface CreatedLink {
  * "New link" on an active account issues a new one-use link to set the password (the earlier ones stop
  * working) and shows it in the same panel, which says the account it is for. Only one link is shown at
  * a time: a new link or a new account replaces it. An account that no longer exists is announced and
- * the list is read again.
+ * the list is read again; a deactivated one is announced the same way (the list was stale).
+ *
+ * "Deactivate" (after a confirmation) and "Reactivate" change the status of an account; the row is
+ * updated in place with the answer (it wins over the list only while it is newer, by `updatedAt`). A
+ * deactivation voids the account's links, so a link panel of that account is closed: the admin must
+ * not send a dead link. Deactivating the signed-in account ends the session here (`signOut`, then the
+ * route guard sends to sign in), since the API has already revoked it.
+ *
+ * One request at a time on the whole page: while a new link or a status change is on its way, every
+ * other account's actions and "New account" are disabled (the item of the account in flight is busy
+ * itself), so a status change and a new link of the same account never cross, and an answer never
+ * opens a panel over the form. `issuingRef` / `changingRef` stop a second request before the next
+ * render and are cleared in `finally`.
  */
 export function AccountsPage({ appNameKey, client, resetPasswordPath }: AccountsPageProps) {
   const { t } = useTranslation();
+  const { state: session, signOut } = useSession();
+  const meId = session.status === 'authenticated' ? session.me.id : undefined;
   const title = t('accounts.title');
   useDocumentTitle(title, t(appNameKey));
 
@@ -105,8 +131,13 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   const [issuingFor, setIssuingFor] = useState<string | null>(null);
   // State updates only show on the next render; the ref stops a second request at once.
   const issuingRef = useRef(false);
-  const [notFound, setNotFound] = useState(false);
-  const notFoundRef = useRef<HTMLDivElement>(null);
+  /** The account whose status change is on its way; same lock as `issuingFor`. */
+  const [changingFor, setChangingFor] = useState<string | null>(null);
+  const changingRef = useRef(false);
+  /** The answers of the status changes made here, by account id. */
+  const [changed, setChanged] = useState<ReadonlyMap<string, UserResponse>>(() => new Map());
+  const [notice, setNotice] = useState<PageNotice | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const searchId = useId();
   const helpId = useId();
 
@@ -125,10 +156,10 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   }, [creating, created]);
 
   useEffect(() => {
-    if (notFound) {
-      notFoundRef.current?.focus();
+    if (notice !== null) {
+      noticeRef.current?.focus();
     }
-  }, [notFound]);
+  }, [notice]);
 
   const pages = state.status === 'loaded' ? Math.max(1, Math.ceil(state.data.total / DEFAULT_PAGE_LIMIT)) : knownPages;
   const isEmpty = state.status === 'loaded' && state.data.total === 0;
@@ -142,7 +173,7 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
   async function handleCreate(values: AccountFormValues) {
     const { user, setupLink } = await createUser(client, toCreateUserRequest(values));
     setCreating(false);
-    setNotFound(false);
+    setNotice(null);
     linkKeyRef.current += 1;
     setCreated({
       key: linkKeyRef.current,
@@ -162,7 +193,7 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
 
   /** Issues a new link for `account` and shows it; a rejection other than a gone account goes to the item. */
   async function handleNewLink(account: UserResponse) {
-    if (issuingRef.current) {
+    if (issuingRef.current || changingRef.current) {
       return;
     }
     issuingRef.current = true;
@@ -171,18 +202,20 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
     try {
       setupLink = await createPasswordSetupLink(client, account.id);
     } catch (error: unknown) {
-      if (!(error instanceof ApiError && error.code === ERROR_CODES.USER_NOT_FOUND)) {
+      const gone = error instanceof ApiError && error.code === ERROR_CODES.USER_NOT_FOUND;
+      const inactive = error instanceof ApiError && error.code === ERROR_CODES.USER_INACTIVE;
+      if (!gone && !inactive) {
         throw error;
       }
-      // Gone meanwhile: say so and read the list again, so it no longer shows the account.
-      setNotFound(true);
+      // Gone or deactivated meanwhile: say so and read the list again, so it shows the account as it is.
+      setNotice(gone ? 'accounts.newLink.notFound' : 'accounts.newLink.inactive');
       retry();
       return;
     } finally {
       issuingRef.current = false;
       setIssuingFor(null);
     }
-    setNotFound(false);
+    setNotice(null);
     linkKeyRef.current += 1;
     setCreated({
       key: linkKeyRef.current,
@@ -192,6 +225,44 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
       link: buildSetupLink(window.location.origin, resetPasswordPath, setupLink.token),
       expiresAt: setupLink.expiresAt,
     });
+  }
+
+  /**
+   * Sets the status of `account` and updates its row. Resolves `false` when nothing changed: another
+   * request is on its way, or the account is gone (announced, and the list is read again). Any other
+   * rejection goes to the item.
+   */
+  async function handleSetStatus(account: UserResponse, status: UserStatus): Promise<boolean> {
+    if (issuingRef.current || changingRef.current) {
+      return false;
+    }
+    changingRef.current = true;
+    setChangingFor(account.id);
+    let updated: UserResponse;
+    try {
+      updated = await setUserStatus(client, account.id, status);
+    } catch (error: unknown) {
+      if (!(error instanceof ApiError && error.code === ERROR_CODES.USER_NOT_FOUND)) {
+        throw error;
+      }
+      setNotice('accounts.status.notFound');
+      retry();
+      return false;
+    } finally {
+      changingRef.current = false;
+      setChangingFor(null);
+    }
+    setNotice(null);
+    setChanged((current) => new Map(current).set(updated.id, updated));
+    if (updated.status === USER_STATUSES.INACTIVE) {
+      // The server voided the account's links: a panel still showing one would hand out a dead link.
+      setCreated((current) => (current?.userId === updated.id ? null : current));
+      if (updated.id === meId) {
+        // The API revoked this session too; end it here like a sign out.
+        void signOut();
+      }
+    }
+    return true;
   }
 
   function closeCreation() {
@@ -219,8 +290,8 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
         <p className="list-page-lead mb-0">{t('accounts.description')}</p>
       </header>
       {/* Receives the focus when the account of a new link is gone, because its item may be gone too. */}
-      <div ref={notFoundRef} tabIndex={-1} role="status">
-        {notFound ? <Notice variant="warning">{t('accounts.newLink.notFound')}</Notice> : null}
+      <div ref={noticeRef} tabIndex={-1} role="status">
+        {notice === null ? null : <Notice variant="warning">{t(notice)}</Notice>}
       </div>
       {created === null ? null : (
         <SetupLinkPanel
@@ -238,9 +309,9 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
           ref={newAccountRef}
           icon="plus"
           className="w-100 mb-4"
-          disabled={issuingFor !== null}
+          disabled={issuingFor !== null || changingFor !== null}
           onClick={() => {
-            setNotFound(false);
+            setNotice(null);
             setCreating(true);
           }}
         >
@@ -298,22 +369,28 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
       {isEmpty && search === '' ? <p className="list-empty">{t('accounts.empty')}</p> : null}
       {state.status === 'loaded' && state.data.items.length > 0 ? (
         <ul className="list-group mb-3" aria-label={title}>
-          {state.data.items.map((account) => (
-            <AccountItem
-              key={account.id}
-              account={account}
-              // One thing at a time: no new link while the account form is open.
-              onNewLink={creating ? undefined : () => handleNewLink(account)}
-              newLinkDisabled={issuingFor !== null && issuingFor !== account.id}
-              newLinkRef={(element) => {
-                if (element === null) {
-                  newLinkButtons.current.delete(account.id);
-                } else {
-                  newLinkButtons.current.set(account.id, element);
-                }
-              }}
-            />
-          ))}
+          {state.data.items.map((listed) => {
+            const account = shownAccount(listed, changed);
+            const inFlight = issuingFor ?? changingFor;
+            return (
+              <AccountItem
+                key={account.id}
+                account={account}
+                isSelf={account.id === meId}
+                // One thing at a time: no new link or status change while the account form is open.
+                onNewLink={creating ? undefined : () => handleNewLink(account)}
+                onSetStatus={creating ? undefined : (status) => handleSetStatus(account, status)}
+                actionsDisabled={inFlight !== null && inFlight !== account.id}
+                newLinkRef={(element) => {
+                  if (element === null) {
+                    newLinkButtons.current.delete(account.id);
+                  } else {
+                    newLinkButtons.current.set(account.id, element);
+                  }
+                }}
+              />
+            );
+          })}
         </ul>
       ) : null}
       <ListPagination

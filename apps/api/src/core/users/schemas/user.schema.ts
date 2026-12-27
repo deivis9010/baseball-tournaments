@@ -22,6 +22,11 @@ export const USER_DISPLAY_NAME_MAX_LENGTH = 80;
  * `tokenVersion` travels in the access token; increasing it revokes every token issued before.
  * `failedLoginCount` and `lockedUntil` implement the temporary login lockout.
  *
+ * `revision` is an internal counter, never in a record, a DTO or a response. A new setup link increases
+ * it (`$inc`) in its transaction, and a deactivation writes the same document, so the two transactions
+ * conflict instead of both committing (write skew guard, see `UsersRepository.claimActive`). Accounts
+ * stored before it existed have no such field: `$inc` creates it.
+ *
  * The `!` on the properties only tells TypeScript that Mongoose fills them; the class is never
  * instantiated by our code (it only describes the schema).
  */
@@ -61,6 +66,9 @@ export class User {
 
   @Prop({ type: Date })
   lockedUntil?: Date;
+
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  revision!: number;
 }
 
 export type UserDocument = HydratedDocument<User>;

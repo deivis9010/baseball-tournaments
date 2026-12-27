@@ -107,6 +107,7 @@ export class UsersController {
   })
   @ApiBadRequestResponse({ description: VALIDATION_FAILED })
   @ApiNotFoundResponse({ description: NOT_FOUND })
+  @ApiConflictResponse({ description: 'USER_INACTIVE: the account is deactivated; nothing is written.' })
   async createResetLink(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseObjectIdPipe) id: string,

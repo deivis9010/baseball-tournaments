@@ -6,6 +6,7 @@ import {
   PLATFORM_ROLES,
   type PlatformRole,
   USER_STATUSES,
+  type UpdateUserStatusRequest,
   type UserResponse,
   type UserStatus,
 } from '@baseball-tournaments/contracts/core';
@@ -122,6 +123,21 @@ export async function createPasswordSetupLink(client: HttpClient, userId: string
   const response = await client.post(`${USERS_PATH}/${encodeURIComponent(userId)}/password-setup-links`);
   if (!isPasswordSetupLinkResponse(response)) {
     throw new ApiError({ status: 201, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
+  }
+  return response;
+}
+
+/**
+ * Sets the status of an account (super admin only) and returns it as the API answers. Deactivating
+ * ends every session of the account and voids its unused setup links; reactivating restores neither.
+ * Rejects with the `ApiError` of the API (for example `LAST_SUPER_ADMIN` or `USER_NOT_FOUND`), or
+ * `UNEXPECTED_RESPONSE` for a malformed body or an answer for another account or status.
+ */
+export async function setUserStatus(client: HttpClient, userId: string, status: UserStatus): Promise<UserResponse> {
+  const body: UpdateUserStatusRequest = { status };
+  const response = await client.patch(`${USERS_PATH}/${encodeURIComponent(userId)}/status`, { body });
+  if (!isUserResponse(response) || response.id !== userId || response.status !== status) {
+    throw new ApiError({ status: 200, code: WEB_ERROR_CODES.UNEXPECTED_RESPONSE });
   }
   return response;
 }

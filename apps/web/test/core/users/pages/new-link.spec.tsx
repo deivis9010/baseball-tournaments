@@ -166,7 +166,7 @@ describe('new password link', () => {
     renderAppRoute(PATH, 'es', signedInAsSuperAdmin());
     await screen.findByRole('list', { name: 'Cuentas' });
 
-    expect(within(itemOf('gone@example.test')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(itemOf('gone@example.test')).queryByRole('button', { name: /Nuevo enlace/ })).not.toBeInTheDocument();
     expect(within(itemOf('Fake Ana')).getByRole('button', { name: 'Nuevo enlace para Fake Ana' })).toBeVisible();
   });
 
