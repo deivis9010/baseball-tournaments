@@ -191,13 +191,23 @@ describe('categories page', () => {
     });
   });
 
-  it('checks the form before sending and puts the problem next to its field', async () => {
+  it('writes the identifier in lowercase with hyphens instead of spaces', async () => {
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+    await user.click(await screen.findByRole('button', { name: 'Nueva categoría' }));
+
+    await user.type(screen.getByLabelText('Identificador (opcional)'), 'Fake Softball');
+
+    expect(screen.getByLabelText('Identificador (opcional)')).toHaveValue('fake-softball');
+  });
+
+  it('checks the identifier length before sending and puts the problem next to its field', async () => {
     const user = userEvent.setup();
     renderAppRoute(PATH, 'es', signedInAs('board'));
     await user.click(await screen.findByRole('button', { name: 'Nueva categoría' }));
 
     await user.type(screen.getByLabelText('Nombre'), 'Fake Softball');
-    await user.type(screen.getByLabelText('Identificador (opcional)'), 'Fake Softball');
+    await user.type(screen.getByLabelText('Identificador (opcional)'), 'a');
     await user.click(screen.getByRole('button', { name: 'Guardar' }));
 
     const slug = screen.getByLabelText('Identificador (opcional)');

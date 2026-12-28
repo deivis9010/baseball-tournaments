@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 
+import { finishSlugInput, toSlugInput } from '../../../core/forms/slug-input';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
@@ -71,7 +72,10 @@ export function CategoryForm({ mode, initialValues, onSubmit, onCancel }: Catego
     if (submitting) {
       return;
     }
-    const checked = checkCategoryForm(values);
+    // The slug keeps a hyphen typed at the end; it is removed here, before the check and the send.
+    const finished = { ...values, slug: finishSlugInput(values.slug) };
+    setValues(finished);
+    const checked = checkCategoryForm(finished);
     setProblems(checked);
     const first = firstProblemField(checked);
     if (first !== undefined) {
@@ -81,7 +85,7 @@ export function CategoryForm({ mode, initialValues, onSubmit, onCancel }: Catego
     setError(null);
     setSubmitting(true);
     try {
-      await onSubmit(values);
+      await onSubmit(finished);
     } catch (caught: unknown) {
       const reported = categoryProblemsOf(caught);
       const field = reported === undefined ? undefined : firstProblemField(reported);
@@ -167,7 +171,7 @@ export function CategoryForm({ mode, initialValues, onSubmit, onCancel }: Catego
             spellCheck={false}
             value={values.slug}
             onChange={(event) => {
-              update('slug', event.target.value);
+              update('slug', toSlugInput(event.target.value));
             }}
             isInvalid={slug.isInvalid}
             aria-invalid={slug['aria-invalid']}

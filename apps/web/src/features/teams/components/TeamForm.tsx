@@ -4,6 +4,7 @@ import type { RefObject, SubmitEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 import InputGroup from 'react-bootstrap/InputGroup';
 
+import { finishSlugInput, toSlugInput } from '../../../core/forms/slug-input';
 import type { TranslationKey } from '../../../core/i18n/types';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { ActionButton } from '../../../core/ui/ActionButton';
@@ -155,7 +156,10 @@ export function TeamForm({ mode, initialValues, onSubmit, onCancel }: TeamFormPr
     if (submittingRef.current) {
       return;
     }
-    const checked = checkTeamForm(values);
+    // The slug keeps a hyphen typed at the end; it is removed here, before the check and the send.
+    const finished = { ...values, slug: finishSlugInput(values.slug) };
+    setValues(finished);
+    const checked = checkTeamForm(finished);
     setProblems(checked);
     const first = firstTeamProblemField(checked);
     if (first !== undefined) {
@@ -166,7 +170,7 @@ export function TeamForm({ mode, initialValues, onSubmit, onCancel }: TeamFormPr
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await onSubmit(values);
+      await onSubmit(finished);
     } catch (caught: unknown) {
       const reported = teamProblemsOf(caught);
       const field = reported === undefined ? undefined : firstTeamProblemField(reported);
@@ -238,7 +242,7 @@ export function TeamForm({ mode, initialValues, onSubmit, onCancel }: TeamFormPr
             spellCheck={false}
             value={values.slug}
             onChange={(event) => {
-              update('slug', event.target.value);
+              update('slug', toSlugInput(event.target.value));
             }}
             isInvalid={slug.invalid}
             aria-invalid={slug.invalid}
