@@ -7,6 +7,8 @@ import { fetchAllMyTeams, isMyTeamResponse } from '../../../../src/features/leag
 import {
   assignTeamManager,
   fetchAllTeamManagers,
+  findTeamManagerCandidate,
+  isTeamManagerCandidateResponse,
   isTeamManagerResponse,
   removeTeamManager,
 } from '../../../../src/features/team-managers/services/team-managers-api';
@@ -42,6 +44,26 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe('team managers api', () => {
+  it('checks an email with a POST that carries it in the body, and returns the active account', async () => {
+    const client = fakeClient({ userId: 'fake-user-id', email: 'manager@example.test' });
+
+    const found = await findTeamManagerCandidate(client, FAKE_ORGANIZATION_ID, FAKE_TEAM_ID, 'manager@example.test');
+
+    expect(found).toStrictEqual({ userId: 'fake-user-id', email: 'manager@example.test' });
+    expect(client.post).toHaveBeenCalledWith(`${MANAGERS_PATH}/candidate`, {
+      body: { email: 'manager@example.test' },
+    });
+  });
+
+  it('rejects an answer that is not a candidate as an unexpected response', async () => {
+    const client = fakeClient({ userId: '', email: 'manager@example.test' });
+
+    const error = await rejectionOf(findTeamManagerCandidate(client, FAKE_ORGANIZATION_ID, FAKE_TEAM_ID, 'x@y.z'));
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(isTeamManagerCandidateResponse({ userId: 'a', email: 'b', displayName: 3 })).toBe(false);
+  });
+
   it('accepts a manager with or without a display name and rejects malformed ones', () => {
     const { displayName: _name, ...withoutName } = buildTeamManager();
 

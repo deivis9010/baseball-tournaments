@@ -299,6 +299,82 @@ describe('Team managers (e2e)', () => {
     });
   });
 
+  describe('candidate', () => {
+    let teamId: string;
+
+    beforeEach(async () => {
+      teamId = await createTeam();
+    });
+
+    function candidate(team: string, email: string, token = boardToken): request.Test {
+      return client(token)
+        .post(`${managersOf(organizationA, team)}/candidate`)
+        .send({ email });
+    }
+
+    it('answers the active account with its email and display name, and writes nothing', async () => {
+      const account = await users.create(
+        buildUserInput({ email: 'candidate1@example.test', displayName: 'Fake Cand' }),
+      );
+
+      const response = await candidate(teamId, ' Candidate1@Example.TEST ');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toStrictEqual({
+        userId: account.id,
+        email: 'candidate1@example.test',
+        displayName: 'Fake Cand',
+      });
+      expect(await membershipModel.countDocuments({ userId: account.id }).exec()).toBe(0);
+    });
+
+    it('answers 404 USER_NOT_FOUND alike for an unknown email and an inactive account', async () => {
+      const inactive = await users.create(buildUserInput());
+      await users.setStatus(inactive.id, 'inactive');
+
+      const unknown = await candidate(teamId, 'nobody@example.test');
+      const ofInactive = await candidate(teamId, inactive.email);
+
+      expect(unknown.status).toBe(404);
+      expect(unknown.body).toStrictEqual({ code: 'USER_NOT_FOUND' });
+      expect(ofInactive.status).toBe(404);
+      expect(ofInactive.body).toStrictEqual({ code: 'USER_NOT_FOUND' });
+    });
+
+    it('answers 404 TEAM_NOT_FOUND for a team of another league or a missing one', async () => {
+      const account = await users.create(buildUserInput());
+      const teamOfB = await createTeam(organizationB, boardOfBToken);
+
+      const ofOtherLeague = await candidate(teamOfB, account.email);
+      const missing = await candidate(MISSING_ID, account.email);
+
+      expect(ofOtherLeague.status).toBe(404);
+      expect(ofOtherLeague.body).toStrictEqual({ code: 'TEAM_NOT_FOUND' });
+      expect(missing.status).toBe(404);
+      expect(missing.body).toStrictEqual({ code: 'TEAM_NOT_FOUND' });
+    });
+
+    it('answers 403 FORBIDDEN to a scorer', async () => {
+      const account = await users.create(buildUserInput());
+
+      const response = await candidate(teamId, account.email, scorerToken);
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body as unknown, 'FORBIDDEN');
+    });
+
+    it('answers 400 VALIDATION_FAILED for a malformed email', async () => {
+      const response = await client(boardToken)
+        .post(`${managersOf(organizationA, teamId)}/candidate`)
+        .send({
+          email: 'not-an-email',
+        });
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+    });
+  });
+
   describe('list and remove', () => {
     let teamId: string;
     let otherTeamId: string;
