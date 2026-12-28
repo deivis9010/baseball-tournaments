@@ -30,10 +30,14 @@ import type {
   MembershipRecord,
   MembershipWithAccountRecord,
   OrganizationRecord,
+  UpdateOrganizationInput,
 } from './organizations.types';
 
 /** Field reported when a membership role is not registered; the name used by the request body. */
 export const MEMBERSHIP_ROLE_FIELD = 'role';
+
+/** Fields a PATCH may change, in the order `changedFields` lists them. */
+const UPDATABLE_ORGANIZATION_FIELDS = ['name', 'slug'] as const satisfies readonly (keyof UpdateOrganizationInput)[];
 
 /** `entityType` of the audit log entries this service writes. */
 export const ORGANIZATION_ENTITY_TYPE = 'organization';
@@ -57,7 +61,7 @@ export const MEMBERSHIP_ENTITY_TYPE = 'membership';
  * is not delegable is a 403 FORBIDDEN (fail closed: a domain endpoint can never grant an admin role).
  * They accept the caller's `session`, so the domain checks its resource in the same transaction.
  *
- * Errors: missing organization → 404 ORGANIZATION_NOT_FOUND; duplicate slug → 409
+ * Errors: missing organization → 404 ORGANIZATION_NOT_FOUND; duplicate slug (create or update) → 409
  * ORGANIZATION_SLUG_TAKEN; unregistered role → 400 VALIDATION_FAILED on `role`; missing account → 404
  * USER_NOT_FOUND; inactive account (super admin route) → 409 USER_INACTIVE; duplicate membership → 409
  * MEMBERSHIP_EXISTS; missing membership → 404
@@ -92,6 +96,45 @@ export class OrganizationsService {
           session,
         );
         return created;
+      });
+    } catch (error) {
+      throw toConflict(error, ERROR_CODES.ORGANIZATION_SLUG_TAKEN);
+    }
+  }
+
+  /**
+   * Renames an organization or changes its slug, in one transaction: reads it (404
+   * ORGANIZATION_NOT_FOUND), keeps only the fields that really change and, when one does, writes them and
+   * records `organization.updated` with their names (never the old or new values). A PATCH that changes
+   * nothing (its own slug included) returns the organization as it is: nothing written, nothing audited.
+   * A slug of another organization → 409 ORGANIZATION_SLUG_TAKEN.
+   */
+  async updateOrganization(
+    id: string,
+    input: UpdateOrganizationInput,
+    context: AuditContext,
+  ): Promise<OrganizationRecord> {
+    try {
+      return await this.transactions.run(async (session) => {
+        const current = await this.organizations.findById(id, session);
+        if (current === null) throw organizationNotFound();
+        const patch = organizationChangesOf(current, input);
+        const changedFields = UPDATABLE_ORGANIZATION_FIELDS.filter((field) => patch[field] !== undefined);
+        if (changedFields.length === 0) return current;
+        const updated = await this.organizations.update(current.id, patch, session);
+        if (updated === null) throw organizationNotFound();
+        await this.auditLog.record(
+          {
+            action: CORE_AUDIT_ACTIONS.ORGANIZATION_UPDATED,
+            ...auditContextFields(context),
+            organizationId: updated.id,
+            entityType: ORGANIZATION_ENTITY_TYPE,
+            entityId: updated.id,
+            changedFields,
+          },
+          session,
+        );
+        return updated;
       });
     } catch (error) {
       throw toConflict(error, ERROR_CODES.ORGANIZATION_SLUG_TAKEN);
@@ -383,6 +426,19 @@ function withAccount(membership: MembershipRecord, user: UserRecord | undefined)
       ...(user.displayName === undefined ? {} : { displayName: user.displayName }),
       active: user.status === USER_STATUSES.ACTIVE,
     },
+  };
+}
+
+/**
+ * The part of `input` that changes `current`, compared in the stored form (name trimmed, slug trimmed
+ * and lowercase): a field equal to the stored value is dropped.
+ */
+function organizationChangesOf(current: OrganizationRecord, input: UpdateOrganizationInput): UpdateOrganizationInput {
+  const name = input.name?.trim();
+  const slug = input.slug?.trim().toLowerCase();
+  return {
+    ...(name !== undefined && name !== current.name ? { name } : {}),
+    ...(slug !== undefined && slug !== current.slug ? { slug } : {}),
   };
 }
 

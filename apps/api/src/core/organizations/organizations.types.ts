@@ -42,6 +42,15 @@ export interface CreateOrganizationInput {
   readonly slug: string;
 }
 
+/**
+ * Fields of an organization a PATCH changes: a missing field keeps its value, at least one is present.
+ * The slug arrives trimmed and already lowercase (the DTO checks its pattern). The status is not here.
+ */
+export interface UpdateOrganizationInput {
+  readonly name?: string;
+  readonly slug?: string;
+}
+
 /** Fields of a new membership; the organization comes from the path, not from this input. */
 export interface CreateMembershipInput {
   readonly userId: string;

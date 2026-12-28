@@ -53,6 +53,8 @@ describe('Organizations and memberships (e2e)', () => {
     get: (path: string): request.Test => request(server()).get(path).set('Authorization', `Bearer ${token}`),
     post: (path: string, body: object = {}): request.Test =>
       request(server()).post(path).set('Authorization', `Bearer ${token}`).send(body),
+    patch: (path: string, body: object = {}): request.Test =>
+      request(server()).patch(path).set('Authorization', `Bearer ${token}`).send(body),
     delete: (path: string): request.Test => request(server()).delete(path).set('Authorization', `Bearer ${token}`),
   });
   const membershipsOf = (organizationId: string): string => `/api/organizations/${organizationId}/memberships`;
@@ -176,6 +178,252 @@ describe('Organizations and memberships (e2e)', () => {
 
       expect(response.status).toBe(403);
       expectErrorBody(response.body, 'FORBIDDEN');
+    });
+  });
+
+  describe('PATCH /api/organizations/:organizationId', () => {
+    const organizationPath = (organizationId: string): string => `/api/organizations/${organizationId}`;
+
+    /** The `organization.updated` entries of one organization. */
+    function updateEntriesOf(organizationId: string): Promise<AuditLog[]> {
+      return auditLogModel
+        .find({ action: CORE_AUDIT_ACTIONS.ORGANIZATION_UPDATED, entityId: new Types.ObjectId(organizationId) })
+        .lean<AuditLog[]>()
+        .exec();
+    }
+
+    it('answers 200 with the renamed organization and records one organization.updated with field names only', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), {
+        name: ' Fake League Norte ',
+        slug: 'fake-league-norte',
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        id: organization.id,
+        name: 'Fake League Norte',
+        slug: 'fake-league-norte',
+        status: 'active',
+      });
+      expect(Object.keys(response.body as object).sort()).toEqual([
+        'createdAt',
+        'id',
+        'name',
+        'slug',
+        'status',
+        'updatedAt',
+      ]);
+      const entries = await updateEntriesOf(organization.id);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.changedFields).toEqual(['name', 'slug']);
+      expect(JSON.stringify(entries[0])).not.toContain('Fake League Norte');
+    });
+
+    it('answers 200 with the organization unchanged and records nothing for its own name and slug', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), {
+        name: organization.name,
+        slug: organization.slug,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        name: organization.name,
+        slug: organization.slug,
+        updatedAt: organization.updatedAt.toISOString(),
+      });
+      expect(await updateEntriesOf(organization.id)).toHaveLength(0);
+    });
+
+    it('answers 400 VALIDATION_FAILED with atLeastOneField on name and slug for an empty body', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), {});
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body, 'VALIDATION_FAILED').details).toEqual({
+        fields: ['name', 'slug'].map((field) => ({ field, constraints: ['atLeastOneField'] })),
+      });
+    });
+
+    it.each([
+      [{ name: null }, 'name', 'isString'],
+      [{ slug: 'Fake_League' }, 'slug', 'matches'],
+      [{ name: 'x'.repeat(121) }, 'name', 'maxLength'],
+      [{ name: '\u{1F600}'.repeat(121) }, 'name', 'maxLength'],
+      [{ status: 'inactive' }, 'status', 'whitelistValidation'],
+    ])('answers 400 VALIDATION_FAILED for %j', async (sent, field, constraint) => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), sent);
+
+      expect(response.status).toBe(400);
+      const { details } = expectErrorBody(response.body, 'VALIDATION_FAILED');
+      expect(details).toEqual({
+        fields: [{ field, constraints: expect.arrayContaining([constraint]) as unknown }],
+      });
+      expect(await updateEntriesOf(organization.id)).toHaveLength(0);
+    });
+
+    it('answers 400 VALIDATION_FAILED with isMongoId for an id that is not an ObjectId', async () => {
+      const response = await asUser(superAdminToken).patch(organizationPath('not-an-id'), { name: 'Fake League' });
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field: 'organizationId', constraints: ['isMongoId'] }],
+      });
+    });
+
+    it('answers 401 UNAUTHENTICATED without a token', async () => {
+      const organization = await createOrganization();
+
+      const response = await request(server())
+        .patch(organizationPath(organization.id))
+        .send({ name: 'Fake League Norte' });
+
+      expect(response.status).toBe(401);
+      expectErrorBody(response.body, 'UNAUTHENTICATED');
+    });
+
+    it('answers 403 FORBIDDEN to an admin of the same organization and changes nothing', async () => {
+      const organization = await createOrganization();
+      const token = await memberToken(organization.id, roles.admin);
+
+      const response = await asUser(token).patch(organizationPath(organization.id), { name: 'Fake League Norte' });
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body, 'FORBIDDEN');
+      expect(await app.get(OrganizationsService).findById(organization.id)).toMatchObject({ name: organization.name });
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND for an unknown id', async () => {
+      const response = await asUser(superAdminToken).patch(organizationPath(new Types.ObjectId().toHexString()), {
+        name: 'Fake League Norte',
+      });
+
+      expect(response.status).toBe(404);
+      expectErrorBody(response.body, 'ORGANIZATION_NOT_FOUND');
+    });
+
+    it('answers 409 ORGANIZATION_SLUG_TAKEN for the slug of another organization and records nothing', async () => {
+      const existing = await createOrganization();
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), { slug: existing.slug });
+
+      expect(response.status).toBe(409);
+      expectErrorBody(response.body, 'ORGANIZATION_SLUG_TAKEN');
+      expect(await updateEntriesOf(organization.id)).toHaveLength(0);
+    });
+
+    it('updates with an upper-case id and audits the stored lower-case id', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id.toUpperCase()), {
+        name: 'Fake League Sur',
+      });
+
+      expect(response.status).toBe(200);
+      expect(await updateEntriesOf(organization.id)).toHaveLength(1);
+    });
+
+    it('answers 200 unchanged and records nothing for its own name and slug surrounded by spaces', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), {
+        name: `  ${organization.name}  `,
+        slug: ` ${organization.slug} `,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        name: organization.name,
+        slug: organization.slug,
+        updatedAt: organization.updatedAt.toISOString(),
+      });
+      expect(await updateEntriesOf(organization.id)).toHaveLength(0);
+    });
+
+    it('rejects its own slug in upper case with 400 matches, like the create endpoint', async () => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), {
+        slug: organization.slug.toUpperCase(),
+      });
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field: 'slug', constraints: ['matches'] }],
+      });
+    });
+
+    it.each([
+      [{ slug: null }, 'slug', 'isString'],
+      [{ name: '   ' }, 'name', 'isNotEmpty'],
+      [{ slug: 'a' }, 'slug', 'minLength'],
+      [{ slug: 'a'.repeat(61) }, 'slug', 'maxLength'],
+    ])('answers 400 VALIDATION_FAILED and changes nothing for %j', async (sent, field, constraint) => {
+      const organization = await createOrganization();
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), sent);
+
+      expect(response.status).toBe(400);
+      expect(expectErrorBody(response.body, 'VALIDATION_FAILED').details).toEqual({
+        fields: [{ field, constraints: expect.arrayContaining([constraint]) as unknown }],
+      });
+      expect(await app.get(OrganizationsService).findById(organization.id)).toEqual(organization);
+    });
+
+    it('accepts a name of exactly 120 code points', async () => {
+      const organization = await createOrganization();
+      const name = '\u{1F600}'.repeat(120);
+
+      const response = await asUser(superAdminToken).patch(organizationPath(organization.id), { name });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ name });
+    });
+
+    it('answers 403 FORBIDDEN to an admin of another organization and changes nothing', async () => {
+      const organization = await createOrganization();
+      const other = await createOrganization();
+      const token = await memberToken(other.id, roles.admin);
+
+      const response = await asUser(token).patch(organizationPath(organization.id), { name: 'Fake League Norte' });
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body, 'FORBIDDEN');
+      expect(await app.get(OrganizationsService).findById(organization.id)).toEqual(organization);
+    });
+
+    it('records one organization.updated entry per real change and none for a repeated one', async () => {
+      const organization = await createOrganization();
+      const admin = asUser(superAdminToken);
+
+      await admin.patch(organizationPath(organization.id), { name: 'Fake League Este' }).expect(200);
+      await admin.patch(organizationPath(organization.id), { name: 'Fake League Este' }).expect(200);
+      await admin.patch(organizationPath(organization.id), { slug: 'fake-league-este' }).expect(200);
+
+      const entries = await updateEntriesOf(organization.id);
+      expect(entries.map((entry) => entry.changedFields)).toEqual([['name'], ['slug']]);
+    });
+
+    it('lets only one of two concurrent renames to the same new slug win', async () => {
+      const first = await createOrganization();
+      const second = await createOrganization();
+      const slug = `fake-league-race-${new Types.ObjectId().toHexString()}`;
+
+      const responses = await Promise.all([
+        asUser(superAdminToken).patch(organizationPath(first.id), { slug }),
+        asUser(superAdminToken).patch(organizationPath(second.id), { slug }),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+      const entries = [...(await updateEntriesOf(first.id)), ...(await updateEntriesOf(second.id))];
+      expect(entries).toHaveLength(1);
     });
   });
 

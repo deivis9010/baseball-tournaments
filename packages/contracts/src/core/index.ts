@@ -41,7 +41,7 @@ export {
 export type { ErrorCode, ErrorDetails, ErrorResponse, FieldError, ValidationErrorDetails } from './errors/index.js';
 export type { CreateExampleRequest, ExampleResponse, UpdateExampleRequest } from './example/index.js';
 export type { HealthDownDetails, HealthResponse } from './health/index.js';
-export { ORGANIZATION_STATUSES } from './organizations/index.js';
+export { ORGANIZATION_LIMITS, ORGANIZATION_SLUG_PATTERN, ORGANIZATION_STATUSES } from './organizations/index.js';
 export type {
   CreateMembershipRequest,
   CreateOrganizationRequest,
@@ -50,6 +50,7 @@ export type {
   MembershipWithAccountResponse,
   OrganizationResponse,
   OrganizationStatus,
+  UpdateOrganizationRequest,
 } from './organizations/index.js';
 export { DEFAULT_PAGE, DEFAULT_PAGE_LIMIT, MAX_PAGE, MAX_PAGE_LIMIT } from './pagination/index.js';
 export type { PaginatedResponse, PaginationQuery } from './pagination/index.js';

@@ -18,6 +18,7 @@ export const CORE_AUDIT_ACTIONS = {
   USER_PASSWORD_RESET: 'user.passwordReset',
   USER_PASSWORD_SETUP_LINK_CREATED: 'user.passwordSetupLinkCreated',
   ORGANIZATION_CREATED: 'organization.created',
+  ORGANIZATION_UPDATED: 'organization.updated',
   MEMBERSHIP_CREATED: 'membership.created',
   MEMBERSHIP_DELETED: 'membership.deleted',
 } as const;
