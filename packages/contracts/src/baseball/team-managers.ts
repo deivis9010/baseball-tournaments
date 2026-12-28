@@ -10,6 +10,17 @@ export interface AssignTeamManagerRequest {
 }
 
 /**
+ * The account a board member finds by email before assigning it (`GET .../managers/candidate`): an active
+ * account, so the answer `404 USER_NOT_FOUND` is the same for a missing and a deactivated one.
+ */
+export interface TeamManagerCandidateResponse {
+  readonly userId: string;
+  readonly email: string;
+  /** Absent when the account has no display name. */
+  readonly displayName?: string;
+}
+
+/**
  * A manager of a team as the board sees it: the membership id (to remove it), the account and when the
  * role was given, as an ISO 8601 string in UTC. Only the board of the team's league reads it.
  */

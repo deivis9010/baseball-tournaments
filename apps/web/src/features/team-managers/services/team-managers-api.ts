@@ -1,4 +1,8 @@
-import type { AssignTeamManagerRequest, TeamManagerResponse } from '@baseball-tournaments/contracts/baseball';
+import type {
+  AssignTeamManagerRequest,
+  TeamManagerCandidateResponse,
+  TeamManagerResponse,
+} from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 
 import { ApiError } from '../../../core/http/api-error';
@@ -54,6 +58,37 @@ export function fetchAllTeamManagers(
     }
     return response;
   });
+}
+
+/** Narrows an untrusted value to a `TeamManagerCandidateResponse`. */
+export function isTeamManagerCandidateResponse(value: unknown): value is TeamManagerCandidateResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { userId, email, displayName } = value;
+  return (
+    typeof userId === 'string' &&
+    userId !== '' &&
+    typeof email === 'string' &&
+    (displayName === undefined || typeof displayName === 'string')
+  );
+}
+
+/**
+ * Checks an email before assigning it (board): the active account it names. Rejects with
+ * `404 USER_NOT_FOUND` when there is no active account with it, the same as the assignment would.
+ */
+export async function findTeamManagerCandidate(
+  client: HttpClient,
+  leagueId: string,
+  teamId: string,
+  email: string,
+): Promise<TeamManagerCandidateResponse> {
+  const response = await client.post(`${managersPath(leagueId, teamId)}/candidate`, { body: { email } });
+  if (!isTeamManagerCandidateResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
 }
 
 /**

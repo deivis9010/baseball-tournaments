@@ -38,6 +38,18 @@ import { buildSetupLink } from '../setup-link';
  */
 const EMAIL_SEARCH_MAX_LENGTH = 254;
 
+/** Fewest characters that start a search; a shorter text lists every account (fewer, noisier answers). */
+const SEARCH_MIN_LENGTH = 3;
+
+/** Pause after the last key before the list is searched while typing. Enter searches at once. */
+const SEARCH_DELAY_MS = 300;
+
+/** The search term of a box text: trimmed, or empty until it has enough characters. */
+function searchTermOf(text: string): string {
+  const term = text.trim();
+  return term.length >= SEARCH_MIN_LENGTH ? term : '';
+}
+
 export interface AccountsPageProps {
   /** Translation key of the app name, used in the tab title. */
   appNameKey: TranslationKey;
@@ -73,10 +85,10 @@ function shownAccount(account: UserResponse, changed: ReadonlyMap<string, UserRe
 
 /**
  * Every account of the platform (`/admin/accounts`), super admin only (the route guard hides it from
- * anyone else; the API checks it again). The list is paged with "previous / next" and searched by the
- * start of the email on submit, not on every key: fewer requests on a phone connection and no list
- * that moves while typing. `useLoad` drops the answer of an older search, so a slow one never replaces
- * a newer one.
+ * anyone else; the API checks it again). The list is paged with "previous / next". It is searched by the
+ * start of the email as the person types, once there are at least `SEARCH_MIN_LENGTH` characters and
+ * after a short pause (`SEARCH_DELAY_MS`), so a fast typist sends one request, not one per key. Enter
+ * searches at once. `useLoad` drops the answer of an older search, so a slow one never replaces a newer one.
  *
  * "New account" opens a form; on success the invitation link is shown once (`SetupLinkPanel`) and the
  * list is searched by the new email, so the account shows up wherever its page is. The link, with its
@@ -160,6 +172,23 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
       noticeRef.current?.focus();
     }
   }, [notice]);
+
+  // Search as the person types: once the term changes, wait a moment and then search it. A new key
+  // within the pause cancels the timer, so only the last term is searched.
+  useEffect(() => {
+    const next = searchTermOf(text);
+    if (next === search) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setSearch(next);
+      setPage(1);
+      setKnownPages(1);
+    }, SEARCH_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [text, search]);
 
   const pages = state.status === 'loaded' ? Math.max(1, Math.ceil(state.data.total / DEFAULT_PAGE_LIMIT)) : knownPages;
   const isEmpty = state.status === 'loaded' && state.data.total === 0;
@@ -273,7 +302,7 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    applySearch(text.trim());
+    applySearch(searchTermOf(text));
   }
 
   function clear() {
@@ -337,9 +366,6 @@ export function AccountsPage({ appNameKey, client, resetPasswordPath }: Accounts
           <Form.Text id={helpId}>{t('accounts.search.help')}</Form.Text>
         </Form.Group>
         <div className="action-group">
-          <ActionButton type="submit" icon="search">
-            {t('accounts.search.submit')}
-          </ActionButton>
           {search === '' ? null : (
             <ActionButton type="button" icon="close" onClick={clear}>
               {t('accounts.search.clear')}

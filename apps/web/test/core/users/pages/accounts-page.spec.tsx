@@ -80,17 +80,21 @@ describe('accounts page', () => {
     expect(document.title).toBe('Cuentas — Pokbol');
   });
 
-  it('searches by the trimmed email prefix only on submit, and shows every account again on clear', async () => {
+  it('searches as the person types from three characters, and shows every account again on clear', async () => {
     const user = userEvent.setup();
     renderAppRoute(PATH, 'es', signedInAsSuperAdmin());
     await screen.findByRole('list', { name: 'Cuentas' });
     usersApi.fetchUsersPage.mockResolvedValue(pageOf([ANA]));
 
-    await user.type(screen.getByLabelText('Buscar por correo'), '  ana ');
+    // Two letters (after trimming) are not a search: only the first page was read.
+    await user.type(screen.getByLabelText('Buscar por correo'), '  an');
     expect(usersApi.fetchUsersPage).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    // The third letter starts it, once the person pauses; the spaces around are not part of it.
+    await user.type(screen.getByLabelText('Buscar por correo'), 'a ');
 
     expect(await screen.findByText('Cuentas cuyo correo empieza con «ana»: 1')).toBeInTheDocument();
+    expect(usersApi.fetchUsersPage).toHaveBeenCalledTimes(2);
     expect(usersApi.fetchUsersPage).toHaveBeenLastCalledWith(
       expect.anything(),
       { page: 1, limit: 20, email: 'ana' },
@@ -114,10 +118,9 @@ describe('accounts page', () => {
     await screen.findByRole('list', { name: 'Cuentas' });
     usersApi.fetchUsersPage.mockResolvedValue(pageOf([]));
 
-    await user.type(screen.getByLabelText('Buscar por correo'), 'zz');
-    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.type(screen.getByLabelText('Buscar por correo'), 'zzz');
 
-    expect(await screen.findByText('Ninguna cuenta tiene un correo que empiece con «zz».')).toBeInTheDocument();
+    expect(await screen.findByText('Ninguna cuenta tiene un correo que empiece con «zzz».')).toBeInTheDocument();
     expect(screen.queryByText('Aún no hay cuentas en la plataforma.')).not.toBeInTheDocument();
   });
 

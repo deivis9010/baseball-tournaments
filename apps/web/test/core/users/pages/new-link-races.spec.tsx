@@ -163,7 +163,7 @@ describe('new password link races', () => {
     await screen.findByRole('heading', { level: 2, name: 'Nuevo enlace para Fake Ana' });
     usersApi.fetchUsersPage.mockResolvedValue(pageOf([ANA]));
     await user.type(screen.getByRole('searchbox'), 'ana');
-    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.keyboard('{Enter}');
     await screen.findByText(/ana/u, { selector: '[role="status"] p' });
 
     await user.click(screen.getByRole('button', { name: 'Listo' }));
@@ -180,7 +180,7 @@ describe('new password link races', () => {
     await screen.findByRole('heading', { level: 2, name: 'Nuevo enlace para Fake Ana' });
     usersApi.fetchUsersPage.mockResolvedValue(pageOf([BETO]));
     await user.type(screen.getByRole('searchbox'), 'beto');
-    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.keyboard('{Enter}');
     await vi.waitFor(() => {
       expect(screen.queryByText('Fake Ana', { selector: 'li span' })).not.toBeInTheDocument();
     });
