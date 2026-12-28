@@ -22,7 +22,12 @@ import { leaguePath } from '../../leagues/league-paths';
 import { fetchTeam } from '../../teams/services/teams-api';
 import { AssignManagerForm } from '../components/AssignManagerForm';
 import { managerName, TeamManagerItem } from '../components/TeamManagerItem';
-import { assignTeamManager, fetchAllTeamManagers, removeTeamManager } from '../services/team-managers-api';
+import {
+  assignTeamManager,
+  fetchAllTeamManagers,
+  findTeamManagerCandidate,
+  removeTeamManager,
+} from '../services/team-managers-api';
 import { TEAM_ID_PARAM } from '../team-managers-paths';
 
 /** What the page loads: the team and its managers. */
@@ -147,6 +152,11 @@ function TeamManagersView({ initial }: { initial: TeamManagers }) {
     }
   }
 
+  /** Checks an email for "Buscar": the account it names, or a rejection the form shows. Assigns nothing. */
+  function handleLookup(email: string) {
+    return findTeamManagerCandidate(apiClient, league.id, team.id, email);
+  }
+
   async function handleAssign(email: string) {
     let created: TeamManagerResponse;
     try {
@@ -197,6 +207,7 @@ function TeamManagersView({ initial }: { initial: TeamManagers }) {
       </div>
       {team.active && assigning ? (
         <AssignManagerForm
+          onLookup={handleLookup}
           onSubmit={handleAssign}
           onCancel={() => {
             setAssigning(false);

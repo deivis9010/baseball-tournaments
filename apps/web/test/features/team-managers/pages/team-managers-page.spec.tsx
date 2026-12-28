@@ -1,5 +1,6 @@
 import type {
   AssignTeamManagerRequest,
+  TeamManagerCandidateResponse,
   TeamManagerResponse,
   TeamResponse,
 } from '@baseball-tournaments/contracts/baseball';
@@ -16,6 +17,10 @@ import { createFakeSession } from '../../../helpers/fake-session';
 
 const managersApi = vi.hoisted(() => ({
   fetchAllTeamManagers: vi.fn<(client: unknown, leagueId: string, teamId: string) => Promise<TeamManagerResponse[]>>(),
+  findTeamManagerCandidate:
+    vi.fn<
+      (client: unknown, leagueId: string, teamId: string, email: string) => Promise<TeamManagerCandidateResponse>
+    >(),
   assignTeamManager:
     vi.fn<
       (
@@ -72,6 +77,11 @@ describe('team managers page', () => {
     teamsApi.fetchTeam.mockImplementation(() => Promise.resolve(team));
     managersApi.fetchAllTeamManagers.mockImplementation(() => Promise.resolve([...managers]));
     managersApi.assignTeamManager.mockResolvedValue(NEW_MANAGER);
+    managersApi.findTeamManagerCandidate.mockResolvedValue({
+      userId: NEW_MANAGER.userId,
+      email: NEW_MANAGER.email,
+      displayName: 'Fake Second',
+    });
     managersApi.removeTeamManager.mockImplementation((_client, _leagueId, _teamId, membershipId) => {
       managers = managers.filter(({ id }) => id !== membershipId);
       return Promise.resolve();
@@ -138,6 +148,51 @@ describe('team managers page', () => {
     });
     expect(listItems()).toHaveLength(2);
     expect(screen.queryByLabelText('Correo de la cuenta')).not.toBeInTheDocument();
+  });
+
+  it('checks the email with Buscar and says it is a valid account, without assigning it', async () => {
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+
+    await user.type(await openForm(user), 'manager2@example.test');
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(await screen.findByText('Cuenta válida: Fake Second. Puedes asignarla.')).toBeInTheDocument();
+    expect(managersApi.findTeamManagerCandidate).toHaveBeenCalledWith(
+      expect.anything(),
+      FAKE_ORGANIZATION_ID,
+      FAKE_TEAM_ID,
+      'manager2@example.test',
+    );
+    expect(managersApi.assignTeamManager).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Correo de la cuenta')).toHaveValue('manager2@example.test');
+  });
+
+  it('says there is no active account when Buscar does not find the email', async () => {
+    managersApi.findTeamManagerCandidate.mockRejectedValueOnce(new ApiError({ status: 404, code: 'USER_NOT_FOUND' }));
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+
+    await user.type(await openForm(user), 'nobody@example.test');
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(
+      await screen.findByText('No hay una cuenta activa con ese correo. No se puede asignar.'),
+    ).toBeInTheDocument();
+    expect(managersApi.assignTeamManager).not.toHaveBeenCalled();
+  });
+
+  it('checks the shape of the email with Buscar before asking the API', async () => {
+    const user = userEvent.setup();
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+
+    await user.type(await openForm(user), 'not-an-email');
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(screen.getByLabelText('Correo de la cuenta')).toHaveAccessibleDescription(
+      /Escribe un correo válido, por ejemplo nombre@dominio\.mx\./,
+    );
+    expect(managersApi.findTeamManagerCandidate).not.toHaveBeenCalled();
   });
 
   it.each([

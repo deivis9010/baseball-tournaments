@@ -85,6 +85,13 @@ export interface MembershipWithAccountRecord extends MembershipRecord {
 /** A membership of a delegable role with its account, what the delegation methods return. */
 export type DelegatedMembershipRecord = MembershipWithAccountRecord;
 
+/** An active account an organization admin looks up by email before delegating a role to it. */
+export interface ActiveAccountRecord {
+  readonly id: string;
+  readonly email: string;
+  readonly displayName?: string;
+}
+
 /**
  * A membership an organization admin grants: the account is named by its email (looked up exactly,
  * normalized like every stored email), the role must be delegable and the scope is decided by the

@@ -92,8 +92,7 @@ export const coreEn: CoreMessages = {
     inactive: 'Deactivated',
     search: {
       label: 'Search by email',
-      help: 'Type the start of the email, for example “ana”.',
-      submit: 'Search',
+      help: 'Type at least 3 letters from the start of the email, for example “ana”. The list filters as you type.',
       clear: 'Show all',
       results: 'Accounts whose email starts with “{query}”: {total}',
       noResults: 'No account has an email that starts with “{query}”.',
