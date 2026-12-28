@@ -56,6 +56,6 @@ export function useLoad<T>(load: Loader<T>): UseLoadResult<T> {
     setAttempt((current) => current + 1);
   }, []);
 
-  const isCurrent = outcome !== null && outcome.load === load && outcome.attempt === attempt;
+  const isCurrent = outcome?.load === load && outcome.attempt === attempt;
   return { state: isCurrent ? outcome.state : LOADING, retry };
 }

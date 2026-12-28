@@ -155,9 +155,7 @@ export function CurpSearchPage() {
       </Form>
       {/* Always there, so screen readers announce the outcome of each search. */}
       <div role="status">
-        {outcome !== null && outcome.player === null ? (
-          <p className="list-empty">{t('players.curpSearch.notFound')}</p>
-        ) : null}
+        {outcome?.player === null ? <p className="list-empty">{t('players.curpSearch.notFound')}</p> : null}
         {found === null ? null : <p className="mb-2">{t('players.curpSearch.found')}</p>}
       </div>
       {found === null ? null : (
