@@ -103,8 +103,7 @@ export const coreEs = {
     inactive: 'Desactivada',
     search: {
       label: 'Buscar por correo',
-      help: 'Escribe el inicio del correo, por ejemplo «ana».',
-      submit: 'Buscar',
+      help: 'Escribe al menos 3 letras del inicio del correo, por ejemplo «ana». La lista se filtra mientras escribes.',
       clear: 'Ver todas',
       results: 'Cuentas cuyo correo empieza con «{query}»: {total}',
       noResults: 'Ninguna cuenta tiene un correo que empiece con «{query}».',
