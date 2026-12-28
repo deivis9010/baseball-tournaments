@@ -20,6 +20,7 @@ import { ORGANIZATION_ROLE_CONSTRAINT, OrganizationRoles } from './organization-
 import { OrganizationsRepository } from './organizations.repository';
 import type { UserRecord } from '../users/users.types';
 import type {
+  ActiveAccountRecord,
   ActiveMembershipRecord,
   CreateMembershipInput,
   CreateOrganizationInput,
@@ -226,6 +227,21 @@ export class OrganizationsService {
     } catch (error) {
       throw toConflict(error, ERROR_CODES.MEMBERSHIP_EXISTS);
     }
+  }
+
+  /**
+   * The active account with `email`, for an organization admin to check before delegating a role. A missing
+   * or inactive account is the same 404 USER_NOT_FOUND as in `addDelegatedMembership`. Reads only.
+   */
+  async findActiveAccount(organizationId: string, email: string): Promise<ActiveAccountRecord> {
+    if ((await this.organizations.findById(organizationId)) === null) throw organizationNotFound();
+    const user = await this.users.findByEmail(email);
+    if (user?.status !== USER_STATUSES.ACTIVE) throw userNotFound();
+    return {
+      id: user.id,
+      email: user.email,
+      ...(user.displayName === undefined ? {} : { displayName: user.displayName }),
+    };
   }
 
   /**

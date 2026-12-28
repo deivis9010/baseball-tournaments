@@ -1,4 +1,4 @@
-import type { TeamManagerResponse } from '@baseball-tournaments/contracts/baseball';
+import type { TeamManagerCandidateResponse, TeamManagerResponse } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
 import {
@@ -9,6 +9,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiParam,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -23,6 +24,11 @@ import { OrganizationAdmin } from '../../core/auth/decorators/access-policy.deco
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
 import { AssignTeamManagerDto, toAssignTeamManagerInput } from './dto/assign-team-manager.dto';
+import {
+  TeamManagerCandidateDto,
+  TeamManagerCandidateResponseDto,
+  toTeamManagerCandidateResponse,
+} from './dto/team-manager-candidate.dto';
 import { TeamManagerResponseDto, toTeamManagerResponse } from './dto/team-manager-response.dto';
 import { TeamManagersService } from './team-managers.service';
 
@@ -85,6 +91,26 @@ export class TeamManagersController {
       auditContextOf(user, req),
     );
     return toTeamManagerResponse(created);
+  }
+
+  /** Checks an email before assigning it: the active account, or the same 404 as the assignment. */
+  @Post('candidate')
+  @OrganizationAdmin()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: TEAM_MANAGER_ASSIGN_RATE_LIMIT })
+  @ApiOkResponse({ type: TeamManagerCandidateResponseDto })
+  @ApiBadRequestResponse({ description: VALIDATION_FAILED })
+  @ApiNotFoundResponse({
+    description: `${TEAM_NOT_FOUND} USER_NOT_FOUND: no active account with this email. ORGANIZATION_NOT_FOUND.`,
+  })
+  @ApiTooManyRequestsResponse({ description: 'RATE_LIMIT_EXCEEDED: too many checks from this client.' })
+  async findCandidate(
+    @CurrentOrganizationId() organizationId: string,
+    @Param('teamId', ParseObjectIdPipe) teamId: string,
+    @Body() dto: TeamManagerCandidateDto,
+  ): Promise<TeamManagerCandidateResponse> {
+    const account = await this.managers.findCandidate(organizationId, teamId, dto.email);
+    return toTeamManagerCandidateResponse(account);
   }
 
   @Get()

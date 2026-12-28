@@ -211,9 +211,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (removing the last board member warns). `POST …/memberships` now refuses an inactive account with
   `409 USER_INACTIVE` and writes the account, so a concurrent deactivation conflicts. The web has a
   text for the `isOrganizationRole` constraint on `role`.
+- Buscar for the team manager form (board). New `POST …/teams/:teamId/managers/candidate` takes the
+  email in the body and answers the active account (`userId`, email, display name), or
+  `404 USER_NOT_FOUND` alike for an unknown and an inactive account. It writes nothing and shares the
+  assignment rate limit. The form shows whether the account is valid before the board assigns it.
 
 ### Changed
 
+- The accounts search runs while typing, from three characters, after a short pause. The Buscar button
+  is gone; Enter still searches at once.
+- The slug fields of categories, teams and tournaments write a valid identifier while typing: lowercase,
+  no accents, spaces become hyphens and other characters are dropped. The API keeps the same pattern.
 - An entry linked by CURP keeps naming its player to managers and scorers once released: only entries
   never approved (`proposed`, `rejected`) hide it. The decision route now admits managers, but only for a
   release; approving and rejecting stay board only (`403`). An approval records `from` in its

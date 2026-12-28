@@ -6,6 +6,7 @@ import type { AuditContext } from '../../core/audit-log/audit-actor';
 import { TransactionRunner } from '../../core/database/transaction-runner';
 import { OrganizationsService } from '../../core/organizations/organizations.service';
 import type {
+  ActiveAccountRecord,
   DelegatedMembershipFilter,
   DelegatedMembershipRecord,
 } from '../../core/organizations/organizations.types';
@@ -59,6 +60,16 @@ export class TeamManagersService {
         session,
       );
     });
+  }
+
+  /**
+   * The active account with `email`, so the board can check it before assigning it. Reads only: the team
+   * may be inactive, and a missing team or league is the same 404 as on the other routes.
+   */
+  async findCandidate(leagueId: string, teamId: string, email: string): Promise<ActiveAccountRecord> {
+    await this.leagueContext.assertLeagueExists(leagueId);
+    await this.teams.findById(leagueId, teamId);
+    return this.organizations.findActiveAccount(leagueId, email);
   }
 
   /** Removes a manager of the team (the team may be inactive); any other membership answers 404. */

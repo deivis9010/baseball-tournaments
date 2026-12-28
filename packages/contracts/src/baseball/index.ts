@@ -104,6 +104,7 @@ export type {
   AssignTeamManagerRequest,
   MyTeamResponse,
   MyTeamTournament,
+  TeamManagerCandidateResponse,
   TeamManagerResponse,
 } from './team-managers.js';
 export { TEAM_LIMITS } from './teams.js';

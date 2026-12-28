@@ -128,7 +128,7 @@ describe('create account', () => {
     renderAppRoute(PATH, 'es', signedInAsSuperAdmin());
     await screen.findByText('Aún no hay cuentas en la plataforma.');
     await user.type(screen.getByLabelText('Buscar por correo'), PERSONA.email);
-    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.keyboard('{Enter}');
     await vi.waitFor(() => {
       expect(usersApi.fetchUsersPage).toHaveBeenLastCalledWith(
         expect.anything(),

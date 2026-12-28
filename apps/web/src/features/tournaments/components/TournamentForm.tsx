@@ -9,6 +9,7 @@ import type { SubmitEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
+import { finishSlugInput, toSlugInput } from '../../../core/forms/slug-input';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
@@ -104,7 +105,10 @@ export function TournamentForm({ mode, initialValues, seasons, categories, onSub
     if (submitting) {
       return;
     }
-    const checked = checkTournamentForm(values, seasonYear);
+    // The slug keeps a hyphen typed at the end; it is removed here, before the check and the send.
+    const finished = { ...values, slug: finishSlugInput(values.slug) };
+    setValues(finished);
+    const checked = checkTournamentForm(finished, seasonYear);
     setProblems(checked);
     const first = firstTournamentProblemField(checked);
     if (first !== undefined) {
@@ -114,7 +118,7 @@ export function TournamentForm({ mode, initialValues, seasons, categories, onSub
     setError(null);
     setSubmitting(true);
     try {
-      await onSubmit(values);
+      await onSubmit(finished);
     } catch (caught: unknown) {
       const reported = tournamentProblemsOf(caught);
       const field = reported === undefined ? undefined : firstTournamentProblemField(reported);
@@ -257,7 +261,7 @@ export function TournamentForm({ mode, initialValues, seasons, categories, onSub
             spellCheck={false}
             value={values.slug}
             onChange={(event) => {
-              update('slug', event.target.value);
+              update('slug', toSlugInput(event.target.value));
             }}
             isInvalid={slug.isInvalid}
             aria-invalid={slug['aria-invalid']}
