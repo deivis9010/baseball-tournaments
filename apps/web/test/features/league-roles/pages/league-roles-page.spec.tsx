@@ -41,6 +41,10 @@ const leaguesApi = vi.hoisted(() => ({
 // The real routes and page, with the API calls replaced: no network.
 vi.mock('../../../../src/features/league-roles/services/league-roles-api', () => rolesApi);
 vi.mock('../../../../src/features/leagues/services/leagues-api', () => leaguesApi);
+vi.mock('../../../../src/core/organizations/services/organizations-api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAllOrganizations: leaguesApi.fetchAllOrganizations,
+}));
 vi.mock('../../../../src/core/users/services/users-api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...usersApi,
@@ -289,7 +293,7 @@ describe('league roles page', () => {
     it.each([
       ['USER_NOT_FOUND', 404, 'No encontramos esa cuenta. Búscala de nuevo.'],
       ['USER_INACTIVE', 409, 'Esa cuenta está desactivada. Reactívala en Cuentas antes de darle un rol.'],
-      ['ORGANIZATION_NOT_FOUND', 404, 'No encontramos la organización. Es posible que se haya eliminado.'],
+      ['ORGANIZATION_NOT_FOUND', 404, 'No encontramos la liga. Es posible que se haya eliminado.'],
     ])('shows the text of %s and keeps the list', async (code, status, text) => {
       rolesApi.addLeagueRole.mockRejectedValue(new ApiError({ status, code }));
       const user = userEvent.setup();

@@ -317,7 +317,7 @@ describe('assign role form', () => {
     [
       'ORGANIZATION_NOT_FOUND',
       new ApiError({ status: 404, code: 'ORGANIZATION_NOT_FOUND' }),
-      'No encontramos la organización. Es posible que se haya eliminado.',
+      'No encontramos la liga. Es posible que se haya eliminado.',
     ],
     [
       'a role the app does not know',

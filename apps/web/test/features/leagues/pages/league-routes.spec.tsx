@@ -24,6 +24,11 @@ const emptyPage = { items: [], total: 0, page: 1, limit: 20 };
 
 // The real routes and pages, with the league API calls replaced: no network.
 vi.mock('../../../../src/features/leagues/services/leagues-api', () => api);
+// The organization list of a super admin's picker lives in core.
+vi.mock('../../../../src/core/organizations/services/organizations-api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAllOrganizations: api.fetchAllOrganizations,
+}));
 // The section screens opened here only need an empty list.
 vi.mock('../../../../src/features/teams/services/teams-api', () => ({
   fetchTeamPage: vi.fn(() => Promise.resolve(emptyPage)),
@@ -195,7 +200,7 @@ describe('league context routes', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'No pudimos abrir la liga' });
 
     expect(heading).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('No encontramos la organización.');
+    expect(screen.getByRole('alert')).toHaveTextContent('No encontramos la liga.');
     expect(screen.queryByRole('button', { name: 'Intentar de nuevo' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Elegir otra liga' })).toHaveAttribute('href', '/admin');
   });

@@ -12,7 +12,7 @@ import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { type LeagueLink, LeagueLinkList } from '../components/LeagueLinkList';
 import { leaguePath } from '../league-paths';
-import { fetchAllOrganizations } from '../services/leagues-api';
+import { fetchAllOrganizations } from '../../../core/organizations/services/organizations-api';
 import { ActionButton } from '../../../core/ui/ActionButton';
 
 /** The leagues of the account's memberships, once each (an account may hold several roles in one). */

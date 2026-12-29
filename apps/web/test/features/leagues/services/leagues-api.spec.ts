@@ -1,14 +1,9 @@
-import { MAX_PAGE, type OrganizationResponse } from '@baseball-tournaments/contracts/core';
+import type { OrganizationResponse } from '@baseball-tournaments/contracts/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
-import {
-  checkLeagueAccess,
-  fetchAllOrganizations,
-  findOrganization,
-  isOrganizationResponse,
-} from '../../../../src/features/leagues/services/leagues-api';
+import { checkLeagueAccess, findOrganization } from '../../../../src/features/leagues/services/leagues-api';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 
 function buildOrganization(overrides: Partial<OrganizationResponse> = {}): OrganizationResponse {
@@ -36,105 +31,6 @@ function page(items: unknown[], total: number, pageNumber = 1) {
 }
 
 describe('leagues api', () => {
-  describe('isOrganizationResponse', () => {
-    it('accepts an organization as the API returns it', () => {
-      const value: unknown = buildOrganization();
-
-      const accepted = isOrganizationResponse(value);
-
-      expect(accepted).toBe(true);
-    });
-
-    it.each([null, [], 'org', { ...buildOrganization(), id: '' }, { ...buildOrganization(), status: 'archived' }])(
-      'rejects %j',
-      (value) => {
-        const accepted = isOrganizationResponse(value);
-
-        expect(accepted).toBe(false);
-      },
-    );
-  });
-
-  describe('fetchAllOrganizations', () => {
-    it('reads every page until the total is reached', async () => {
-      const first = buildOrganization();
-      const second = buildOrganization({ id: '665f1c2a9b1e8a0011112222', name: 'Second' });
-      const { client, get } = fakeClient((_path, options) =>
-        options?.query?.page === 1 ? page([first], 2) : page([second], 2, 2),
-      );
-
-      const organizations = await fetchAllOrganizations(client);
-
-      expect(organizations).toEqual([first, second]);
-      expect(get).toHaveBeenCalledTimes(2);
-      expect(get).toHaveBeenNthCalledWith(1, '/organizations', { query: { page: 1, limit: 100 }, signal: undefined });
-    });
-
-    it('reads a second page when a super admin has more organizations than one page holds', async () => {
-      const organizations = Array.from({ length: 150 }, (_, index) =>
-        buildOrganization({ id: `665f1c2a9b1e8a00${String(index).padStart(8, '0')}`, name: `League ${String(index)}` }),
-      );
-      const { client, get } = fakeClient((_path, options) => {
-        const pageNumber = Number(options?.query?.page);
-        return page(organizations.slice((pageNumber - 1) * 100, pageNumber * 100), 150, pageNumber);
-      });
-
-      const result = await fetchAllOrganizations(client);
-
-      expect(result).toHaveLength(150);
-      expect(result.at(-1)?.name).toBe('League 149');
-      expect(get).toHaveBeenCalledTimes(2);
-      expect(get).toHaveBeenNthCalledWith(2, '/organizations', { query: { page: 2, limit: 100 }, signal: undefined });
-    });
-
-    it('never asks for a page beyond the last page the API accepts', async () => {
-      const full = Array.from({ length: 100 }, () => buildOrganization());
-      const { client, get } = fakeClient(() => page(full, Number.MAX_SAFE_INTEGER));
-
-      await fetchAllOrganizations(client);
-
-      expect(get).toHaveBeenCalledTimes(MAX_PAGE);
-      expect(get).toHaveBeenLastCalledWith('/organizations', {
-        query: { page: MAX_PAGE, limit: 100 },
-        signal: undefined,
-      });
-    });
-
-    it('passes the abort signal to every request', async () => {
-      const controller = new AbortController();
-      const { client, get } = fakeClient(() => page([buildOrganization()], 1));
-
-      await fetchAllOrganizations(client, controller.signal);
-
-      expect(get).toHaveBeenCalledWith('/organizations', { query: { page: 1, limit: 100 }, signal: controller.signal });
-    });
-
-    it('rejects a body that is not a page as UNEXPECTED_RESPONSE', async () => {
-      const { client } = fakeClient(() => [buildOrganization()]);
-
-      const result = fetchAllOrganizations(client);
-
-      await expect(result).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
-    });
-
-    it('stops at an empty page even if the total says otherwise', async () => {
-      const { client, get } = fakeClient(() => page([], 5));
-
-      const organizations = await fetchAllOrganizations(client);
-
-      expect(organizations).toEqual([]);
-      expect(get).toHaveBeenCalledOnce();
-    });
-
-    it('rejects a malformed body as UNEXPECTED_RESPONSE', async () => {
-      const { client } = fakeClient(() => ({ items: [{ id: 1 }], total: 1, page: 1, limit: 100 }));
-
-      const result = fetchAllOrganizations(client);
-
-      await expect(result).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
-    });
-  });
-
   describe('findOrganization', () => {
     it('returns the organization with the id, in any letter case', async () => {
       const organization = buildOrganization();

@@ -49,8 +49,8 @@ export const coreEs = {
       name: 'Nombre',
       noName: 'Sin nombre',
       platformRoles: 'Roles de la plataforma',
-      organizations: 'Organizaciones',
-      noOrganizations: 'Tu cuenta no tiene roles en ninguna organización.',
+      organizations: 'Ligas',
+      noOrganizations: 'Tu cuenta no tiene roles en ninguna liga.',
       unknownRole: 'Rol no reconocido ({role})',
       changePassword: 'Cambiar contraseña',
       passwordChanged: 'Tu contraseña se cambió. Cerramos tus sesiones en los demás dispositivos.',
@@ -182,6 +182,58 @@ export const coreEs = {
       description: 'Consulta y busca las cuentas que pueden iniciar sesión.',
     },
   },
+  // The platform calls its organizations "ligas" everywhere in the UI (product decision); the code and
+  // the keys keep the generic name. A template for another domain rewords only these values.
+  organizations: {
+    title: 'Ligas',
+    description: 'Todas las ligas de la plataforma. Crea una nueva o cambia el nombre y el identificador de una.',
+    loading: 'Cargando las ligas…',
+    retry: 'Intentar de nuevo',
+    empty: 'Aún no hay ligas en la plataforma.',
+    inactive: 'Inactiva',
+    create: {
+      open: 'Nueva liga',
+    },
+    edit: {
+      action: 'Editar',
+      actionFor: 'Editar {name}',
+    },
+    open: 'Ir a la liga',
+    openFor: 'Ir a la liga {name}',
+    form: {
+      createTitle: 'Nueva liga',
+      editTitle: 'Editar liga',
+      name: 'Nombre',
+      nameHelp: 'El nombre con el que se ve la liga. Hasta {max} caracteres.',
+      slug: 'Identificador',
+      slugHelp:
+        'De {min} a {max} caracteres: letras minúsculas sin acentos, números y guiones, por ejemplo «liga-norte». Las mayúsculas se cambian a minúsculas al escribir.',
+      slugChangeWarning:
+        'El identificador forma parte de las direcciones de la liga. Si lo cambias, las direcciones con el identificador anterior dejan de funcionar.',
+      create: 'Crear liga',
+      creating: 'Creando…',
+      save: 'Guardar cambios',
+      saving: 'Guardando…',
+      cancel: 'Cancelar',
+      problems: {
+        nameRequired: 'Escribe el nombre de la liga.',
+        nameMaxLength: 'El nombre debe tener como máximo {max} caracteres.',
+        slugRequired: 'Escribe el identificador de la liga.',
+        slugMinLength: 'El identificador debe tener al menos {min} caracteres.',
+        slugMaxLength: 'El identificador debe tener como máximo {max} caracteres.',
+        slugPattern: 'Usa solo letras minúsculas sin acentos, números y guiones entre ellos.',
+        slugTaken: 'Ya existe una liga con ese identificador. Elige otro.',
+      },
+    },
+    done: {
+      created: 'Se creó la liga {name}.',
+      updated: 'Se guardó la liga {name}.',
+    },
+    card: {
+      title: 'Ligas',
+      description: 'Crea ligas y cambia su nombre o su identificador.',
+    },
+  },
   pages: {
     notFound: {
       title: 'Página no encontrada',
@@ -229,10 +281,10 @@ export const coreEs = {
     USER_EMAIL_TAKEN: 'Ya existe un usuario con ese correo. Usa otro.',
     LAST_SUPER_ADMIN: 'No puedes desactivar al último superadministrador activo. Activa o nombra otro primero.',
     USER_INACTIVE: 'Esa cuenta está desactivada. Reactívala antes de crear un enlace.',
-    ORGANIZATION_NOT_FOUND: 'No encontramos la organización. Es posible que se haya eliminado.',
-    ORGANIZATION_SLUG_TAKEN: 'Ya existe una organización con ese identificador. Elige otro.',
-    MEMBERSHIP_NOT_FOUND: 'No encontramos ese rol en la organización. Es posible que se haya quitado.',
-    MEMBERSHIP_EXISTS: 'El usuario ya tiene ese rol en la organización.',
+    ORGANIZATION_NOT_FOUND: 'No encontramos la liga. Es posible que se haya eliminado.',
+    ORGANIZATION_SLUG_TAKEN: 'Ya existe una liga con ese identificador. Elige otro.',
+    MEMBERSHIP_NOT_FOUND: 'No encontramos ese rol en la liga. Es posible que se haya quitado.',
+    MEMBERSHIP_EXISTS: 'El usuario ya tiene ese rol en la liga.',
     NETWORK_ERROR: 'No hay conexión con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.',
     UNEXPECTED_RESPONSE: 'El servidor respondió de forma inesperada. Inténtalo de nuevo más tarde.',
     LOGOUT_UNCONFIRMED:
