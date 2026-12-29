@@ -231,6 +231,113 @@ describe('tournament games page', () => {
     expect(screen.getByRole('button', { name: 'Programar partido' })).toBeEnabled();
   });
 
+  describe('double booking', () => {
+    const CLASH_ID = '665f1c2a9b1e8a00dddd0001';
+    const OTHER_TOURNAMENT_ID = '665f1c2a9b1e8a00cccc0002';
+
+    async function submitRejectedWith(error: ApiError) {
+      gamesApi.createGame.mockRejectedValue(error);
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+      return user;
+    }
+
+    it('says the team is busy, links to the clashing game and moves the focus to it', async () => {
+      games = [buildGame({ id: CLASH_ID, startTime: '09:00' })];
+      const user = await submitRejectedWith(
+        new ApiError({
+          status: 409,
+          code: 'GAME_TEAM_BUSY',
+          details: { gameId: CLASH_ID, tournamentId: FAKE_TOURNAMENT_ID },
+        }),
+      );
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Uno de los equipos ya tiene un partido a menos de 2 horas de esta hora.');
+      const link = within(alert).getByRole('link', { name: 'Ver partido' });
+      expect(link).toHaveAttribute('href', `${PATH}#game-${CLASH_ID}`);
+      await user.click(link);
+
+      await waitFor(() => {
+        expect(document.getElementById(`game-${CLASH_ID}`)).toHaveFocus();
+      });
+      expect(screen.getByRole('button', { name: 'Programar partido' })).toBeEnabled();
+    });
+
+    it('moves the focus to the clashing game again each time the link is followed', async () => {
+      games = [buildGame({ id: CLASH_ID, startTime: '09:00' })];
+      const user = await submitRejectedWith(
+        new ApiError({
+          status: 409,
+          code: 'GAME_TEAM_BUSY',
+          details: { gameId: CLASH_ID, tournamentId: FAKE_TOURNAMENT_ID },
+        }),
+      );
+      const link = within(await screen.findByRole('alert')).getByRole('link', { name: 'Ver partido' });
+      await user.click(link);
+      await waitFor(() => {
+        expect(document.getElementById(`game-${CLASH_ID}`)).toHaveFocus();
+      });
+      screen.getByLabelText('Hora').focus();
+
+      await user.click(link);
+
+      await waitFor(() => {
+        expect(document.getElementById(`game-${CLASH_ID}`)).toHaveFocus();
+      });
+    });
+
+    it('links a venue clash to the games of the other tournament', async () => {
+      await submitRejectedWith(
+        new ApiError({
+          status: 409,
+          code: 'GAME_VENUE_BUSY',
+          details: { gameId: CLASH_ID, tournamentId: OTHER_TOURNAMENT_ID },
+        }),
+      );
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('El estadio ya tiene un partido a menos de 2 horas de esta hora');
+      expect(within(alert).getByRole('link', { name: 'Ver partido' })).toHaveAttribute(
+        'href',
+        `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${OTHER_TOURNAMENT_ID}/games#game-${CLASH_ID}`,
+      );
+    });
+
+    it('shows the busy text without a link when the API names no clashing game', async () => {
+      await submitRejectedWith(new ApiError({ status: 409, code: 'GAME_VENUE_BUSY' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/El estadio ya tiene un partido/);
+      expect(within(alert).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('does not move the focus for an address hash that is not a game anchor', async () => {
+      games = [buildGame({ id: CLASH_ID })];
+      renderAppRoute(`${PATH}#${CLASH_ID}`, 'es', signedInAs('scorer'));
+
+      const item = await waitFor(() => {
+        const found = document.getElementById(`game-${CLASH_ID}`);
+        expect(found).not.toBeNull();
+        return found;
+      });
+
+      expect(item).not.toHaveFocus();
+    });
+
+    it('moves the focus to the game named by the address', async () => {
+      games = [buildGame({ id: CLASH_ID })];
+      renderAppRoute(`${PATH}#game-${CLASH_ID}`, 'es', signedInAs('scorer'));
+
+      await waitFor(() => {
+        expect(document.getElementById(`game-${CLASH_ID}`)).toHaveFocus();
+      });
+    });
+  });
+
   it('shows a finished tournament with a notice and without "Nuevo partido"', async () => {
     tournament = buildTournament({ status: 'finished' });
     renderAppRoute(PATH, 'es', signedInAs('board'));

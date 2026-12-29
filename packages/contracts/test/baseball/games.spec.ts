@@ -1,8 +1,10 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   GAME_LIMITS,
+  GAME_MIN_GAP_MINUTES,
   GAME_STATUSES,
   type CreateGameRequest,
+  type GameConflictDetails,
   type GameResponse,
   type GameStatus,
   type ListGamesQuery,
@@ -22,7 +24,18 @@ describe('GAME_LIMITS', () => {
   });
 });
 
+describe('GAME_MIN_GAP_MINUTES', () => {
+  it('keeps two games of a team or a venue two hours apart', () => {
+    expect(GAME_MIN_GAP_MINUTES).toBe(120);
+  });
+});
+
 describe('game shapes', () => {
+  it('names the clashing game and its tournament in the details of a busy conflict', () => {
+    expectTypeOf<GameConflictDetails['gameId']>().toEqualTypeOf<string>();
+    expectTypeOf<GameConflictDetails['tournamentId']>().toEqualTypeOf<string>();
+  });
+
   it('schedules a game with two entries, a league date and time and a venue', () => {
     expectTypeOf<CreateGameRequest>().toEqualTypeOf<{
       readonly homeEntryId: string;

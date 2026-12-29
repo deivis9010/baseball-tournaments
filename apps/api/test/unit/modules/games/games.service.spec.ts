@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { ClientSession } from 'mongoose';
+import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key-error';
 import type { Page, PageRequest } from '../../../../src/common/database/page';
 import { AppError } from '../../../../src/common/errors/app-error';
 import type { AuditContext } from '../../../../src/core/audit-log/audit-actor';
@@ -14,6 +15,7 @@ import { GamesService } from '../../../../src/modules/games/games.service';
 import type {
   CreateGameData,
   CreateGameInput,
+  GameConflict,
   GameListFilter,
   GameRecord,
 } from '../../../../src/modules/games/games.types';
@@ -34,6 +36,8 @@ const HOME_ID = '665f1c2e8a1b2c3d4e5f6a73';
 const AWAY_ID = '665f1c2e8a1b2c3d4e5f6a74';
 const VENUE_ID = '665f1c2e8a1b2c3d4e5f6a75';
 const GAME_ID = '665f1c2e8a1b2c3d4e5f6a76';
+const CLASHING_GAME_ID = '665f1c2e8a1b2c3d4e5f6a79';
+const OTHER_TOURNAMENT_ID = '665f1c2e8a1b2c3d4e5f6a7a';
 const CREATED_AT = new Date('2027-01-15T10:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
@@ -121,7 +125,9 @@ async function errorOf(operation: Promise<unknown>): Promise<unknown> {
 describe('GamesService', () => {
   /** Names of the collaborators the service called, in call order. */
   let calls: string[];
-  let repository: jest.Mocked<Pick<GamesRepository, 'create' | 'findById' | 'findPage'>>;
+  let repository: jest.Mocked<
+    Pick<GamesRepository, 'create' | 'findById' | 'findPage' | 'findTeamConflict' | 'findVenueConflict'>
+  >;
   let leagueContext: jest.Mocked<Pick<LeagueContextService, 'assertLeagueExists'>>;
   let tournaments: jest.Mocked<Pick<TournamentsService, 'lockOpenTournament' | 'findById'>>;
   let entries: jest.Mocked<Pick<TeamEntriesService, 'findViews'>>;
@@ -144,6 +150,8 @@ describe('GamesService', () => {
       findPage: jest.fn((_leagueId: string, _tournamentId: string, _filter: GameListFilter, _request: PageRequest) =>
         track<Page<GameRecord>>('findPage', { items: [], total: 0 }),
       ),
+      findTeamConflict: jest.fn(() => track<GameConflict | null>('teamConflict', null)),
+      findVenueConflict: jest.fn(() => track<GameConflict | null>('venueConflict', null)),
     };
     leagueContext = { assertLeagueExists: jest.fn(() => track('league', undefined)) };
     tournaments = {
@@ -181,10 +189,19 @@ describe('GamesService', () => {
   });
 
   describe('create', () => {
-    it('checks league, tournament, entries and venue in order, stores the instant and records game.created', async () => {
+    it('checks league, tournament, entries, venue, team and venue clashes in order, stores the instant and records game.created', async () => {
       const result = await service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT);
 
-      expect(calls).toEqual(['league', 'tournament', 'entries', 'venue', 'create', 'audit']);
+      expect(calls).toEqual([
+        'league',
+        'tournament',
+        'entries',
+        'venue',
+        'teamConflict',
+        'venueConflict',
+        'create',
+        'audit',
+      ]);
       expect(tournaments.lockOpenTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
       expect(entries.findViews).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, [HOME_ID, AWAY_ID], FAKE_SESSION);
       expect(venues.lockActiveVenue).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
@@ -289,6 +306,94 @@ describe('GamesService', () => {
       expect(error).toMatchObject({ code: 'VENUE_INACTIVE' });
       expect(repository.create).not.toHaveBeenCalled();
       expect(auditLog.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('double booking', () => {
+    const WINDOW = {
+      after: new Date('2027-03-07T14:00:00.000Z'),
+      before: new Date('2027-03-07T18:00:00.000Z'),
+    };
+
+    it('looks for a clash of either entry in the tournament and of the venue in the league, 120 minutes around', async () => {
+      await service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT);
+
+      expect(repository.findTeamConflict).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        [HOME_ID, AWAY_ID],
+        WINDOW,
+        FAKE_SESSION,
+      );
+      expect(repository.findVenueConflict).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, WINDOW, FAKE_SESSION);
+    });
+
+    it('answers 409 GAME_TEAM_BUSY with the clashing game before looking at the venue, and stores nothing', async () => {
+      repository.findTeamConflict.mockResolvedValue({ id: CLASHING_GAME_ID, tournamentId: TOURNAMENT_ID });
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        code: 'GAME_TEAM_BUSY',
+        status: HttpStatus.CONFLICT,
+        details: { gameId: CLASHING_GAME_ID, tournamentId: TOURNAMENT_ID },
+      });
+      expect(repository.findVenueConflict).not.toHaveBeenCalled();
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_VENUE_BUSY with the clashing game and its tournament, and stores nothing', async () => {
+      repository.findVenueConflict.mockResolvedValue({ id: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID });
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toMatchObject({
+        code: 'GAME_VENUE_BUSY',
+        status: HttpStatus.CONFLICT,
+        details: { gameId: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID },
+      });
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    it('does not look for clashes when the venue is inactive', async () => {
+      venues.lockActiveVenue.mockRejectedValue(new AppError(BASEBALL_ERRORS.VENUE_INACTIVE, HttpStatus.CONFLICT));
+
+      await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(repository.findTeamConflict).not.toHaveBeenCalled();
+      expect(repository.findVenueConflict).not.toHaveBeenCalled();
+    });
+
+    it('maps a duplicate key of the venue and start index to 409 GAME_VENUE_BUSY without details', async () => {
+      repository.create.mockRejectedValue(new DuplicateKeyError(['leagueId', 'venueId', 'startsAt']));
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({ code: 'GAME_VENUE_BUSY', status: HttpStatus.CONFLICT });
+      expect(error).toHaveProperty('details', undefined);
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a duplicate key of another index as it is, not as GAME_VENUE_BUSY', async () => {
+      const duplicate = new DuplicateKeyError(['_id']);
+      repository.create.mockRejectedValue(duplicate);
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toBe(duplicate);
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('lets any other write error through as it is', async () => {
+      const failure = new Error('fake write failure');
+      repository.create.mockRejectedValue(failure);
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toBe(failure);
     });
   });
 

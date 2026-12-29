@@ -51,6 +51,7 @@ export const gamesEn: GamesMessages = {
     save: 'Schedule game',
     saving: 'Scheduling…',
     cancel: 'Cancel',
+    viewConflict: 'View game',
   },
   done: 'The game {home} vs. {away} was scheduled.',
 };

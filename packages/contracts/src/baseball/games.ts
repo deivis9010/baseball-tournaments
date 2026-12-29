@@ -1,3 +1,4 @@
+import type { ErrorDetails } from '../core/index.js';
 import type { TeamEntryTeam } from './team-entries.js';
 
 /**
@@ -20,6 +21,23 @@ export type GameStatus = (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
 export const GAME_LIMITS = {
   reason: { minLength: 1, maxLength: 300 },
 } as const;
+
+/**
+ * Minimum minutes between the starts of two `scheduled` games that share a team (in the tournament) or a
+ * venue (in the league). Two starts exactly this far apart are allowed. An assumption of the length of
+ * a game slot, to confirm with the league; it may become a tournament setting.
+ */
+export const GAME_MIN_GAP_MINUTES = 120;
+
+/**
+ * `details` of `409 GAME_TEAM_BUSY` and `409 GAME_VENUE_BUSY`: the `scheduled` game that clashes and its
+ * tournament (a venue clash may be in another tournament of the league), so the client can link to it.
+ * Absent when the clash is only found by the unique index of the venue and start.
+ */
+export interface GameConflictDetails extends ErrorDetails {
+  readonly gameId: string;
+  readonly tournamentId: string;
+}
 
 /** The venue as a game shows it. */
 export interface GameVenue {

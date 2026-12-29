@@ -1,7 +1,8 @@
-import type { TeamEntryResponse, VenueResponse } from '@baseball-tournaments/contracts/baseball';
+import type { GameConflictDetails, TeamEntryResponse, VenueResponse } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject, SubmitEvent } from 'react';
 import Form from 'react-bootstrap/Form';
+import { Link } from 'react-router';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { useTranslation } from '../../../core/i18n/use-translation';
@@ -10,6 +11,7 @@ import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import {
   checkGameForm,
   EMPTY_GAME_FORM,
+  gameConflictOf,
   GAME_FORM_FIELDS,
   type GameDateRange,
   type GameFormField,
@@ -33,6 +35,11 @@ export interface GameFormProps {
    */
   onSubmit: (values: GameFormValues) => Promise<void>;
   onCancel: () => void;
+  /**
+   * Where the "View game" link of a double booking (`GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`) leads: the list of
+   * the clashing game's tournament, at the game. Without the clashing game in the error, no link.
+   */
+  conflictPath: (conflict: GameConflictDetails) => string;
 }
 
 const NO_PROBLEMS: GameFormProblems = {};
@@ -45,9 +52,10 @@ type FieldElement = HTMLInputElement | HTMLSelectElement;
  * venue. The rules are checked before sending; a problem is shown in text next to its field and the
  * first field with a problem receives the focus. Without two teams or an active venue it says why and
  * offers only "cancel". Its heading receives the focus when it opens; a second fast click does not send
- * twice.
+ * twice. A double booking says which rule it breaks and, when the API names the clashing game, links to it
+ * inside the alert (the alert keeps the focus; the link is the next stop of the Tab order).
  */
-export function GameForm({ entries, venues, range, onSubmit, onCancel }: GameFormProps) {
+export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictPath }: GameFormProps) {
   const { t, locale } = useTranslation();
   const [values, setValues] = useState<GameFormValues>(EMPTY_GAME_FORM);
   const [problems, setProblems] = useState(NO_PROBLEMS);
@@ -180,6 +188,7 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel }: GameFor
   const date = fieldProps('startDate');
   const time = fieldProps('startTime');
   const venue = fieldProps('venueId');
+  const conflict = gameConflictOf(error);
 
   return (
     <section aria-labelledby={`${id}-title`} className="mb-4">
@@ -188,7 +197,17 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel }: GameFor
       </h2>
       {/* The summary receives the focus after a failed save; -1 keeps it out of the Tab order. */}
       <div ref={errorRef} tabIndex={-1}>
-        {error !== null ? <ErrorAlert error={error} /> : null}
+        {error !== null ? (
+          <ErrorAlert error={error}>
+            {conflict === undefined ? null : (
+              <p className="mb-0 mt-2">
+                <Link to={conflictPath(conflict)} className="alert-link d-inline-block py-2">
+                  {t('games.form.viewConflict')}
+                </Link>
+              </p>
+            )}
+          </ErrorAlert>
+        ) : null}
       </div>
       {blocker === undefined ? (
         <Form noValidate onSubmit={(event) => void handleSubmit(event)}>

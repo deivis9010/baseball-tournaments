@@ -559,8 +559,11 @@ describe('Games (e2e)', () => {
 
     it('pages games at the same time in id order without overlap', async () => {
       const ids: string[] = [];
-      for (const startTime of ['10:00', '10:00', '10:00']) {
-        ids.push(idOf((await schedule(gameBody({ startTime })).expect(201)).body as unknown));
+      for (let index = 0; index < 3; index++) {
+        const id = idOf((await schedule().expect(201)).body as unknown);
+        ids.push(id);
+        // Postponed, so the next one at the same time and venue is not double booked.
+        await gameModel.updateOne({ _id: id }, { $set: { status: 'postponed' } }).exec();
       }
 
       const first = await asBoard().get(route).query({ page: 1, limit: 2 }).expect(200);
@@ -616,6 +619,198 @@ describe('Games (e2e)', () => {
 
       expect(response.status).toBe(404);
       expect(response.body).toStrictEqual({ code: 'GAME_NOT_FOUND' });
+    });
+  });
+
+  describe('double booking', () => {
+    /** Registers one more team in the tournament of `of` and returns its entry. */
+    async function anotherEntry(of: Fixture = fixture): Promise<string> {
+      const teamId = await createIn(organizationA, boardToken, 'teams', buildTeamInput());
+      return register(organizationA, boardToken, of.tournamentId, teamId);
+    }
+
+    async function setStoredStatus(id: string, status: 'postponed' | 'cancelled'): Promise<void> {
+      await gameModel.updateOne({ _id: id }, { $set: { status } }).exec();
+    }
+
+    it('answers 409 GAME_TEAM_BUSY with the clashing game when a team plays again 1 hour later, at another venue', async () => {
+      const first = idOf((await schedule().expect(201)).body as unknown);
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      const third = await anotherEntry();
+
+      const response = await schedule(
+        gameBody({ homeEntryId: fixture.awayEntryId, awayEntryId: third, startTime: '11:00', venueId: otherVenue }),
+      );
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_TEAM_BUSY',
+        details: { gameId: first, tournamentId: fixture.tournamentId },
+      });
+      expect(await gameModel.countDocuments().exec()).toBe(1);
+    });
+
+    it('answers 409 GAME_VENUE_BUSY with the game of another tournament of the league at the venue', async () => {
+      const first = idOf((await schedule().expect(201)).body as unknown);
+      const other = await createFixture();
+
+      const response = await schedule(
+        gameBody({ startTime: '11:59', venueId: fixture.venueId }, other),
+        gamesOf(organizationA, other.tournamentId),
+      );
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: first, tournamentId: fixture.tournamentId },
+      });
+    });
+
+    it('schedules the same teams at the same venue exactly 120 minutes before or after', async () => {
+      await schedule().expect(201);
+
+      const later = await schedule(gameBody({ startTime: '12:00' }));
+      const earlier = await schedule(gameBody({ startTime: '08:00' }));
+
+      expect(later.status).toBe(201);
+      expect(earlier.status).toBe(201);
+    });
+
+    it.each(['postponed', 'cancelled'] as const)('does not keep the slot of a %s game', async (status) => {
+      await setStoredStatus(idOf((await schedule().expect(201)).body as unknown), status);
+
+      const response = await schedule();
+
+      expect(response.status).toBe(201);
+    });
+
+    it("ignores another league's game stored with the same venue id and start", async () => {
+      await gameModel.collection.insertOne({
+        leagueId: new Types.ObjectId(organizationB),
+        tournamentId: new Types.ObjectId(),
+        homeEntryId: new Types.ObjectId(),
+        awayEntryId: new Types.ObjectId(),
+        venueId: new Types.ObjectId(fixture.venueId),
+        startsAt: new Date('2027-03-07T16:00:00.000Z'),
+        umpires: [],
+        status: 'scheduled',
+        revision: 1,
+        changeHistory: [],
+      });
+
+      const response = await schedule();
+
+      expect(response.status).toBe(201);
+    });
+
+    it('lets one of two concurrent games at the same venue and start in two tournaments commit; the other gets 409', async () => {
+      const other = await createFixture();
+      const otherRoute = gamesOf(organizationA, other.tournamentId);
+
+      for (const startTime of ['08:00', '12:00', '16:00', '20:00']) {
+        const [first, second] = await Promise.all([
+          schedule(gameBody({ startTime })),
+          schedule(gameBody({ startTime, venueId: fixture.venueId }, other), otherRoute),
+        ]);
+
+        expect([first.status, second.status].sort()).toEqual([201, 409]);
+        expect((first.status === 409 ? first : second).body).toMatchObject({ code: 'GAME_VENUE_BUSY' });
+      }
+      expect(await gameModel.countDocuments({ status: 'scheduled' }).exec()).toBe(4);
+    });
+
+    it('lets one of two concurrent games one hour apart at the venue in two tournaments commit; the other gets 409 with the winner', async () => {
+      const other = await createFixture();
+      const otherRoute = gamesOf(organizationA, other.tournamentId);
+
+      for (const [first, second] of [
+        ['08:00', '09:00'],
+        ['12:00', '13:00'],
+        ['16:00', '17:00'],
+      ] as const) {
+        const responses = await Promise.all([
+          schedule(gameBody({ startTime: first })),
+          schedule(gameBody({ startTime: second, venueId: fixture.venueId }, other), otherRoute),
+        ]);
+
+        const created = responses.find((response) => response.status === 201);
+        const rejected = responses.find((response) => response.status === 409);
+        expect(created).toBeDefined();
+        expect(rejected?.body).toMatchObject({
+          code: 'GAME_VENUE_BUSY',
+          details: { gameId: idOf(created?.body as unknown) },
+        });
+      }
+      expect(await gameModel.countDocuments().exec()).toBe(3);
+    });
+
+    it('lets one of two concurrent games of the same team at two venues commit; the other gets 409 GAME_TEAM_BUSY', async () => {
+      const third = await anotherEntry();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+
+      for (const [first, second] of [
+        ['08:00', '09:30'],
+        ['12:00', '13:30'],
+        ['16:00', '17:30'],
+      ] as const) {
+        const responses = await Promise.all([
+          schedule(gameBody({ startTime: first })),
+          schedule(gameBody({ awayEntryId: third, startTime: second, venueId: otherVenue })),
+        ]);
+
+        const created = responses.find((response) => response.status === 201);
+        const rejected = responses.find((response) => response.status === 409);
+        expect(created).toBeDefined();
+        expect(rejected?.body).toStrictEqual({
+          code: 'GAME_TEAM_BUSY',
+          details: { gameId: idOf(created?.body as unknown), tournamentId: fixture.tournamentId },
+        });
+      }
+      expect(await gameModel.countDocuments().exec()).toBe(3);
+    });
+
+    it('answers 409 GAME_TEAM_BUSY when the home team of the new game played away 119 minutes later', async () => {
+      const third = await anotherEntry();
+      const first = idOf(
+        (
+          await schedule(gameBody({ homeEntryId: third, awayEntryId: fixture.homeEntryId, startTime: '11:59' })).expect(
+            201,
+          )
+        ).body as unknown,
+      );
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+
+      const response = await schedule(gameBody({ venueId: otherVenue }));
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_TEAM_BUSY',
+        details: { gameId: first, tournamentId: fixture.tournamentId },
+      });
+    });
+
+    it('still blocks the venue with a scheduled game left in a finished tournament of the league', async () => {
+      const other = await createFixture();
+      const first = idOf(
+        (
+          await schedule(
+            gameBody({ venueId: fixture.venueId }, other),
+            gamesOf(organizationA, other.tournamentId),
+          ).expect(201)
+        ).body as unknown,
+      );
+      await app
+        .get<Model<Tournament>>(getModelToken(Tournament.name))
+        .updateOne({ _id: other.tournamentId }, { $set: { status: 'finished' } })
+        .exec();
+
+      const response = await schedule(gameBody({ startTime: '11:00' }));
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: first, tournamentId: other.tournamentId },
+      });
     });
   });
 });

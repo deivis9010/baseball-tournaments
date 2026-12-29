@@ -2,6 +2,7 @@ import '../../../core/ui/list-page.css';
 import '../games.css';
 
 import {
+  type GameConflictDetails,
   type GameResponse,
   TOURNAMENT_STATUSES,
   type TeamEntryResponse,
@@ -11,7 +12,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Container from 'react-bootstrap/Container';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 
 import { apiClient } from '../../../app/session';
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
@@ -28,11 +29,11 @@ import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
 import { fetchAllTeamEntries } from '../../team-entries/services/team-entries-api';
 import { fetchTournament } from '../../tournaments/services/tournaments-api';
-import { TOURNAMENT_ID_PARAM } from '../../tournaments/tournament-labels';
+import { TOURNAMENT_ID_PARAM, tournamentGamesPath } from '../../tournaments/tournament-labels';
 import { fetchVenuePage } from '../../venues/services/venues-api';
 import { GameForm } from '../components/GameForm';
 import { GameItem } from '../components/GameItem';
-import { type GameFormValues, toCreateGameRequest } from '../game-form';
+import { gameAnchorId, type GameFormValues, toCreateGameRequest } from '../game-form';
 import { groupGamesByDate } from '../game-labels';
 import { createGame, fetchAllGames } from '../services/games-api';
 
@@ -142,7 +143,8 @@ interface TournamentGamesViewProps {
 
 /**
  * The loaded tournament and its games, one section per league date. A new game is added to the list
- * the API answered with, so it shows in its day at once, and is announced.
+ * the API answered with, so it shows in its day at once, and is announced. An address with `#game-<id>`
+ * (the "View game" link of a double booking) moves the focus, and so the scroll, to that game.
  */
 function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
   const { t, locale } = useTranslation();
@@ -154,6 +156,19 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
   const title = t('games.title', { name: tournament.name });
+  const { hash, key } = useLocation();
+
+  useEffect(() => {
+    // Only a game anchor; the browser does not scroll to a hash set by the router. `key` changes on every
+    // navigation, so following the same "View game" link again moves the focus again.
+    if (hash.startsWith(`#${gameAnchorId('')}`)) {
+      document.getElementById(hash.slice(1))?.focus();
+    }
+  }, [hash, key]);
+
+  function conflictPath({ gameId, tournamentId }: GameConflictDetails): string {
+    return `${tournamentGamesPath(league.id, tournamentId)}#${gameAnchorId(gameId)}`;
+  }
 
   useEffect(() => {
     if (done !== null) {
@@ -206,6 +221,7 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
           onCancel={() => {
             setCreating(false);
           }}
+          conflictPath={conflictPath}
         />
       ) : null}
       {canCreate && !creating ? (

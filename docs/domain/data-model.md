@@ -198,29 +198,33 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ## Indexes that protect rules
 
-| Rule                          | Unique index                                                                |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
-| One team per tournament [D]   | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
-| Unique number in the team     | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
-| Team registered once          | `teamEntries {leagueId, tournamentId, teamId}`                              |
-| One line per player and game  | `boxScoreLines {gameId, playerId}`                                          |
-| One appearance per game       | `appearances {gameId, playerId}`                                            |
-| Capture version               | `gameReports {gameId, version}`                                             |
-| Unique email                  | `users {email}`                                                             |
-| Category name in the league   | `categories {leagueId, name}`, name collation                               |
-| Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists                   |
-| Tournament slug in the league | `tournaments {leagueId, slug}`                                              |
-| Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                    |
-| Team slug in the league       | `teams {leagueId, slug}`                                                    |
-| Venue name in the league      | `venues {leagueId, name}`, name collation                                   |
-| Umpire name in the league     | `umpires {leagueId, name}`, name collation                                  |
-| Team name in the league       | `teams {leagueId, name}`, name collation                                    |
-| One season per year [D]       | `seasons {leagueId, year}`                                                  |
-| One identity per player       | `playerIdentities {playerId}`                                               |
+| Rule                            | Unique index                                                                |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| CURP unique in the league       | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
+| One team per tournament [D]     | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
+| Unique number in the team       | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
+| Team registered once            | `teamEntries {leagueId, tournamentId, teamId}`                              |
+| One line per player and game    | `boxScoreLines {gameId, playerId}`                                          |
+| One appearance per game         | `appearances {gameId, playerId}`                                            |
+| Capture version                 | `gameReports {gameId, version}`                                             |
+| Unique email                    | `users {email}`                                                             |
+| Category name in the league     | `categories {leagueId, name}`, name collation                               |
+| Category slug in the league     | `categories {leagueId, slug}`, partial when `slug` exists                   |
+| Tournament slug in the league   | `tournaments {leagueId, slug}`                                              |
+| Tournament name in the season   | `tournaments {leagueId, seasonId, name}`, name collation                    |
+| Team slug in the league         | `teams {leagueId, slug}`                                                    |
+| Venue name in the league        | `venues {leagueId, name}`, name collation                                   |
+| Umpire name in the league       | `umpires {leagueId, name}`, name collation                                  |
+| Team name in the league         | `teams {leagueId, name}`, name collation                                    |
+| One season per year [D]         | `seasons {leagueId, year}`                                                  |
+| One identity per player         | `playerIdentities {playerId}`                                               |
+| No two games at a venue at once | `games {leagueId, venueId, startsAt}`, partial `status: scheduled`          |
 
 Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
-in start order.
+in start order; it also serves the "team busy" check (a range on `startsAt`, the entries filtered on it).
+The partial unique venue index serves the "venue busy" check, whose query repeats `status: scheduled`.
+It only rejects the exact same start; the 120-minute gap is checked by the service under the venue lock
+([rules](rules.md#scheduling-conflicts-d)).
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

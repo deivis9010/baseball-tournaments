@@ -139,8 +139,9 @@ export const es = mergeMessages(coreEs, {
       'La fecha del partido está fuera de las fechas del torneo. Elige otra o amplía el torneo.',
     GAME_REASON_REQUIRED: 'Escribe el motivo del cambio.',
     GAME_UMPIRES_INVALID: 'Revisa los árbitros: no repitas a ninguno.',
-    GAME_TEAM_BUSY: 'Uno de los equipos ya tiene un partido a esa hora.',
-    GAME_VENUE_BUSY: 'El estadio ya tiene un partido a esa hora.',
+    GAME_TEAM_BUSY: 'Uno de los equipos ya tiene un partido a menos de 2 horas de esta hora. Elige otra hora.',
+    GAME_VENUE_BUSY:
+      'El estadio ya tiene un partido a menos de 2 horas de esta hora, en este u otro torneo. Elige otra hora u otro estadio.',
     GAME_UMPIRE_BUSY: 'Uno de los árbitros ya tiene un partido a esa hora.',
     GAME_REVISION_CONFLICT:
       'Alguien más cambió este partido mientras lo editabas. Recarga la página para ver cómo quedó.',

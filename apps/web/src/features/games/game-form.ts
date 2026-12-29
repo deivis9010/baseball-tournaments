@@ -1,5 +1,7 @@
 import {
+  BASEBALL_ERROR_CODES,
   type CreateGameRequest,
+  type GameConflictDetails,
   isCalendarDate,
   TIME_OF_DAY_PATTERN,
   type TournamentResponse,
@@ -174,4 +176,31 @@ export function gameProblemText(
     case 'venueId':
       return problems.venueId === undefined ? undefined : t('games.form.problems.venueRequired');
   }
+}
+
+/** An id as the API writes it (a lowercase ObjectId): only such a value goes into a link. */
+const OBJECT_ID = /^[0-9a-f]{24}$/;
+
+/** The codes of a double booking, whose `details` may name the clashing game. */
+const BUSY_CODES: readonly string[] = [BASEBALL_ERROR_CODES.GAME_TEAM_BUSY, BASEBALL_ERROR_CODES.GAME_VENUE_BUSY];
+
+function isObjectId(value: unknown): value is string {
+  return typeof value === 'string' && OBJECT_ID.test(value);
+}
+
+/**
+ * The clashing game of a `409 GAME_TEAM_BUSY` or `409 GAME_VENUE_BUSY`, or `undefined` for any other
+ * error, for one without `details` (the API's last barrier sends none) or with ids that are not
+ * ObjectIds. The details arrive as `unknown` data, so each id is checked before it goes into a link.
+ */
+export function gameConflictOf(error: unknown): GameConflictDetails | undefined {
+  if (!(error instanceof ApiError) || !BUSY_CODES.includes(error.code)) return undefined;
+  const gameId: unknown = error.details?.gameId;
+  const tournamentId: unknown = error.details?.tournamentId;
+  return isObjectId(gameId) && isObjectId(tournamentId) ? { gameId, tournamentId } : undefined;
+}
+
+/** The anchor of a game in the list of its tournament, `game-<id>`. */
+export function gameAnchorId(gameId: string): string {
+  return `game-${gameId}`;
 }

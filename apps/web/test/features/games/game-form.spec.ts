@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../src/core/http/api-error';
 import {
   checkGameForm,
+  gameConflictOf,
   type GameFormValues,
   gameProblemsOf,
   toCreateGameRequest,
@@ -87,6 +88,36 @@ describe('game form', () => {
     expect(gameProblemsOf(outside)).toBeUndefined();
     expect(gameProblemsOf(unknownField)).toBeUndefined();
     expect(gameProblemsOf(new Error('fake'))).toBeUndefined();
+  });
+});
+
+describe('gameConflictOf', () => {
+  const GAME_ID = '665f1c2a9b1e8a00dddd0001';
+  const TOURNAMENT_ID = '665f1c2a9b1e8a00cccc0002';
+
+  it.each(['GAME_TEAM_BUSY', 'GAME_VENUE_BUSY'])('reads the clashing game of %s', (code) => {
+    const error = new ApiError({ status: 409, code, details: { gameId: GAME_ID, tournamentId: TOURNAMENT_ID } });
+
+    expect(gameConflictOf(error)).toEqual({ gameId: GAME_ID, tournamentId: TOURNAMENT_ID });
+  });
+
+  it.each([
+    ['no details', undefined],
+    ['no tournament', { gameId: GAME_ID }],
+    ['an id that is not an ObjectId', { gameId: '../../admin', tournamentId: TOURNAMENT_ID }],
+    ['an id that is not a string', { gameId: 42, tournamentId: TOURNAMENT_ID }],
+    ['an uppercase id', { gameId: GAME_ID.toUpperCase(), tournamentId: TOURNAMENT_ID }],
+  ])('gives nothing for a busy error with %s', (_case, details) => {
+    const error = new ApiError({ status: 409, code: 'GAME_VENUE_BUSY', details });
+
+    expect(gameConflictOf(error)).toBeUndefined();
+  });
+
+  it('gives nothing for another code with the same details, or a thrown value that is not an ApiError', () => {
+    const details = { gameId: GAME_ID, tournamentId: TOURNAMENT_ID };
+
+    expect(gameConflictOf(new ApiError({ status: 409, code: 'VENUE_INACTIVE', details }))).toBeUndefined();
+    expect(gameConflictOf(details)).toBeUndefined();
   });
 });
 

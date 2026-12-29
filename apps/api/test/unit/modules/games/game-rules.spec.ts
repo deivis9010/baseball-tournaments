@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { findGameRuleViolation, type GameSlot } from '../../../../src/modules/games/game-rules';
+import { GAME_MIN_GAP_MINUTES } from '@baseball-tournaments/contracts/baseball';
+import { findGameRuleViolation, gameConflictWindow, type GameSlot } from '../../../../src/modules/games/game-rules';
 
 const TOURNAMENT = { startsOn: '2027-03-01', endsOn: '2027-07-31' };
 const HOME = '665f1c2e8a1b2c3d4e5f6a01';
@@ -30,5 +31,34 @@ describe('findGameRuleViolation', () => {
 
   it('reports the same teams before the date when both rules break', () => {
     expect(findGameRuleViolation(slot({ awayEntryId: HOME, startDate: '2026-01-01' }), TOURNAMENT)).toBe('teamsSame');
+  });
+});
+
+describe('gameConflictWindow', () => {
+  const START = new Date('2027-03-07T16:00:00.000Z');
+
+  it('opens the window GAME_MIN_GAP_MINUTES before and closes it as long after the start', () => {
+    const window = gameConflictWindow(START);
+
+    expect(GAME_MIN_GAP_MINUTES).toBe(120);
+    expect(window).toEqual({
+      after: new Date('2027-03-07T14:00:00.000Z'),
+      before: new Date('2027-03-07T18:00:00.000Z'),
+    });
+  });
+
+  it('crosses midnight and the day in UTC without losing a minute', () => {
+    const window = gameConflictWindow(new Date('2027-08-01T05:30:00.000Z'));
+
+    expect(window.after.toISOString()).toBe('2027-08-01T03:30:00.000Z');
+    expect(window.before.toISOString()).toBe('2027-08-01T07:30:00.000Z');
+  });
+
+  it('does not change the start it receives', () => {
+    const start = new Date(START);
+
+    gameConflictWindow(start);
+
+    expect(start).toEqual(START);
   });
 });

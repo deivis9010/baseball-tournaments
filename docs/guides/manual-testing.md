@@ -668,6 +668,22 @@ Prerequisite: section 0 done, a tournament in `draft` or `active` with at least 
 | Phone view (360 px), keyboard only                                           | Buttons and fields 44 px, no horizontal scroll, focus always visible                                                                                       |
 | Switch to English                                                            | "Games of …", "New game", "Scheduled"                                                                                                                      |
 
+### 4.21 Double booking (B3, PR2, task 5)
+
+Prerequisite: section 4.20 done, with one game at 10:00, and a second tournament in `draft` or
+`active` with two registered teams. Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                                                                                                      | Expected                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" of the first tournament → "Nuevo partido": the same home team, another rival, the same date at 11:00, another venue → "Programar partido" | "Uno de los equipos ya tiene un partido a menos de 2 horas de esta hora. Elige otra hora." with "Ver partido"; the form stays open |
+| "Ver partido"                                                                                                                                             | The 10:00 game of the list gets the focus (and the scroll)                                                                         |
+| "Partidos de …" of the second tournament → "Nuevo partido": the same date, 10:00, the venue of the first game                                             | "El estadio ya tiene un partido a menos de 2 horas de esta hora, en este u otro torneo…" with "Ver partido"                        |
+| "Ver partido"                                                                                                                                             | The games of the first tournament open with the focus on the 10:00 game                                                            |
+| Back in the second tournament, the same game at 13:00 (3 hours later)                                                                                     | "Se programó el partido …"; it saves                                                                                               |
+| A game of the same team exactly 2 hours after (12:00)                                                                                                     | It saves: exactly 120 minutes apart is allowed                                                                                     |
+| In MongoDB, `games`, set the 10:00 game to `status: "postponed"`, then schedule another game at its venue and time                                        | It saves: a postponed game does not keep its slot                                                                                  |
+| Switch to English                                                                                                                                         | "One of the teams already has a game less than 2 hours from this time…", "View game"                                               |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

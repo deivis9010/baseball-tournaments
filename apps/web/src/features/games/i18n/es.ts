@@ -49,6 +49,7 @@ export const gamesEs = {
     save: 'Programar partido',
     saving: 'Programando…',
     cancel: 'Cancelar',
+    viewConflict: 'Ver partido',
   },
   done: 'Se programó el partido {home} vs. {away}.',
 };

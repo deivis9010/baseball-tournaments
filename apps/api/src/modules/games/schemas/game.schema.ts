@@ -74,3 +74,16 @@ export const GameSchema = SchemaFactory.createForClass(Game);
  * domain; `_id` breaks ties between games at the same time, so pages never overlap or skip.
  */
 GameSchema.index({ leagueId: 1, tournamentId: 1, startsAt: 1, _id: 1 });
+
+/**
+ * The last barrier of the venue rule (`docs/domain/rules.md`, scheduling conflicts): two `scheduled`
+ * games of the league never start at the same instant at the same venue. Partial, so a postponed or
+ * cancelled game leaves its slot free. It also serves the service's window query of the venue (the
+ * query repeats `status: 'scheduled'`, so the planner may use a partial index). The gap of
+ * `GAME_MIN_GAP_MINUTES` is checked by the service under the venue lock; this index only catches the
+ * exact same start, for example a writer that forgets the lock.
+ */
+GameSchema.index(
+  { leagueId: 1, venueId: 1, startsAt: 1 },
+  { unique: true, partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
+);

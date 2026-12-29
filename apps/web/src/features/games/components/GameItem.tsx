@@ -3,6 +3,7 @@ import Badge from 'react-bootstrap/Badge';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { hexColorOf } from '../../teams/team-form';
+import { gameAnchorId } from '../game-form';
 import { GAME_STATUS_TEXTS, GAME_STATUS_VARIANTS } from '../game-labels';
 
 export interface GameItemProps {
@@ -31,13 +32,14 @@ function TeamLine({ side, role }: TeamLineProps) {
 /**
  * One game of the list: its league time and status (a badge with text, not color alone), the home and
  * the away team, each with a bar in its primary color, and the venue. The date is the heading of its
- * group, so the item only shows the time.
+ * group, so the item only shows the time. Its id (`game-<id>`) is the target of the "View game" link of a
+ * double booking; `tabIndex={-1}` lets the page move the focus to it without adding it to the Tab order.
  */
 export function GameItem({ game }: GameItemProps) {
   const { t } = useTranslation();
 
   return (
-    <li className="list-group-item py-3">
+    <li id={gameAnchorId(game.id)} tabIndex={-1} className="list-group-item py-3">
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
         <span className="fw-semibold game-time">{game.startTime}</span>
         {/* The space keeps the text readable ("10:00 Programado"); flex hides it. */}{' '}

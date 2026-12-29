@@ -131,8 +131,9 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       "The game date is outside the tournament's dates. Choose another one or extend the tournament.",
     GAME_REASON_REQUIRED: 'Write the reason for the change.',
     GAME_UMPIRES_INVALID: 'Check the umpires: do not repeat any of them.',
-    GAME_TEAM_BUSY: 'One of the teams already has a game at that time.',
-    GAME_VENUE_BUSY: 'The venue already has a game at that time.',
+    GAME_TEAM_BUSY: 'One of the teams already has a game less than 2 hours from this time. Choose another time.',
+    GAME_VENUE_BUSY:
+      'The venue already has a game less than 2 hours from this time, in this or another tournament. Choose another time or venue.',
     GAME_UMPIRE_BUSY: 'One of the umpires already has a game at that time.',
     GAME_REVISION_CONFLICT:
       'Someone else changed this game while you were editing it. Reload the page to see how it is now.',

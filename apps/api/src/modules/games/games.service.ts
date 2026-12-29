@@ -1,8 +1,11 @@
-import { leagueDateTimeToInstant } from '@baseball-tournaments/contracts/baseball';
+import { type GameConflictDetails, leagueDateTimeToInstant } from '@baseball-tournaments/contracts/baseball';
 import { ERROR_CODES, type PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
+import { DuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
+import type { DomainErrorCode } from '../../common/errors/domain-error-codes';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
 import { TransactionRunner } from '../../core/database/transaction-runner';
@@ -14,9 +17,16 @@ import type { TeamEntryView } from '../team-entries/team-entries.types';
 import { TournamentsService } from '../tournaments/tournaments.service';
 import type { VenueRecord } from '../venues/venues.types';
 import { VenuesService } from '../venues/venues.service';
-import { findGameRuleViolation, type GameRuleViolation } from './game-rules';
+import { findGameRuleViolation, gameConflictWindow, type GameRuleViolation } from './game-rules';
 import { GamesRepository } from './games.repository';
-import type { CreateGameInput, GameListFilter, GameRecord, GameView } from './games.types';
+import type {
+  CreateGameData,
+  CreateGameInput,
+  GameConflict,
+  GameListFilter,
+  GameRecord,
+  GameView,
+} from './games.types';
 
 /** `entityType` of the audit log entries this service writes. */
 export const GAME_ENTITY_TYPE = 'game';
@@ -44,9 +54,19 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    GAME_TEAMS_SAME, then 400 GAME_DATE_OUTSIDE_TOURNAMENT.
  * 4. Both entries in this tournament (404 TEAM_ENTRY_NOT_FOUND). The team's `active` flag is not checked:
  *    it applies when the team joins, so a team deactivated later still plays its games.
- * 5. `lockActiveVenue` (404 VENUE_NOT_FOUND, 409 VENUE_INACTIVE), the last read, so the venue stays
- *    locked for the shortest time.
- * 6. Insert, then `game.created` with field names only.
+ * 5. `lockActiveVenue` (404 VENUE_NOT_FOUND, 409 VENUE_INACTIVE), the last lock, so the venue stays
+ *    locked for the shortest time. It increases the venue's `revision`, so game writes at the venue are
+ *    serialized across the tournaments of the league.
+ * 6. Double booking (`docs/domain/rules.md`, scheduling conflicts), only against `scheduled` games and
+ *    within `GAME_MIN_GAP_MINUTES` of the start (`gameConflictWindow`): first the teams, then the venue,
+ *    because a team clash is inside the tournament the board is editing (the more direct fix), and a venue
+ *    clash may be in another tournament. 409 GAME_TEAM_BUSY: either entry plays, on either side, another
+ *    game of the tournament (serialized by the tournament lock). 409 GAME_VENUE_BUSY: the venue has a game
+ *    of the league, in any tournament (serialized by the venue lock). Both send `details` with the
+ *    clashing `gameId` and its `tournamentId`.
+ * 7. Insert, then `game.created` with field names only. The partial unique `{leagueId, venueId, startsAt}`
+ *    index is the last barrier of the venue rule: its duplicate key → 409 GAME_VENUE_BUSY without
+ *    `details` (the failed write aborts the transaction, so the clashing game cannot be read in it).
  */
 @Injectable()
 export class GamesService {
@@ -89,17 +109,18 @@ export class GamesService {
       if (home === undefined || away === undefined) throw teamEntryNotFound();
       const venue = await this.venues.lockActiveVenue(leagueId, input.venueId, session);
       // The stored ids (lowercase), not the body's spelling.
-      const created = await this.repository.create(
-        {
-          leagueId,
-          tournamentId: tournament.id,
-          homeEntryId: home.id,
-          awayEntryId: away.id,
-          venueId: venue.id,
-          startsAt,
-        },
-        session,
-      );
+      const data: CreateGameData = {
+        leagueId,
+        tournamentId: tournament.id,
+        homeEntryId: home.id,
+        awayEntryId: away.id,
+        venueId: venue.id,
+        startsAt,
+      };
+      await this.assertNoConflict(data, session);
+      const created = await this.repository.create(data, session).catch((error: unknown) => {
+        throw isVenueStartTaken(error) ? new AppError(BASEBALL_ERRORS.GAME_VENUE_BUSY, HttpStatus.CONFLICT) : error;
+      });
       await this.auditLog.record(
         {
           action: BASEBALL_AUDIT_ACTIONS.GAME_CREATED,
@@ -143,6 +164,21 @@ export class GamesService {
     const [view] = await this.withReferences(leagueId, tournamentId, [found]);
     if (view === undefined) throw new Error('A game lost its view');
     return view;
+  }
+
+  /** Step 6 of scheduling: 409 GAME_TEAM_BUSY, then 409 GAME_VENUE_BUSY, each with the clashing game. */
+  private async assertNoConflict(data: CreateGameData, session: ClientSession): Promise<void> {
+    const window = gameConflictWindow(data.startsAt);
+    const teamClash = await this.repository.findTeamConflict(
+      data.leagueId,
+      data.tournamentId,
+      [data.homeEntryId, data.awayEntryId],
+      window,
+      session,
+    );
+    if (teamClash !== null) throw busy(BASEBALL_ERRORS.GAME_TEAM_BUSY, teamClash);
+    const venueClash = await this.repository.findVenueConflict(data.leagueId, data.venueId, window, session);
+    if (venueClash !== null) throw busy(BASEBALL_ERRORS.GAME_VENUE_BUSY, venueClash);
   }
 
   private async withReferences(
@@ -195,6 +231,20 @@ function ruleError(violation: GameRuleViolation): AppError {
     case 'dateOutsideTournament':
       return new AppError(BASEBALL_ERRORS.GAME_DATE_OUTSIDE_TOURNAMENT, HttpStatus.BAD_REQUEST);
   }
+}
+
+/**
+ * True for a duplicate key of the partial unique `{leagueId, venueId, startsAt}` index. Any other
+ * duplicate key is not a double booking: it is rethrown as it is (the global filter answers 500).
+ */
+function isVenueStartTaken(error: unknown): boolean {
+  return error instanceof DuplicateKeyError && error.fields.includes('venueId') && error.fields.includes('startsAt');
+}
+
+/** 409 GAME_TEAM_BUSY or GAME_VENUE_BUSY with the clashing game and its tournament. */
+function busy(code: DomainErrorCode, clash: GameConflict): AppError {
+  const details: GameConflictDetails = { gameId: clash.id, tournamentId: clash.tournamentId };
+  return new AppError(code, HttpStatus.CONFLICT, details);
 }
 
 function teamEntryNotFound(): AppError {

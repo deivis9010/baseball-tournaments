@@ -1,3 +1,4 @@
+import { GAME_MIN_GAP_MINUTES } from '@baseball-tournaments/contracts/baseball';
 import type { TournamentRecord } from '../tournaments/tournaments.types';
 
 /** What a game rule needs of the game: its two team entries and its league date. */
@@ -30,4 +31,22 @@ export function findGameRuleViolation(
   // Zero-padded YYYY-MM-DD strings sort as dates, so a string comparison is a date comparison.
   if (game.startDate < tournament.startsOn || game.startDate > tournament.endsOn) return 'dateOutsideTournament';
   return null;
+}
+
+/**
+ * The open interval of starts that clash with a game starting at `startsAt`: a `scheduled` game of the
+ * same team (in the tournament) or venue (in the league) that starts strictly after `after` and strictly
+ * before `before` is a conflict. A start exactly `GAME_MIN_GAP_MINUTES` away is allowed.
+ */
+export interface GameConflictWindow {
+  readonly after: Date;
+  readonly before: Date;
+}
+
+const MS_PER_MINUTE = 60_000;
+
+/** The `GameConflictWindow` of a start: `GAME_MIN_GAP_MINUTES` on each side, both ends excluded. */
+export function gameConflictWindow(startsAt: Date): GameConflictWindow {
+  const gap = GAME_MIN_GAP_MINUTES * MS_PER_MINUTE;
+  return { after: new Date(startsAt.getTime() - gap), before: new Date(startsAt.getTime() + gap) };
 }

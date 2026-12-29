@@ -74,3 +74,9 @@ export interface GameView extends GameRecord {
   readonly away: GameSideView;
   readonly venue: GameVenueView;
 }
+
+/** A `scheduled` game that clashes with a new one: its id and its tournament, for the error details. */
+export interface GameConflict {
+  readonly id: string;
+  readonly tournamentId: string;
+}

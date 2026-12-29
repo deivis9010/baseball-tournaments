@@ -66,7 +66,11 @@ export class GamesController {
   })
   @ApiConflictResponse({
     description:
-      'TOURNAMENT_CLOSED: the tournament is finished or cancelled. VENUE_INACTIVE: the venue is deactivated.',
+      'TOURNAMENT_CLOSED: the tournament is finished or cancelled. VENUE_INACTIVE: the venue is deactivated. ' +
+      'GAME_TEAM_BUSY: either team plays another scheduled game of the tournament less than ' +
+      'GAME_MIN_GAP_MINUTES (120) away. GAME_VENUE_BUSY: the venue has another scheduled game of the league ' +
+      'that close. Both send `details.gameId` and `details.tournamentId` of the clashing game; ' +
+      'GAME_VENUE_BUSY from the unique index of the same venue and start sends no `details`.',
   })
   async create(
     @CurrentOrganizationId() organizationId: string,
