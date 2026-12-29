@@ -131,6 +131,24 @@ export class TeamEntriesService {
     return found;
   }
 
+  /**
+   * The entries of the tournament with these ids, each with its team, for the modules that show both
+   * sides of a game (two queries: entries, then teams). The entries are read with `session` when given;
+   * a missing id, or one of another league or tournament, is left out (the caller decides the error).
+   */
+  async findViews(
+    leagueId: string,
+    tournamentId: string,
+    ids: readonly string[],
+    session?: ClientSession,
+  ): Promise<TeamEntryView[]> {
+    const entries = await this.repository.findByIds(leagueId, tournamentId, [...new Set(ids)], session);
+    if (entries.length === 0) return [];
+    const teams = await this.teams.findByIds(leagueId, [...new Set(entries.map(({ teamId }) => teamId))]);
+    const byId = new Map(teams.map((team) => [team.id, team]));
+    return entries.map((entry) => withTeam(entry, byId.get(entry.teamId)));
+  }
+
   async findById(leagueId: string, tournamentId: string, id: string): Promise<TeamEntryView> {
     await this.tournaments.findById(leagueId, tournamentId);
     const found = await this.repository.findById(leagueId, tournamentId, id);

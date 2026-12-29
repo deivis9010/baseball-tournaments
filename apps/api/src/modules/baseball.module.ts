@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CategoriesModule } from './categories/categories.module';
+import { GamesModule } from './games/games.module';
 import { LeagueModule } from './league/league.module';
 import { PlayersModule } from './players/players.module';
 import { RostersModule } from './rosters/rosters.module';
@@ -8,6 +9,7 @@ import { TeamEntriesModule } from './team-entries/team-entries.module';
 import { TeamManagersModule } from './team-managers/team-managers.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
+import { UmpiresModule } from './umpires/umpires.module';
 import { VenuesModule } from './venues/venues.module';
 
 /**
@@ -21,11 +23,13 @@ import { VenuesModule } from './venues/venues.module';
     SeasonsModule,
     TournamentsModule,
     VenuesModule,
+    UmpiresModule,
     TeamsModule,
     TeamEntriesModule,
     TeamManagersModule,
     PlayersModule,
     RostersModule,
+    GamesModule,
   ],
 })
 export class BaseballModule {}

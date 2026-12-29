@@ -1,7 +1,7 @@
 import type { GeoLocation } from '@baseball-tournaments/contracts/baseball';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
@@ -51,6 +51,19 @@ export class VenuesRepository {
     return found === null ? null : toVenueRecord(found);
   }
 
+  /**
+   * The venues of the league with these ids, in no particular order; a missing id is left out. The `$in`
+   * is wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.
+   */
+  async findByIds(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<VenueRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.venueModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId }, undefined, { session })
+      .lean<VenueStored[]>()
+      .exec();
+    return found.map(toVenueRecord);
+  }
+
   async findPage(leagueId: string, filter: VenueListFilter, request: PageRequest): Promise<Page<VenueRecord>> {
     const query = {
       leagueId,
@@ -94,6 +107,23 @@ export class VenuesRepository {
       throw toDuplicateKeyError(error);
     }
   }
+
+  /**
+   * Only increases `revision` and returns the venue, so the caller's transaction conflicts with any
+   * other transaction that writes this venue (a lock for the rest of the transaction). `timestamps:
+   * false`: a lock is no change of the venue, so `updatedAt` stays.
+   */
+  async bumpRevision(leagueId: string, id: string, session?: ClientSession): Promise<VenueRecord | null> {
+    const updated = await this.venueModel
+      .findOneAndUpdate(
+        { _id: id, leagueId },
+        { $inc: { revision: 1 } },
+        { returnDocument: 'after', timestamps: false, session },
+      )
+      .lean<VenueStored>()
+      .exec();
+    return updated === null ? null : toVenueRecord(updated);
+  }
 }
 
 /**
@@ -121,7 +151,7 @@ function copyLocation(location: GeoLocation): GeoLocation {
   return { latitude: location.latitude, longitude: location.longitude };
 }
 
-/** Copies only the public fields, so no internal key (`_id`...) leaves the repository. */
+/** Copies only the public fields, so no internal key (`_id`, `revision`...) leaves the repository. */
 function toVenueRecord(stored: VenueStored): VenueRecord {
   return {
     id: stored._id.toHexString(),

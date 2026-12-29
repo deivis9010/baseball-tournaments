@@ -1,0 +1,206 @@
+import {
+  BASEBALL_ERROR_CODES,
+  type CreateGameRequest,
+  type GameConflictDetails,
+  isCalendarDate,
+  TIME_OF_DAY_PATTERN,
+  type TournamentResponse,
+} from '@baseball-tournaments/contracts/baseball';
+
+import { ApiError } from '../../core/http/api-error';
+import { WEB_ERROR_CODES } from '../../core/http/error-codes';
+import { isValidationErrorDetails } from '../../core/http/is-validation-error-details';
+import { formatCalendarDate } from '../../core/dates/calendar-date';
+import type { Locale, TranslateFunction } from '../../core/i18n/types';
+
+/** Values of the new game form, as typed: ids from the selects, `YYYY-MM-DD` and `HH:mm` from the inputs. */
+export interface GameFormValues {
+  readonly homeEntryId: string;
+  readonly awayEntryId: string;
+  readonly startDate: string;
+  readonly startTime: string;
+  readonly venueId: string;
+}
+
+export const EMPTY_GAME_FORM: GameFormValues = {
+  homeEntryId: '',
+  awayEntryId: '',
+  startDate: '',
+  startTime: '',
+  venueId: '',
+};
+
+export type GameFormField = keyof GameFormValues;
+
+/** What is wrong with each field, as the form shows it next to the field. */
+export interface GameFormProblems {
+  readonly homeEntryId?: 'required';
+  readonly awayEntryId?: 'required' | 'teamsSame';
+  readonly startDate?: 'required' | 'invalid' | 'outside';
+  readonly startTime?: 'required' | 'invalid';
+  readonly venueId?: 'required';
+}
+
+/** The fields in the order of the form, so the first one with a problem receives the focus. */
+export const GAME_FORM_FIELDS: readonly GameFormField[] = [
+  'homeEntryId',
+  'awayEntryId',
+  'startDate',
+  'startTime',
+  'venueId',
+];
+
+/** The tournament dates the form checks the game date against. */
+export type GameDateRange = Pick<TournamentResponse, 'startsOn' | 'endsOn'>;
+
+function dateProblem(startDate: string, range: GameDateRange): GameFormProblems['startDate'] {
+  if (startDate === '') return 'required';
+  if (!isCalendarDate(startDate)) return 'invalid';
+  // Zero-padded YYYY-MM-DD strings sort as dates.
+  return startDate < range.startsOn || startDate > range.endsOn ? 'outside' : undefined;
+}
+
+function timeProblem(startTime: string): GameFormProblems['startTime'] {
+  if (startTime === '') return 'required';
+  return TIME_OF_DAY_PATTERN.test(startTime) ? undefined : 'invalid';
+}
+
+/**
+ * Checks the form before sending, with the same rules as the API (two different entries, a real date
+ * within the tournament, a time `HH:mm`). Only a convenience: the API checks everything again.
+ */
+export function checkGameForm(values: GameFormValues, range: GameDateRange): GameFormProblems {
+  const awayEntryId =
+    values.awayEntryId === '' ? 'required' : values.awayEntryId === values.homeEntryId ? 'teamsSame' : undefined;
+  const problems: GameFormProblems = {
+    homeEntryId: values.homeEntryId === '' ? 'required' : undefined,
+    awayEntryId,
+    startDate: dateProblem(values.startDate, range),
+    startTime: timeProblem(values.startTime),
+    venueId: values.venueId === '' ? 'required' : undefined,
+  };
+  return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined));
+}
+
+/** Whether the problems block the request. */
+export function hasGameProblems(problems: GameFormProblems): boolean {
+  return GAME_FORM_FIELDS.some((field) => problems[field] !== undefined);
+}
+
+/** Body of the create request: the values as they are (the selects and inputs give the API's formats). */
+export function toCreateGameRequest(values: GameFormValues): CreateGameRequest {
+  return {
+    homeEntryId: values.homeEntryId,
+    awayEntryId: values.awayEntryId,
+    startDate: values.startDate,
+    startTime: values.startTime,
+    venueId: values.venueId,
+  };
+}
+
+function problemOfField(field: GameFormField): GameFormProblems {
+  switch (field) {
+    case 'homeEntryId':
+      return { homeEntryId: 'required' };
+    case 'awayEntryId':
+      return { awayEntryId: 'required' };
+    case 'startDate':
+      return { startDate: 'invalid' };
+    case 'startTime':
+      return { startTime: 'invalid' };
+    case 'venueId':
+      return { venueId: 'required' };
+  }
+}
+
+function isGameFormField(field: string): field is GameFormField {
+  return (GAME_FORM_FIELDS as readonly string[]).includes(field);
+}
+
+/**
+ * The problems the API reports on the fields (`400 VALIDATION_FAILED` with `details.fields`), or
+ * `undefined` when the error is anything else or names no field of the form; then the caller shows it
+ * as a general error (for example `GAME_DATE_OUTSIDE_TOURNAMENT` or `VENUE_INACTIVE`).
+ */
+export function gameProblemsOf(error: unknown): GameFormProblems | undefined {
+  if (
+    !(error instanceof ApiError) ||
+    error.code !== WEB_ERROR_CODES.VALIDATION_FAILED ||
+    !isValidationErrorDetails(error.details)
+  ) {
+    return undefined;
+  }
+  const problems = error.details.fields
+    .map(({ field }) => field)
+    .filter(isGameFormField)
+    .reduce<GameFormProblems>((all, field) => ({ ...all, ...problemOfField(field) }), {});
+  return hasGameProblems(problems) ? problems : undefined;
+}
+
+/** Text of the problem of one field, with the tournament dates; `undefined` without a problem. */
+export function gameProblemText(
+  problems: GameFormProblems,
+  field: GameFormField,
+  range: GameDateRange,
+  t: TranslateFunction,
+  locale: Locale,
+): string | undefined {
+  switch (field) {
+    case 'homeEntryId':
+      return problems.homeEntryId === undefined ? undefined : t('games.form.problems.homeRequired');
+    case 'awayEntryId':
+      if (problems.awayEntryId === undefined) return undefined;
+      return problems.awayEntryId === 'teamsSame'
+        ? t('games.form.problems.teamsSame')
+        : t('games.form.problems.awayRequired');
+    case 'startDate':
+      switch (problems.startDate) {
+        case undefined:
+          return undefined;
+        case 'required':
+          return t('games.form.problems.dateRequired');
+        case 'invalid':
+          return t('games.form.problems.dateInvalid');
+        case 'outside':
+          return t('games.form.problems.dateOutside', {
+            startsOn: formatCalendarDate(range.startsOn, locale),
+            endsOn: formatCalendarDate(range.endsOn, locale),
+          });
+      }
+      return undefined;
+    case 'startTime':
+      if (problems.startTime === undefined) return undefined;
+      return problems.startTime === 'required'
+        ? t('games.form.problems.timeRequired')
+        : t('games.form.problems.timeInvalid');
+    case 'venueId':
+      return problems.venueId === undefined ? undefined : t('games.form.problems.venueRequired');
+  }
+}
+
+/** An id as the API writes it (a lowercase ObjectId): only such a value goes into a link. */
+const OBJECT_ID = /^[0-9a-f]{24}$/;
+
+/** The codes of a double booking, whose `details` may name the clashing game. */
+const BUSY_CODES: readonly string[] = [BASEBALL_ERROR_CODES.GAME_TEAM_BUSY, BASEBALL_ERROR_CODES.GAME_VENUE_BUSY];
+
+function isObjectId(value: unknown): value is string {
+  return typeof value === 'string' && OBJECT_ID.test(value);
+}
+
+/**
+ * The clashing game of a `409 GAME_TEAM_BUSY` or `409 GAME_VENUE_BUSY`, or `undefined` for any other
+ * error, for one without `details` (the API's last barrier sends none) or with ids that are not
+ * ObjectIds. The details arrive as `unknown` data, so each id is checked before it goes into a link.
+ */
+export function gameConflictOf(error: unknown): GameConflictDetails | undefined {
+  if (!(error instanceof ApiError) || !BUSY_CODES.includes(error.code)) return undefined;
+  const gameId: unknown = error.details?.gameId;
+  const tournamentId: unknown = error.details?.tournamentId;
+  return isObjectId(gameId) && isObjectId(tournamentId) ? { gameId, tournamentId } : undefined;
+}
+
+/** The anchor of a game in the list of its tournament, `game-<id>`. */
+export function gameAnchorId(gameId: string): string {
+  return `game-${gameId}`;
+}

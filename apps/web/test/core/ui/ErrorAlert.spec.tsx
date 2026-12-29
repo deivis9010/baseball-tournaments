@@ -131,6 +131,19 @@ describe('ErrorAlert', () => {
     expect(alert).toHaveTextContent(messages.es.errors.UNKNOWN);
   });
 
+  it('shows extra content after the text and before the reference', () => {
+    const error = new ApiError({ status: 500, code: 'INTERNAL_ERROR', requestId: 'req-extra-1' });
+    renderWithProviders(
+      <ErrorAlert error={error}>
+        <p>Fake extra help</p>
+      </ErrorAlert>,
+    );
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent(`${messages.es.errors.INTERNAL_ERROR}Fake extra helpReferencia: req-extra-1`);
+  });
+
   it('shows the domain text when the provider is given directly', () => {
     render(
       <I18nProvider messages={messages} initialLocale="en">

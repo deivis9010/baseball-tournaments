@@ -29,7 +29,7 @@ const CREATED_AT = new Date('2026-01-15T10:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
-type RepositoryPort = Pick<VenuesRepository, 'create' | 'findById' | 'findPage' | 'update'>;
+type RepositoryPort = Pick<VenuesRepository, 'create' | 'findById' | 'findPage' | 'update' | 'bumpRevision'>;
 
 function buildRecord(overrides: Partial<VenueRecord> = {}): VenueRecord {
   return {
@@ -63,6 +63,9 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
           ...(patch.active === undefined ? {} : { active: patch.active }),
         }),
       ),
+    ),
+    bumpRevision: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) =>
+      Promise.resolve<VenueRecord | null>(buildRecord()),
     ),
   };
 }
@@ -321,6 +324,38 @@ describe('VenuesService', () => {
 
       expect(error).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
       expect(repository.findById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lockActiveVenue', () => {
+    it('increases the revision with the session and returns an active venue of the league', async () => {
+      const locked = await service.lockActiveVenue(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
+
+      expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
+      expect(locked).toEqual(buildRecord());
+    });
+
+    it('answers 409 VENUE_INACTIVE for an inactive venue', async () => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ active: false }));
+
+      const error = await errorOf(service.lockActiveVenue(LEAGUE_ID, VENUE_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'VENUE_INACTIVE', status: 409 });
+    });
+
+    it('answers 404 VENUE_NOT_FOUND for a missing venue or one of another league', async () => {
+      repository.bumpRevision.mockResolvedValue(null);
+
+      const error = await errorOf(service.lockActiveVenue(LEAGUE_ID, VENUE_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'VENUE_NOT_FOUND', status: 404 });
+    });
+
+    it('answers 404 VENUE_NOT_FOUND for an invalid id without querying', async () => {
+      const error = await errorOf(service.lockActiveVenue(LEAGUE_ID, 'fake-id', FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'VENUE_NOT_FOUND', status: 404 });
+      expect(repository.bumpRevision).not.toHaveBeenCalled();
     });
   });
 });

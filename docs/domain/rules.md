@@ -239,6 +239,30 @@ games behind. Tie-breakers: pending with the league.
   `active` tournament, and only while they are active (`TEAM_INACTIVE`). A team deactivated after it
   joined keeps its entry: the check applies when it joins, not afterwards.
 
+## Scheduling conflicts [D]
+
+A new game is checked against the `scheduled` games only: a `postponed` or `cancelled` game never
+blocks its old slot. Two starts clash when they are less than `GAME_MIN_GAP_MINUTES` (120) apart;
+exactly 120 minutes apart is allowed.
+
+1. **Same team** (`409 GAME_TEAM_BUSY`): inside the tournament, neither team entry may play, home or
+   away, another game that starts less than 120 minutes before or after.
+2. **Same venue** (`409 GAME_VENUE_BUSY`): across every tournament of the league, the venue may not
+   have another game that starts less than 120 minutes before or after. Another league's games do not
+   count (venues belong to one league).
+
+The team rule is checked before the venue rule: a team clash is inside the tournament the board is
+editing, and a venue clash may be in another tournament. Both answers carry `details.gameId` and
+`details.tournamentId` of the clashing game, so the web links to it ("Ver partido"). Concurrent writes
+are serialized by the tournament lock (teams) and the venue lock (venue, across tournaments); a partial
+unique index on `{leagueId, venueId, startsAt}` of `scheduled` games is the last barrier for the exact
+same start, and its duplicate key also answers `GAME_VENUE_BUSY` (without `details`).
+
+- [P] The 120-minute slot is an assumption to confirm with the league; it may become a tournament
+  setting.
+- Not enforced in B3, deferred: the same club (`teamId`) in two tournaments at the same time; a scorer
+  booked for two games at once; non-blocking warnings such as "this team already plays this day".
+
 ## Schedule generation
 
 **[D]** The system generates the games: at least round robin with a number of rounds, and by groups.

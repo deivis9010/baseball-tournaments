@@ -36,7 +36,13 @@ import {
   toUpdateTournamentRequest,
   tournamentFormValuesOf,
 } from '../tournament-form';
-import { defaultSeasonId, openSeasons, tournamentSettingsPath, tournamentTeamsPath } from '../tournament-labels';
+import {
+  defaultSeasonId,
+  openSeasons,
+  tournamentGamesPath,
+  tournamentSettingsPath,
+  tournamentTeamsPath,
+} from '../tournament-labels';
 import {
   changeTournamentStatus,
   createTournament,
@@ -330,6 +336,7 @@ function TournamentList({ seasons, categories, title }: TournamentListProps) {
                   categoryName={categoryNames.get(tournament.categoryId)}
                   settingsPath={tournamentSettingsPath(league.id, tournament.id)}
                   teamsPath={tournamentTeamsPath(league.id, tournament.id)}
+                  gamesPath={tournamentGamesPath(league.id, tournament.id)}
                   actions={canWrite ? itemActions(tournament) : undefined}
                 />
               ))}

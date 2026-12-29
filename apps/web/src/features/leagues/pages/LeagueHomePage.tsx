@@ -18,6 +18,7 @@ const SECTION_ICONS: Readonly<Record<LeagueSection, ActionIconName>> = {
   seasons: 'seasons',
   tournaments: 'tournaments',
   venues: 'venues',
+  umpires: 'umpires',
   teams: 'teams',
   players: 'players',
 };

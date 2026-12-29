@@ -44,10 +44,18 @@ export const TOURNAMENT_ERROR_CODES = {
   TOURNAMENT_HAS_TEAMS: 'TOURNAMENT_HAS_TEAMS',
 } as const;
 
-/** Codes of venues. */
+/** Codes of venues. `VENUE_INACTIVE`: a deactivated venue cannot host a new game. */
 export const VENUE_ERROR_CODES = {
   VENUE_NOT_FOUND: 'VENUE_NOT_FOUND',
   VENUE_NAME_TAKEN: 'VENUE_NAME_TAKEN',
+  VENUE_INACTIVE: 'VENUE_INACTIVE',
+} as const;
+
+/** Codes of the league's umpire catalog. `UMPIRE_INACTIVE`: a deactivated umpire cannot be assigned to a game. */
+export const UMPIRE_ERROR_CODES = {
+  UMPIRE_NOT_FOUND: 'UMPIRE_NOT_FOUND',
+  UMPIRE_NAME_TAKEN: 'UMPIRE_NAME_TAKEN',
+  UMPIRE_INACTIVE: 'UMPIRE_INACTIVE',
 } as const;
 
 /** Codes of teams. `TEAM_INACTIVE`: a deactivated team cannot be registered in a tournament. */
@@ -109,16 +117,41 @@ export const ROSTER_ERROR_CODES = {
   ROSTER_CURP_REQUIRED: 'ROSTER_CURP_REQUIRED',
 } as const;
 
+/**
+ * Codes of games. `GAME_TEAMS_SAME`: home and away are the same team entry.
+ * `GAME_DATE_OUTSIDE_TOURNAMENT`: the league date of the game is before `startsOn` or after `endsOn` of
+ * the tournament. `GAME_REASON_REQUIRED`: the change needs a reason. `GAME_UMPIRES_INVALID`: the umpire
+ * list repeats an umpire or is too long. `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`: a team,
+ * the venue or an umpire already has a game at that time. `GAME_REVISION_CONFLICT`: the game changed
+ * after the revision the change is based on. `GAME_STATUS_TRANSITION_INVALID`: the game cannot move to
+ * that status. `GAME_CANCELLED`: a cancelled game no longer changes.
+ */
+export const GAME_ERROR_CODES = {
+  GAME_NOT_FOUND: 'GAME_NOT_FOUND',
+  GAME_TEAMS_SAME: 'GAME_TEAMS_SAME',
+  GAME_DATE_OUTSIDE_TOURNAMENT: 'GAME_DATE_OUTSIDE_TOURNAMENT',
+  GAME_REASON_REQUIRED: 'GAME_REASON_REQUIRED',
+  GAME_UMPIRES_INVALID: 'GAME_UMPIRES_INVALID',
+  GAME_TEAM_BUSY: 'GAME_TEAM_BUSY',
+  GAME_VENUE_BUSY: 'GAME_VENUE_BUSY',
+  GAME_UMPIRE_BUSY: 'GAME_UMPIRE_BUSY',
+  GAME_REVISION_CONFLICT: 'GAME_REVISION_CONFLICT',
+  GAME_STATUS_TRANSITION_INVALID: 'GAME_STATUS_TRANSITION_INVALID',
+  GAME_CANCELLED: 'GAME_CANCELLED',
+} as const;
+
 /** Every error code of the baseball domain, grouped by area above. */
 export const BASEBALL_ERROR_CODES = {
   ...CATEGORY_ERROR_CODES,
   ...SEASON_ERROR_CODES,
   ...TOURNAMENT_ERROR_CODES,
   ...VENUE_ERROR_CODES,
+  ...UMPIRE_ERROR_CODES,
   ...TEAM_ERROR_CODES,
   ...TEAM_ENTRY_ERROR_CODES,
   ...PLAYER_ERROR_CODES,
   ...ROSTER_ERROR_CODES,
+  ...GAME_ERROR_CODES,
 } as const;
 
 export type BaseballErrorCode = (typeof BASEBALL_ERROR_CODES)[keyof typeof BASEBALL_ERROR_CODES];

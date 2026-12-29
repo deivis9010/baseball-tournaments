@@ -8,6 +8,7 @@ import {
   TEAM_ENTRY_STATUSES,
   TEAM_LIMITS,
   TOURNAMENT_LIMITS,
+  UMPIRE_LIMITS,
   VENUE_LIMITS,
   SPORTS,
   type CategoryResponse,
@@ -23,11 +24,13 @@ import {
   type TeamEntryStatus,
   type TeamResponse,
   type TournamentResponse,
+  type UmpireResponse,
   type UpdateCategoryRequest,
   type UpdatePlayerRequest,
   type UpdateSeasonRequest,
   type UpdateTeamRequest,
   type UpdateTournamentRequest,
+  type UpdateUmpireRequest,
   type UpdateVenueRequest,
   type VenueResponse,
 } from '../../src/baseball/index.js';
@@ -88,6 +91,10 @@ describe('text limits', () => {
     });
   });
 
+  it('limits umpire names to 1-80 characters', () => {
+    expect(UMPIRE_LIMITS).toEqual({ name: { minLength: 1, maxLength: 80 } });
+  });
+
   it('limits team names to 1-60 characters', () => {
     expect(TEAM_LIMITS).toEqual({ name: { minLength: 1, maxLength: 60 } });
   });
@@ -107,6 +114,7 @@ describe('entity shapes', () => {
     expectTypeOf<SeasonResponse>().toExtend<LeagueRecord>();
     expectTypeOf<TournamentResponse>().toExtend<LeagueRecord>();
     expectTypeOf<VenueResponse>().toExtend<LeagueRecord>();
+    expectTypeOf<UmpireResponse>().toExtend<LeagueRecord>();
     expectTypeOf<TeamResponse>().toExtend<LeagueRecord>();
     expectTypeOf<PlayerResponse>().toExtend<LeagueRecord>();
   });
@@ -130,9 +138,10 @@ describe('entity shapes', () => {
     expectTypeOf<UpdateTournamentRequest>().toHaveProperty('startsOn');
   });
 
-  it('deactivates categories, venues and teams through their update', () => {
+  it('deactivates categories, venues, umpires and teams through their update', () => {
     expectTypeOf<UpdateCategoryRequest['active']>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<UpdateVenueRequest['active']>().toEqualTypeOf<boolean | undefined>();
+    expectTypeOf<UpdateUmpireRequest['active']>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<UpdateTeamRequest['active']>().toEqualTypeOf<boolean | undefined>();
   });
 

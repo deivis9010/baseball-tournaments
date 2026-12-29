@@ -3,6 +3,7 @@ import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
+import { gamesEs } from '../features/games/i18n/es';
 import { leagueRolesEs } from '../features/league-roles/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
@@ -12,6 +13,7 @@ import { teamEntriesEs } from '../features/team-entries/i18n/es';
 import { teamManagersEs } from '../features/team-managers/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
+import { umpiresEs } from '../features/umpires/i18n/es';
 import { venuesEs } from '../features/venues/i18n/es';
 
 /**
@@ -58,8 +60,10 @@ export const es = mergeMessages(coreEs, {
   seasons: seasonsEs,
   tournaments: tournamentsEs,
   venues: venuesEs,
+  umpires: umpiresEs,
   teams: teamsEs,
   teamEntries: teamEntriesEs,
+  games: gamesEs,
   teamManagers: teamManagersEs,
   players: playersEs,
   rosters: rostersEs,
@@ -96,6 +100,10 @@ export const es = mergeMessages(coreEs, {
     TOURNAMENT_HAS_TEAMS: 'El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo.',
     VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
     VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
+    VENUE_INACTIVE: 'El estadio está desactivado. Reactívalo en Estadios o elige otro.',
+    UMPIRE_NOT_FOUND: 'No encontramos al árbitro en esta liga.',
+    UMPIRE_NAME_TAKEN: 'Ya existe un árbitro con ese nombre. Elige otro.',
+    UMPIRE_INACTIVE: 'El árbitro está desactivado. Reactívalo en Árbitros para asignarlo.',
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',
@@ -125,6 +133,20 @@ export const es = mergeMessages(coreEs, {
     ROSTER_STATUS_TRANSITION_INVALID:
       'Este jugador ya cambió de estado en la nómina (resuelto o dado de baja). Recarga la nómina para ver cómo quedó.',
     ROSTER_CURP_REQUIRED: 'El jugador no tiene CURP: agrégala o escribe el motivo de la excepción para aprobarlo.',
+    GAME_NOT_FOUND: 'No encontramos el partido en este torneo.',
+    GAME_TEAMS_SAME: 'Un equipo no puede jugar contra sí mismo. Elige dos equipos distintos.',
+    GAME_DATE_OUTSIDE_TOURNAMENT:
+      'La fecha del partido está fuera de las fechas del torneo. Elige otra o amplía el torneo.',
+    GAME_REASON_REQUIRED: 'Escribe el motivo del cambio.',
+    GAME_UMPIRES_INVALID: 'Revisa los árbitros: no repitas a ninguno.',
+    GAME_TEAM_BUSY: 'Uno de los equipos ya tiene un partido a menos de 2 horas de esta hora. Elige otra hora.',
+    GAME_VENUE_BUSY:
+      'El estadio ya tiene un partido a menos de 2 horas de esta hora, en este u otro torneo. Elige otra hora u otro estadio.',
+    GAME_UMPIRE_BUSY: 'Uno de los árbitros ya tiene un partido a esa hora.',
+    GAME_REVISION_CONFLICT:
+      'Alguien más cambió este partido mientras lo editabas. Recarga la página para ver cómo quedó.',
+    GAME_STATUS_TRANSITION_INVALID: 'El partido no puede pasar a ese estado. Recarga la página y revisa su estado.',
+    GAME_CANCELLED: 'El partido está cancelado y ya no acepta cambios.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

@@ -4,6 +4,7 @@ import {
   defaultSeasonId,
   nextTournamentStatuses,
   openSeasons,
+  tournamentGamesPath,
   tournamentSettingsPath,
   tournamentTeamsPath,
 } from '../../../src/features/tournaments/tournament-labels';
@@ -28,6 +29,10 @@ describe('tournament labels', () => {
 
   it('builds the address of the teams screen with encoded ids', () => {
     expect(tournamentTeamsPath('league', 'a/b')).toBe('/admin/leagues/league/tournaments/a%2Fb/teams');
+  });
+
+  it('builds the address of the games screen with encoded ids', () => {
+    expect(tournamentGamesPath('league', 'a/b')).toBe('/admin/leagues/league/tournaments/a%2Fb/games');
   });
 
   it('offers only the seasons that are not finished', () => {

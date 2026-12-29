@@ -1,0 +1,296 @@
+import type { GameConflictDetails, TeamEntryResponse, VenueResponse } from '@baseball-tournaments/contracts/baseball';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { RefObject, SubmitEvent } from 'react';
+import Form from 'react-bootstrap/Form';
+import { Link } from 'react-router';
+
+import { formatCalendarDate } from '../../../core/dates/calendar-date';
+import { useTranslation } from '../../../core/i18n/use-translation';
+import { ActionButton } from '../../../core/ui/ActionButton';
+import { ErrorAlert } from '../../../core/ui/ErrorAlert';
+import {
+  checkGameForm,
+  EMPTY_GAME_FORM,
+  gameConflictOf,
+  GAME_FORM_FIELDS,
+  type GameDateRange,
+  type GameFormField,
+  type GameFormProblems,
+  type GameFormValues,
+  gameProblemsOf,
+  gameProblemText,
+  hasGameProblems,
+} from '../game-form';
+
+export interface GameFormProps {
+  /** The team entries of the tournament, in the order to show. */
+  entries: readonly TeamEntryResponse[];
+  /** The active venues of the league, in the order to show. */
+  venues: readonly VenueResponse[];
+  /** The tournament's dates: the game date must be between them. */
+  range: GameDateRange;
+  /**
+   * Sends the checked values. A rejection is shown: a field the API reports next to it, anything else
+   * (for example `GAME_DATE_OUTSIDE_TOURNAMENT` or `VENUE_INACTIVE`) above the form.
+   */
+  onSubmit: (values: GameFormValues) => Promise<void>;
+  onCancel: () => void;
+  /**
+   * Where the "View game" link of a double booking (`GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`) leads: the list of
+   * the clashing game's tournament, at the game. Without the clashing game in the error, no link.
+   */
+  conflictPath: (conflict: GameConflictDetails) => string;
+}
+
+const NO_PROBLEMS: GameFormProblems = {};
+
+type FieldElement = HTMLInputElement | HTMLSelectElement;
+
+/**
+ * Form to schedule a game: home and away teams (the team chosen on one side is disabled on the other),
+ * the league date (`type="date"`, limited to the tournament) and time (`type="time"`), and an active
+ * venue. The rules are checked before sending; a problem is shown in text next to its field and the
+ * first field with a problem receives the focus. Without two teams or an active venue it says why and
+ * offers only "cancel". Its heading receives the focus when it opens; a second fast click does not send
+ * twice. A double booking says which rule it breaks and, when the API names the clashing game, links to it
+ * inside the alert (the alert keeps the focus; the link is the next stop of the Tab order).
+ */
+export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictPath }: GameFormProps) {
+  const { t, locale } = useTranslation();
+  const [values, setValues] = useState<GameFormValues>(EMPTY_GAME_FORM);
+  const [problems, setProblems] = useState(NO_PROBLEMS);
+  const [error, setError] = useState<unknown>(null);
+  const [submitting, setSubmitting] = useState(false);
+  // State updates only show on the next render; the ref stops a second fast click at once.
+  const submittingRef = useRef(false);
+
+  const id = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const homeRef = useRef<HTMLSelectElement>(null);
+  const awayRef = useRef<HTMLSelectElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
+  const venueRef = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (error !== null) {
+      errorRef.current?.focus();
+    }
+  }, [error]);
+
+  function focusFirstProblem(found: GameFormProblems) {
+    const refs: Readonly<Record<GameFormField, RefObject<FieldElement | null>>> = {
+      homeEntryId: homeRef,
+      awayEntryId: awayRef,
+      startDate: dateRef,
+      startTime: timeRef,
+      venueId: venueRef,
+    };
+    const first = GAME_FORM_FIELDS.find((field) => found[field] !== undefined);
+    if (first !== undefined) {
+      refs[first].current?.focus();
+    }
+  }
+
+  function change(field: GameFormField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+    setProblems((current) => ({ ...current, [field]: undefined }));
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submittingRef.current) {
+      return;
+    }
+    const checked = checkGameForm(values, range);
+    setProblems(checked);
+    if (hasGameProblems(checked)) {
+      focusFirstProblem(checked);
+      return;
+    }
+    setError(null);
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onSubmit(values);
+    } catch (caught: unknown) {
+      const reported = gameProblemsOf(caught);
+      if (reported === undefined) {
+        setError(caught);
+      } else {
+        setProblems(reported);
+        focusFirstProblem(reported);
+      }
+      // Only on failure: on success the parent closes the form.
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  /** The id, invalid state and description of a field, with its help text and its problem. */
+  function fieldProps(field: GameFormField) {
+    const text = gameProblemText(problems, field, range, t, locale);
+    const helpId = `${id}-${field}-help`;
+    const errorId = `${id}-${field}-error`;
+    return {
+      text,
+      helpId,
+      errorId,
+      control: {
+        size: 'lg' as const,
+        isInvalid: text !== undefined,
+        'aria-invalid': text !== undefined,
+        'aria-describedby': text === undefined ? helpId : `${errorId} ${helpId}`,
+      },
+    };
+  }
+
+  function teamSelect(
+    field: 'homeEntryId' | 'awayEntryId',
+    label: string,
+    otherId: string,
+    ref: RefObject<HTMLSelectElement | null>,
+  ) {
+    const props = fieldProps(field);
+    return (
+      <Form.Group className="mb-3" controlId={`${id}-${field}`}>
+        <Form.Label>{label}</Form.Label>
+        <Form.Select
+          {...props.control}
+          ref={ref}
+          value={values[field]}
+          onChange={(event) => {
+            change(field, event.target.value);
+          }}
+        >
+          <option value="">{t('games.form.chooseTeam')}</option>
+          {entries.map((entry) => (
+            <option key={entry.id} value={entry.id} disabled={entry.id === otherId}>
+              {entry.team.name}
+            </option>
+          ))}
+        </Form.Select>
+        <Form.Control.Feedback type="invalid" id={props.errorId}>
+          {props.text}
+        </Form.Control.Feedback>
+        <Form.Text id={props.helpId}>{t('games.form.teamsHelp')}</Form.Text>
+      </Form.Group>
+    );
+  }
+
+  const blocker =
+    entries.length < 2 ? t('games.form.notEnoughTeams') : venues.length === 0 ? t('games.form.noVenues') : undefined;
+  const date = fieldProps('startDate');
+  const time = fieldProps('startTime');
+  const venue = fieldProps('venueId');
+  const conflict = gameConflictOf(error);
+
+  return (
+    <section aria-labelledby={`${id}-title`} className="mb-4">
+      <h2 id={`${id}-title`} ref={headingRef} tabIndex={-1}>
+        {t('games.form.title')}
+      </h2>
+      {/* The summary receives the focus after a failed save; -1 keeps it out of the Tab order. */}
+      <div ref={errorRef} tabIndex={-1}>
+        {error !== null ? (
+          <ErrorAlert error={error}>
+            {conflict === undefined ? null : (
+              <p className="mb-0 mt-2">
+                <Link to={conflictPath(conflict)} className="alert-link d-inline-block py-2">
+                  {t('games.form.viewConflict')}
+                </Link>
+              </p>
+            )}
+          </ErrorAlert>
+        ) : null}
+      </div>
+      {blocker === undefined ? (
+        <Form noValidate onSubmit={(event) => void handleSubmit(event)}>
+          {teamSelect('homeEntryId', t('games.form.home'), values.awayEntryId, homeRef)}
+          {teamSelect('awayEntryId', t('games.form.away'), values.homeEntryId, awayRef)}
+          <Form.Group className="mb-3" controlId={`${id}-startDate`}>
+            <Form.Label>{t('games.form.date')}</Form.Label>
+            <Form.Control
+              {...date.control}
+              ref={dateRef}
+              type="date"
+              min={range.startsOn}
+              max={range.endsOn}
+              value={values.startDate}
+              onChange={(event) => {
+                change('startDate', event.target.value);
+              }}
+            />
+            <Form.Control.Feedback type="invalid" id={date.errorId}>
+              {date.text}
+            </Form.Control.Feedback>
+            <Form.Text id={date.helpId}>
+              {t('games.form.dateHelp', {
+                startsOn: formatCalendarDate(range.startsOn, locale),
+                endsOn: formatCalendarDate(range.endsOn, locale),
+              })}
+            </Form.Text>
+          </Form.Group>
+          <Form.Group className="mb-3" controlId={`${id}-startTime`}>
+            <Form.Label>{t('games.form.time')}</Form.Label>
+            <Form.Control
+              {...time.control}
+              ref={timeRef}
+              type="time"
+              value={values.startTime}
+              onChange={(event) => {
+                change('startTime', event.target.value);
+              }}
+            />
+            <Form.Control.Feedback type="invalid" id={time.errorId}>
+              {time.text}
+            </Form.Control.Feedback>
+            <Form.Text id={time.helpId}>{t('games.form.timeHelp')}</Form.Text>
+          </Form.Group>
+          <Form.Group className="mb-3" controlId={`${id}-venueId`}>
+            <Form.Label>{t('games.form.venue')}</Form.Label>
+            <Form.Select
+              {...venue.control}
+              ref={venueRef}
+              value={values.venueId}
+              onChange={(event) => {
+                change('venueId', event.target.value);
+              }}
+            >
+              <option value="">{t('games.form.chooseVenue')}</option>
+              {venues.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </Form.Select>
+            <Form.Control.Feedback type="invalid" id={venue.errorId}>
+              {venue.text}
+            </Form.Control.Feedback>
+            <Form.Text id={venue.helpId}>{t('games.form.venueHelp')}</Form.Text>
+          </Form.Group>
+          <div className="action-group">
+            <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
+              {submitting ? t('games.form.saving') : t('games.form.save')}
+            </ActionButton>
+            <ActionButton icon="close" type="button" onClick={onCancel} disabled={submitting}>
+              {t('games.form.cancel')}
+            </ActionButton>
+          </div>
+        </Form>
+      ) : (
+        <>
+          <p>{blocker}</p>
+          <ActionButton icon="close" type="button" onClick={onCancel}>
+            {t('games.form.cancel')}
+          </ActionButton>
+        </>
+      )}
+    </section>
+  );
+}

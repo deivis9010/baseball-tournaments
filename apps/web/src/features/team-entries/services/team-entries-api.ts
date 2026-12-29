@@ -19,7 +19,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const ENTRY_STATUSES: readonly unknown[] = Object.values(TEAM_ENTRY_STATUSES);
 
 /** Narrows an untrusted value to the team of an entry. The hex format is checked again where a color is drawn. */
-function isTeamEntryTeam(value: unknown): value is TeamEntryTeam {
+export function isTeamEntryTeam(value: unknown): value is TeamEntryTeam {
   if (!isRecord(value) || !isRecord(value.colors)) {
     return false;
   }

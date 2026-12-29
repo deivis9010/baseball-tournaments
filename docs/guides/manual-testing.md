@@ -628,6 +628,62 @@ names such as "Fake Liga Norte".
 | Phone view (360 px), keyboard only                          | Buttons and fields 44 px, no horizontal scroll, focus always visible                               |
 | Switch to English                                           | "Leagues", "New league", "Identifier"                                                              |
 
+### 4.19 Umpires (B3, PR2, task 3)
+
+Prerequisite: section 0 done. Sign in as `board@example.com`. Use only invented names such as
+"Fake Umpire Uno".
+
+| Step                                                       | Expected                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open the league → "Árbitros"                               | The "Árbitros" card with its icon; the list or "No hay árbitros que mostrar."                  |
+| "Nuevo árbitro"                                            | Only a "Nombre" field, with the hint "Solo el nombre; sin teléfono ni datos personales…"       |
+| "Guardar" with the name empty                              | "Escribe el nombre del árbitro." under "Nombre", which gets the focus; nothing is sent         |
+| Name "Fake Umpire Uno", "Guardar"                          | "Se creó el árbitro «Fake Umpire Uno»." receives the focus; the list shows it                  |
+| "Nuevo árbitro" "FAKE UMPIRE UNO", "Guardar"               | "Ya existe un árbitro con ese nombre. Elige otro."; the form keeps the text                    |
+| "Editar" on "Fake Umpire Uno", rename to "Fake Umpire Dos" | "Se guardó el árbitro «Fake Umpire Dos»."                                                      |
+| "Desactivar"                                               | "Se desactivó …"; the item says "Inactivo"; with "Mostrar: Inactivos" it is listed             |
+| "Reactivar"                                                | "Se reactivó …"; with "Mostrar: Activos" it is listed again                                    |
+| In MongoDB, `auditLogs`                                    | `umpire.created`, `umpire.updated`, `umpire.deactivated`, `umpire.activated`, field names only |
+| Sign in as the `scorer` account and open "Árbitros"        | The list with the read-only text and no buttons                                                |
+| Phone view (360 px), keyboard only                         | Buttons and fields 44 px, no horizontal scroll, focus always visible                           |
+| Switch to English                                          | "Umpires", "New umpire", "Inactive"                                                            |
+
+### 4.20 Games (B3, PR2, task 4)
+
+Prerequisite: section 0 done, a tournament in `draft` or `active` with at least two registered teams
+(section 4 teams) and an active venue. Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                         | Expected                                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Torneos" → "Partidos de …" on the tournament                                | "Partidos de …" with "Aún no hay partidos programados en este torneo. Programa el primero."                                                                |
+| "Nuevo partido"                                                              | "Equipo local", "Equipo visitante", "Fecha", "Hora" and "Estadio"; the heading gets the focus                                                              |
+| Pick a home team                                                             | That team is disabled in "Equipo visitante" (it cannot be picked twice)                                                                                    |
+| "Estadio"                                                                    | Only the active venues of the league                                                                                                                       |
+| A date inside the tournament, 10:00, an active venue → "Programar partido"   | "Se programó el partido … vs. …"; the list shows the date as a heading and the game at 10:00, "Programado", both teams with their color bars and the venue |
+| "Nuevo partido" with a date outside the tournament → "Programar partido"     | "La fecha debe estar entre el … y el …" under "Fecha", which gets the focus; nothing is sent                                                               |
+| Open the form, deactivate the chosen venue in another tab ("Estadios"), save | "El estadio está desactivado. Reactívalo en Estadios o elige otro."; the form stays open                                                                   |
+| In MongoDB, `games`                                                          | `startsAt` is the time in UTC (10:00 in Mérida → 16:00 UTC), `status: scheduled`, `revision: 1`                                                            |
+| In MongoDB, `auditLogs`                                                      | `game.created` with field names only                                                                                                                       |
+| Sign in as a `manager` (or the `scorer`) account and open "Partidos de …"    | The list with the read-only text and no "Nuevo partido" button                                                                                             |
+| Phone view (360 px), keyboard only                                           | Buttons and fields 44 px, no horizontal scroll, focus always visible                                                                                       |
+| Switch to English                                                            | "Games of …", "New game", "Scheduled"                                                                                                                      |
+
+### 4.21 Double booking (B3, PR2, task 5)
+
+Prerequisite: section 4.20 done, with one game at 10:00, and a second tournament in `draft` or
+`active` with two registered teams. Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                                                                                                      | Expected                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" of the first tournament → "Nuevo partido": the same home team, another rival, the same date at 11:00, another venue → "Programar partido" | "Uno de los equipos ya tiene un partido a menos de 2 horas de esta hora. Elige otra hora." with "Ver partido"; the form stays open |
+| "Ver partido"                                                                                                                                             | The 10:00 game of the list gets the focus (and the scroll)                                                                         |
+| "Partidos de …" of the second tournament → "Nuevo partido": the same date, 10:00, the venue of the first game                                             | "El estadio ya tiene un partido a menos de 2 horas de esta hora, en este u otro torneo…" with "Ver partido"                        |
+| "Ver partido"                                                                                                                                             | The games of the first tournament open with the focus on the 10:00 game                                                            |
+| Back in the second tournament, the same game at 13:00 (3 hours later)                                                                                     | "Se programó el partido …"; it saves                                                                                               |
+| A game of the same team exactly 2 hours after (12:00)                                                                                                     | It saves: exactly 120 minutes apart is allowed                                                                                     |
+| In MongoDB, `games`, set the 10:00 game to `status: "postponed"`, then schedule another game at its venue and time                                        | It saves: a postponed game does not keep its slot                                                                                  |
+| Switch to English                                                                                                                                         | "One of the teams already has a game less than 2 hours from this time…", "View game"                                               |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

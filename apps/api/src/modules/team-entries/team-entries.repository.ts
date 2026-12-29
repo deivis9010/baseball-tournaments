@@ -54,6 +54,25 @@ export class TeamEntriesRepository {
   }
 
   /**
+   * The entries of the tournament with these ids, in no particular order; a missing id (or one of
+   * another league or tournament) is left out. The `$in` is wrapped with `mongoose.trusted()`
+   * (`sanitizeFilter` is on); the ids are valid ObjectId strings.
+   */
+  async findByIds(
+    leagueId: string,
+    tournamentId: string,
+    ids: readonly string[],
+    session?: ClientSession,
+  ): Promise<TeamEntryRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.teamEntryModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId, tournamentId }, undefined, { session })
+      .lean<TeamEntryStored[]>()
+      .exec();
+    return found.map(toTeamEntryRecord);
+  }
+
+  /**
    * Every entry of these teams in the league, in registration order, whatever the tournament. It uses
    * the `leagueId` prefix of the unique index (a league has a handful of entries per team). The `$in` is
    * wrapped with `mongoose.trusted()` (`sanitizeFilter` is on); the ids are stored ids.

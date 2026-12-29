@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, teams, team entries, team managers, players and their identity, roster entries, plus
+ * categories, seasons, tournaments (with their settings), venues, umpires, games, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -34,16 +34,35 @@ export type { TournamentDateBounds, TournamentDatesErrorCode } from './dates.js'
 export {
   BASEBALL_ERROR_CODES,
   CATEGORY_ERROR_CODES,
+  GAME_ERROR_CODES,
   PLAYER_ERROR_CODES,
   ROSTER_ERROR_CODES,
   SEASON_ERROR_CODES,
   TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
+  UMPIRE_ERROR_CODES,
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { LEAGUE_TIME_ZONE, leagueToday } from './league-calendar.js';
+export { GAME_LIMITS, GAME_MIN_GAP_MINUTES, GAME_STATUSES } from './games.js';
+export type {
+  CreateGameRequest,
+  GameConflictDetails,
+  GameResponse,
+  GameSide,
+  GameStatus,
+  GameVenue,
+  ListGamesQuery,
+} from './games.js';
+export {
+  LEAGUE_TIME_ZONE,
+  leagueDateTimeOf,
+  leagueDateTimeToInstant,
+  leagueToday,
+  TIME_OF_DAY_PATTERN,
+} from './league-calendar.js';
+export type { LeagueDateTime } from './league-calendar.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
 export { CURP_ADULT_AGE, isCurpOfMinor } from './player-identity.js';
 export type {
@@ -136,5 +155,7 @@ export type {
 } from './tournaments.js';
 export { canTransition } from './transitions.js';
 export type { StatusTransitions, UpdateStatusRequest } from './transitions.js';
+export { UMPIRE_LIMITS } from './umpires.js';
+export type { CreateUmpireRequest, UmpireResponse, UpdateUmpireRequest } from './umpires.js';
 export { VENUE_LIMITS } from './venues.js';
 export type { CreateVenueRequest, GeoLocation, UpdateVenueRequest, VenueResponse } from './venues.js';

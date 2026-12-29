@@ -23,6 +23,10 @@ export const BASEBALL_AUDIT_ACTIONS = defineAuditActions({
   VENUE_UPDATED: 'venue.updated',
   VENUE_ACTIVATED: 'venue.activated',
   VENUE_DEACTIVATED: 'venue.deactivated',
+  UMPIRE_CREATED: 'umpire.created',
+  UMPIRE_UPDATED: 'umpire.updated',
+  UMPIRE_ACTIVATED: 'umpire.activated',
+  UMPIRE_DEACTIVATED: 'umpire.deactivated',
   TEAM_CREATED: 'team.created',
   TEAM_UPDATED: 'team.updated',
   TEAM_ACTIVATED: 'team.activated',
@@ -40,4 +44,5 @@ export const BASEBALL_AUDIT_ACTIONS = defineAuditActions({
   ROSTER_ENTRY_APPROVED: 'rosterEntry.approved',
   ROSTER_ENTRY_REJECTED: 'rosterEntry.rejected',
   ROSTER_ENTRY_RELEASED: 'rosterEntry.released',
+  GAME_CREATED: 'game.created',
 });

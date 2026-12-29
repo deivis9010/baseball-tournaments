@@ -21,7 +21,7 @@ export function nextTournamentStatuses(status: TournamentStatus): readonly Tourn
   return TOURNAMENT_STATUS_TRANSITIONS[status];
 }
 
-/** Route param that carries the tournament id on the screens of one tournament (settings, teams). */
+/** Route param that carries the tournament id on the screens of one tournament (settings, teams, games). */
 export const TOURNAMENT_ID_PARAM = 'tournamentId';
 
 /** Path of the settings (rules) screen of a tournament. Ids are encoded: they come from the address. */
@@ -32,6 +32,11 @@ export function tournamentSettingsPath(leagueId: string, tournamentId: string): 
 /** Path of the registered teams screen of a tournament. Ids are encoded: they come from the address. */
 export function tournamentTeamsPath(leagueId: string, tournamentId: string): string {
   return `${leaguePath(leagueId, 'tournaments')}/${encodeURIComponent(tournamentId)}/teams`;
+}
+
+/** Path of the games screen of a tournament. Ids are encoded: they come from the address. */
+export function tournamentGamesPath(leagueId: string, tournamentId: string): string {
+  return `${leaguePath(leagueId, 'tournaments')}/${encodeURIComponent(tournamentId)}/games`;
 }
 
 /** The seasons a new tournament may go into: every one that is not `finished`, in the given order. */

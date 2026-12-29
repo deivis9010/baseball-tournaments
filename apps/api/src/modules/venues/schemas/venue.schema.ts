@@ -26,6 +26,10 @@ export class GeoLocationFields {
  * `{ leagueId, name }` with `NAME_COLLATION`); the repository reports a violation as
  * `DuplicateKeyError`. A venue is deactivated (`active: false`), never deleted.
  *
+ * `revision` is an internal counter, never in a DTO or a response. A write that schedules a game at the
+ * venue increases it (`$inc`) in its transaction, and a deactivation writes the same document, so the
+ * two transactions conflict instead of both committing (write skew guard).
+ *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
  */
@@ -52,6 +56,9 @@ export class Venue {
 
   @Prop({ type: Boolean, required: true, default: true })
   active!: boolean;
+
+  @Prop({ type: Number, required: true, default: 0, min: 0 })
+  revision!: number;
 }
 
 export type VenueDocument = HydratedDocument<Venue>;

@@ -17,6 +17,7 @@ import { RequireSession } from '../core/session/RequireSession';
 import { AccountsCard } from '../core/users/components/AccountsCard';
 import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
+import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
 import { LEAGUE_ROUTE, leaguePath } from '../features/leagues/league-paths';
@@ -40,6 +41,7 @@ import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
 import { TOURNAMENT_ID_PARAM } from '../features/tournaments/tournament-labels';
+import { UmpiresPage } from '../features/umpires/pages/UmpiresPage';
 import { VenuesPage } from '../features/venues/pages/VenuesPage';
 import { canUseAdministration, isSuperAdmin } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
@@ -228,12 +230,14 @@ export const routes: RouteObject[] = [
                       { path: 'tournaments', element: <TournamentsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams`, element: <TournamentTeamsPage /> },
+                      { path: `tournaments/:${TOURNAMENT_ID_PARAM}/games`, element: <TournamentGamesPage /> },
                       {
                         // Board, scorers and the team's managers; the API answers 403 to anyone else.
                         path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams/:${TEAM_ENTRY_ID_PARAM}/${ROSTER_SEGMENT}`,
                         element: <RosterPage />,
                       },
                       { path: 'venues', element: <VenuesPage /> },
+                      { path: 'umpires', element: <UmpiresPage /> },
                       { path: 'teams', element: <TeamsPage /> },
                       { path: 'players', element: <PlayersPage /> },
                       { path: `players/:${PLAYER_ID_PARAM}`, element: <PlayerPage /> },

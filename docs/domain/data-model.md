@@ -160,20 +160,31 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ### Games
 
-| Collection      | Main fields                                                                                                                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `venues`        | name, address, location, active                                                                                                                                                                           |
-| `umpires`       | name, active                                                                                                                                                                                              |
-| `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[{umpireId, position}], scorerId, status, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
-| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                             |
-| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                         |
-| `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                              |
-| `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                  |
-| `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                            |
-| `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                              |
+| Collection      | Main fields                                                                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `venues`        | name, address, location, active, revision (internal)                                                                                                                                                                   |
+| `umpires`       | name, active                                                                                                                                                                                                           |
+| `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[umpireId], scorerId, status, revision, changeHistory, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
+| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                                          |
+| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
+| `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                                           |
+| `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                               |
+| `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                                         |
+| `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                                           |
 
-- `venues.active`: a venue is deactivated, never deleted.
+- `venues.active`: a venue is deactivated, never deleted. An internal `revision` (never returned) locks a venue while a game is scheduled at it, so a concurrent deactivation conflicts instead of both committing.
+- `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
+- `games` (built in B3: `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`, `startsAt`,
+  `umpires`, `status`, `revision`, `changeHistory`; the rest comes with the generator and the capture).
+  `startsAt` is a UTC instant; the API returns it with `startDate`/`startTime` on the league's wall clock
+  (`America/Merida`, offset resolved with `Intl`: −06:00 today, but −05:00 in summers up to October
+  2022, so historical games keep their real wall time). The league date must be within the tournament's
+  `startsOn`–`endsOn` (both required on a tournament); past dates are allowed. New: `revision` (starts at 1,
+  returned, optimistic concurrency like `players.revision`) and `changeHistory` (empty until games can be
+  changed).
+- `games.umpires`: a plain list of distinct umpire ids, no position (umpires rotate).
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
+  Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.
@@ -187,25 +198,33 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ## Indexes that protect rules
 
-| Rule                          | Unique index                                                                |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| CURP unique in the league     | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
-| One team per tournament [D]   | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
-| Unique number in the team     | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
-| Team registered once          | `teamEntries {leagueId, tournamentId, teamId}`                              |
-| One line per player and game  | `boxScoreLines {gameId, playerId}`                                          |
-| One appearance per game       | `appearances {gameId, playerId}`                                            |
-| Capture version               | `gameReports {gameId, version}`                                             |
-| Unique email                  | `users {email}`                                                             |
-| Category name in the league   | `categories {leagueId, name}`, name collation                               |
-| Category slug in the league   | `categories {leagueId, slug}`, partial when `slug` exists                   |
-| Tournament slug in the league | `tournaments {leagueId, slug}`                                              |
-| Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                    |
-| Team slug in the league       | `teams {leagueId, slug}`                                                    |
-| Venue name in the league      | `venues {leagueId, name}`, name collation                                   |
-| Team name in the league       | `teams {leagueId, name}`, name collation                                    |
-| One season per year [D]       | `seasons {leagueId, year}`                                                  |
-| One identity per player       | `playerIdentities {playerId}`                                               |
+| Rule                            | Unique index                                                                |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| CURP unique in the league       | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
+| One team per tournament [D]     | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
+| Unique number in the team       | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
+| Team registered once            | `teamEntries {leagueId, tournamentId, teamId}`                              |
+| One line per player and game    | `boxScoreLines {gameId, playerId}`                                          |
+| One appearance per game         | `appearances {gameId, playerId}`                                            |
+| Capture version                 | `gameReports {gameId, version}`                                             |
+| Unique email                    | `users {email}`                                                             |
+| Category name in the league     | `categories {leagueId, name}`, name collation                               |
+| Category slug in the league     | `categories {leagueId, slug}`, partial when `slug` exists                   |
+| Tournament slug in the league   | `tournaments {leagueId, slug}`                                              |
+| Tournament name in the season   | `tournaments {leagueId, seasonId, name}`, name collation                    |
+| Team slug in the league         | `teams {leagueId, slug}`                                                    |
+| Venue name in the league        | `venues {leagueId, name}`, name collation                                   |
+| Umpire name in the league       | `umpires {leagueId, name}`, name collation                                  |
+| Team name in the league         | `teams {leagueId, name}`, name collation                                    |
+| One season per year [D]         | `seasons {leagueId, year}`                                                  |
+| One identity per player         | `playerIdentities {playerId}`                                               |
+| No two games at a venue at once | `games {leagueId, venueId, startsAt}`, partial `status: scheduled`          |
+
+Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
+in start order; it also serves the "team busy" check (a range on `startsAt`, the entries filtered on it).
+The partial unique venue index serves the "venue busy" check, whose query repeats `status: scheduled`.
+It only rejects the exact same start; the 120-minute gap is checked by the service under the venue lock
+([rules](rules.md#scheduling-conflicts-d)).
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the
@@ -223,7 +242,7 @@ Players have a non-unique `{leagueId, normalizedName, _id}` index with the name 
 list, sorted by name and then `_id` (the tiebreaker between namesakes), without a sort in memory. The search looks for each word anywhere in `normalizedName`, so it scans the names of
 the whole league.
 
-**Name collation.** Names of categories, venues and teams are unique per league ignoring case (tournament
+**Name collation.** Names of categories, venues, umpires and teams are unique per league ignoring case (tournament
 names per season): their `{leagueId, name}` index uses the collation `{ locale: 'es', strength: 2 }` (`NAME_COLLATION` in
 `apps/api/src/modules/league/name-collation.ts`), so "Aluminio" and "ALUMINIO" clash while accents
 still count ("Alumínio" is another name). Lists sorted by name use the same collation. Slugs keep the

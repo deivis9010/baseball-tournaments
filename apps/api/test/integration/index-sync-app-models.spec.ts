@@ -17,6 +17,7 @@ import { Organization } from '../../src/core/organizations/schemas/organization.
 import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
 import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { Game } from '../../src/modules/games/schemas/game.schema';
 import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
 import { Player } from '../../src/modules/players/schemas/player.schema';
 import { RosterEntry } from '../../src/modules/rosters/schemas/roster-entry.schema';
@@ -24,6 +25,7 @@ import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { TeamEntry } from '../../src/modules/team-entries/schemas/team-entry.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
+import { Umpire } from '../../src/modules/umpires/schemas/umpire.schema';
 import { Venue } from '../../src/modules/venues/schemas/venue.schema';
 import { captureOutput } from '../helpers/cli-fixtures';
 
@@ -34,6 +36,7 @@ import { captureOutput } from '../helpers/cli-fixtures';
 const PRODUCTION_MODELS = [
   AuditLog.name,
   Category.name,
+  Game.name,
   Membership.name,
   Organization.name,
   PasswordSetupToken.name,
@@ -46,6 +49,7 @@ const PRODUCTION_MODELS = [
   Team.name,
   TeamEntry.name,
   Tournament.name,
+  Umpire.name,
   User.name,
   Venue.name,
 ].sort((a, b) => a.localeCompare(b));
@@ -112,6 +116,9 @@ describe('sync-indexes on AppModule in production (integration)', () => {
     const users = connection.model(User.name).collection;
     expect(await collectionNames()).toContain(users.collectionName);
     expect(await users.indexExists('email_1')).toBe(true);
+    // The partial unique index of the venue rule needs `--apply` in production like any other.
+    const games = connection.model(Game.name).collection;
+    expect(await games.indexExists('leagueId_1_venueId_1_startsAt_1')).toBe(true);
     const after = await service.run('diff');
     expect(
       after.models.every((model) => model.status === 'ok' && model.toCreate.length + model.toDrop.length === 0),
