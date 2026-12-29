@@ -222,6 +222,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ORGANIZATION_LIMITS` and `ORGANIZATION_SLUG_PATTERN`, read by the schema, the DTOs and the web.
   The web "Ligas" card in Administration lists the leagues, creates one and renames it inline; the
   identifier is written in lowercase while typing.
+- Umpires catalog per league (B3, PR2). `…/organizations/:organizationId/umpires` lists, creates,
+  renames, deactivates and reactivates umpires: only a name, unique in the league with case ignored,
+  never deleted; every member reads, the board writes; audited as `umpire.*` with field names only.
+  The web "Árbitros" section has an active/inactive filter.
+- Scheduled games (B3, PR2). `…/tournaments/:tournamentId/games` lets the board schedule a game with
+  home and away entries, a league date and time (stored as a UTC instant, returned on the league's wall
+  clock) and an active venue; the date must be inside the tournament. Every member lists the games. A
+  team within 120 minutes of another scheduled game of the tournament (`409 GAME_TEAM_BUSY`) or a venue
+  within 120 minutes anywhere in the league (`409 GAME_VENUE_BUSY`) is refused, with the clashing game
+  in `details`; a unique partial index stops the same venue and start. The web "Partidos" page groups
+  games by date and links to the clashing game. New indexes need `sync-indexes --apply`.
 
 ### Changed
 

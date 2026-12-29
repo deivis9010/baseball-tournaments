@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-28. Phase: **B3, umpires and scheduled games**. PR1 (leagues screen for the super
-admin) is built, pull request pending.
+Updated: 2026-12-29. Phase: **B3, umpires and scheduled games**. PR1 (#40) is merged; PR2 (umpires,
+scheduling and double booking) is built, pull request pending.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -129,16 +129,29 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - **B3 — Umpires and scheduled games**, plan approved 2026-12-28, in three pull requests. Decided with
   the user: the board sees the scorers of its league (scorer assignment stays in B3), the UI says
   "Ligas" everywhere, and umpires have no positions (they rotate).
-  - PR1 (tasks 1–2, built, pull request pending): `PATCH /api/organizations/:organizationId` renames
+  - PR1 (#40, tasks 1–2, merged 2026-12-28): `PATCH /api/organizations/:organizationId` renames
     a league (super admin only, no-op writes nothing, `409 ORGANIZATION_SLUG_TAKEN`, audited with field
     names only) and the web "Ligas" screen creates and renames leagues. A slug with capitals is never
     valid. No index change. Browser steps in [manual testing](guides/manual-testing.md) 4.18.
-  - PR2 (tasks 3–5): umpires catalog, scheduling a game and double-booking rules.
+  - PR2 (tasks 3–5, built, pull request pending): a per-league umpires catalog (name only, unique with
+    case ignored, deactivated never deleted, read by every member, written by the board); the board
+    schedules a game (home and away entries, league date and time stored as a UTC instant, active venue,
+    date inside the tournament) and every member lists a tournament's games; a team within 120 minutes
+    of another scheduled game of the tournament (`409 GAME_TEAM_BUSY`) or a venue within 120 minutes
+    anywhere in the league (`409 GAME_VENUE_BUSY`) is refused, with the clashing game in `details`.
+    Postponed and cancelled games never block. Needs `sync-indexes --apply` in production: `umpires
+{leagueId, name}` (unique, name collation), `games {leagueId, tournamentId, startsAt, _id}` and
+    `games {leagueId, venueId, startsAt}` (unique, partial `status: scheduled`). Browser steps in
+    [manual testing](guides/manual-testing.md) 4.19–4.21.
   - PR3 (tasks 6–10): edit and reschedule with a reason, postpone and cancel, umpire and scorer
     assignment, docs.
 
 ## Pending (deferred on purpose)
 
+- **Scheduling, to confirm with the league:** the 120-minute gap between games is an assumption (it may
+  become a tournament setting). A game left `scheduled` in a finished tournament still holds its venue;
+  the board cancels it (task 7). Not enforced yet: the same club in two tournaments at once, scorer
+  double booking, same-day warnings.
 - **The board creating accounts (D12):** decided 2026-12-23, only the super admin creates accounts; the
   board assigns roles to accounts that exist. The board creating a manager's account is left for later.
 - **Production indexes for B2 PR2 (merged, not applied yet):** run `sync-indexes` (diff, `--apply`, diff) against
@@ -238,9 +251,9 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------- |
-| B3        | Merge PR1 (leagues). Then PR2: umpires catalog (task 3), scheduling a game (task 4), double booking (task 5). |
+| Milestone | Content                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| B3        | Merge PR2 and apply its indexes. Then PR3: edit and reschedule, postpone and cancel, umpires and scorer (tasks 6–10). |
 
 ## Open questions with the league
 
