@@ -1,9 +1,12 @@
 import {
   type CreateGameRequest,
+  GAME_CHANGE_FIELDS,
   GAME_STATUSES,
+  type GameChange,
   type GameResponse,
   type GameSide,
   type GameVenue,
+  type UpdateGameRequest,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 
@@ -19,6 +22,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const STATUSES: readonly unknown[] = Object.values(GAME_STATUSES);
+const CHANGE_FIELDS: readonly unknown[] = Object.values(GAME_CHANGE_FIELDS);
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
@@ -30,6 +34,21 @@ function isGameSide(value: unknown): value is GameSide {
 
 function isGameVenue(value: unknown): value is GameVenue {
   return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
+}
+
+/** Narrows an untrusted value to one item of a game's history. The values are drawn as text, so their format is not checked here. */
+export function isGameChange(value: unknown): value is GameChange {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { at, field, from, to, reason } = value;
+  return (
+    typeof at === 'string' &&
+    CHANGE_FIELDS.includes(field) &&
+    typeof from === 'string' &&
+    typeof to === 'string' &&
+    typeof reason === 'string'
+  );
 }
 
 /** Narrows an untrusted value to a `GameResponse`. The date and time are drawn as text, so their format is not checked here. */
@@ -55,7 +74,7 @@ export function isGameResponse(value: unknown): value is GameResponse {
     Array.isArray(umpires) &&
     umpires.every((umpireId) => typeof umpireId === 'string') &&
     Array.isArray(changeHistory) &&
-    changeHistory.length === 0 &&
+    changeHistory.every(isGameChange) &&
     typeof createdAt === 'string' &&
     typeof updatedAt === 'string'
   );
@@ -101,6 +120,27 @@ export async function createGame(
   body: CreateGameRequest,
 ): Promise<GameResponse> {
   const response = await client.post(gamesPath(leagueId, tournamentId), { body });
+  if (!isGameResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Edits the start, the venue or the teams of a game (board), from the `revision` it read. Answers the
+ * game with its new revision and history. Rejects with `400 GAME_REASON_REQUIRED`, `GAME_TEAMS_SAME`,
+ * `GAME_DATE_OUTSIDE_TOURNAMENT` or `VALIDATION_FAILED`, `404 GAME_NOT_FOUND`, `409
+ * GAME_REVISION_CONFLICT` (someone changed the game since), `GAME_CANCELLED`, `GAME_TEAM_BUSY`,
+ * `GAME_VENUE_BUSY`, `VENUE_INACTIVE` or `TOURNAMENT_CLOSED`.
+ */
+export async function updateGame(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: UpdateGameRequest,
+): Promise<GameResponse> {
+  const response = await client.patch(`${gamesPath(leagueId, tournamentId)}/${encodeURIComponent(gameId)}`, { body });
   if (!isGameResponse(response)) {
     throw unexpectedResponse();
   }

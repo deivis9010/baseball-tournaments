@@ -71,8 +71,8 @@ export interface GameResponse {
   readonly away: GameSide;
   /** Ids of the distinct umpires of the game, without positions (umpires rotate). Empty until they are assigned. */
   readonly umpires: readonly string[];
-  /** Changes of the schedule, oldest first. Always empty until games can be changed. */
-  readonly changeHistory: readonly [];
+  /** Changes of the schedule, oldest first; visible to every member of the league. */
+  readonly changeHistory: readonly GameChange[];
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -88,6 +88,51 @@ export interface CreateGameRequest {
   readonly startDate: string;
   readonly startTime: string;
   readonly venueId: string;
+}
+
+/**
+ * Fields of a game whose change is kept in its `changeHistory` and needs a reason. Stable values: they
+ * are stored, so a value is never renamed.
+ */
+export const GAME_CHANGE_FIELDS = {
+  STARTS_AT: 'startsAt',
+  VENUE_ID: 'venueId',
+  HOME_ENTRY_ID: 'homeEntryId',
+  AWAY_ENTRY_ID: 'awayEntryId',
+} as const;
+
+export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHANGE_FIELDS];
+
+/**
+ * One change of one field of a game. `from` and `to` are the previous and the new value: an ISO 8601
+ * instant in UTC for `startsAt`, an id for the others. All the items of one request share `at` and
+ * `reason`. Who made the change is stored but never returned.
+ */
+export interface GameChange {
+  /** ISO 8601 instant in UTC. */
+  readonly at: string;
+  readonly field: GameChangeField;
+  readonly from: string;
+  readonly to: string;
+  /** Trimmed, 1 to `GAME_LIMITS.reason.maxLength` characters. */
+  readonly reason: string;
+}
+
+/**
+ * Body of the edit game endpoint (board): the `revision` the change is based on and at least one field.
+ * `startDate` (`YYYY-MM-DD`) and `startTime` (`HH:mm`) are the league's wall clock and come together
+ * (both or neither). Changing the start, the venue or a team needs a `reason` (trimmed, 1 to
+ * `GAME_LIMITS.reason.maxLength` characters); a field equal to the stored value is no change, and a
+ * request without any change returns the game as it is, ignoring the reason.
+ */
+export interface UpdateGameRequest {
+  readonly revision: number;
+  readonly startDate?: string;
+  readonly startTime?: string;
+  readonly venueId?: string;
+  readonly homeEntryId?: string;
+  readonly awayEntryId?: string;
+  readonly reason?: string;
 }
 
 /** Filter of the game list, next to the pagination: absent `status` lists every game. */

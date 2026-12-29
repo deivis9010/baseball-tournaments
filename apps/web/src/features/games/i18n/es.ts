@@ -15,6 +15,8 @@ export const gamesEs = {
   home: 'Local',
   away: 'Visitante',
   venue: 'Estadio: {name}',
+  edit: 'Editar',
+  editLabel: 'Editar {home} vs. {away}',
   status: {
     scheduled: 'Programado',
     postponed: 'Pospuesto',
@@ -22,6 +24,13 @@ export const gamesEs = {
   },
   form: {
     title: 'Nuevo partido',
+    editTitle: 'Editar partido',
+    reason: 'Motivo del cambio',
+    reasonHelp:
+      'Obligatorio si cambias la fecha, la hora, el estadio o un equipo; hasta {max} caracteres. Lo ve toda la liga: no escribas datos personales (nombres, teléfonos, CURP).',
+    editSave: 'Guardar cambios',
+    editSaving: 'Guardando…',
+    reload: 'Recargar',
     home: 'Equipo local',
     away: 'Equipo visitante',
     chooseTeam: 'Elige un equipo',
@@ -45,6 +54,8 @@ export const gamesEs = {
       timeRequired: 'Escribe la hora del partido.',
       timeInvalid: 'Escribe una hora válida, de 00:00 a 23:59.',
       venueRequired: 'Elige el estadio.',
+      reasonRequired: 'Escribe el motivo: cambiaste la fecha, la hora, el estadio o un equipo.',
+      reasonTooLong: 'El motivo puede tener hasta {max} caracteres.',
     },
     save: 'Programar partido',
     saving: 'Programando…',
@@ -52,6 +63,22 @@ export const gamesEs = {
     viewConflict: 'Ver partido',
   },
   done: 'Se programó el partido {home} vs. {away}.',
+  updated: 'Se guardaron los cambios del partido {home} vs. {away}.',
+  history: {
+    title: 'Historial de cambios ({count})',
+    dateTime: '{date}, {time}',
+    fromTo: '{from} → {to}',
+    reason: 'Motivo:',
+    unknownTime: 'Fecha desconocida',
+    unknownTeam: 'Otro equipo',
+    unknownVenue: 'Otro estadio',
+    fields: {
+      startsAt: 'Fecha y hora',
+      venueId: 'Estadio',
+      homeEntryId: 'Equipo local',
+      awayEntryId: 'Equipo visitante',
+    },
+  },
 };
 
 export type GamesMessages = typeof gamesEs;

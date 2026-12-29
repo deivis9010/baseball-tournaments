@@ -1,6 +1,7 @@
 import type {
   CreateGameRequest,
   GameResponse,
+  UpdateGameRequest,
   TeamEntryResponse,
   TournamentResponse,
   VenueResponse,
@@ -25,6 +26,16 @@ const gamesApi = vi.hoisted(() => ({
   createGame:
     vi.fn<
       (client: unknown, leagueId: string, tournamentId: string, body: CreateGameRequest) => Promise<GameResponse>
+    >(),
+  updateGame:
+    vi.fn<
+      (
+        client: unknown,
+        leagueId: string,
+        tournamentId: string,
+        gameId: string,
+        body: UpdateGameRequest,
+      ) => Promise<GameResponse>
     >(),
 }));
 const tournamentsApi = vi.hoisted(() => ({
@@ -369,6 +380,263 @@ describe('tournament games page', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Partidos de Fake Aluminum Cup' })).toBeInTheDocument();
+    });
+  });
+
+  describe('editing', () => {
+    const REASON = 'Fake reason: field maintenance';
+    const CHANGE_AT = '2027-03-01T18:30:00.000Z';
+
+    /** A game of the teams and venue the board's form knows. */
+    function knownGame(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        venue: { id: BALLPARK.id, name: BALLPARK.name },
+        ...overrides,
+      });
+    }
+
+    const MOVED: Partial<GameResponse> = {
+      revision: 2,
+      startsAt: '2027-03-07T18:00:00.000Z',
+      startTime: '12:00',
+      changeHistory: [
+        {
+          at: CHANGE_AT,
+          field: 'startsAt',
+          from: '2027-03-07T16:00:00.000Z',
+          to: '2027-03-07T18:00:00.000Z',
+          reason: REASON,
+        },
+      ],
+    };
+
+    async function openEdit(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: 'Editar Fake Lions vs. Fake Bears' }));
+      return screen.findByRole('heading', { level: 2, name: 'Editar partido' });
+    }
+
+    async function moveToNoon(user: ReturnType<typeof userEvent.setup>) {
+      const time = screen.getByLabelText('Hora');
+      await user.clear(time);
+      await user.type(time, '12:00');
+    }
+
+    beforeEach(() => {
+      games = [knownGame()];
+      gamesApi.updateGame.mockImplementation(() => Promise.resolve(knownGame(MOVED)));
+    });
+
+    it('shows every member the history with league times, names and the reason, without "Editar"', async () => {
+      games = [
+        buildGame({
+          changeHistory: [
+            ...(MOVED.changeHistory ?? []),
+            { at: CHANGE_AT, field: 'venueId', from: 'venue-gone', to: buildGame().venue.id, reason: REASON },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      const summary = await screen.findByText('Historial de cambios (1)');
+      const history = summary.closest('details');
+      expect(history).not.toBeNull();
+      const scope = within(history as HTMLElement);
+      expect(scope.getByText('1 de marzo de 2027, 12:30')).toBeInTheDocument();
+      expect(scope.getByText('Fecha y hora')).toBeInTheDocument();
+      expect(scope.getByText('7 de marzo de 2027, 10:00 → 7 de marzo de 2027, 12:00')).toBeInTheDocument();
+      expect(scope.getByText('Otro estadio → Fake Ballpark')).toBeInTheDocument();
+      expect(scope.getByText(REASON)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+    });
+
+    it('opens the form with the values of the game and a reason warned against personal data', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await openEdit(user);
+
+      expect(screen.getByLabelText('Equipo local')).toHaveValue(LIONS.id);
+      expect(screen.getByLabelText('Equipo visitante')).toHaveValue(BEARS.id);
+      expect(screen.getByLabelText('Fecha')).toHaveValue('2027-03-07');
+      expect(screen.getByLabelText('Hora')).toHaveValue('10:00');
+      expect(screen.getByLabelText('Estadio')).toHaveValue(BALLPARK.id);
+      expect(screen.getByLabelText('Motivo del cambio')).toHaveAccessibleDescription(/no escribas datos personales/);
+      expect(screen.queryByRole('button', { name: 'Nuevo partido' })).not.toBeInTheDocument();
+    });
+
+    it('asks for the reason of a new time before sending, and moves the focus to it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/Escribe el motivo: cambiaste la fecha/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Motivo del cambio')).toHaveFocus();
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('saves the new time with the reason, shows it in the list with its history and announces it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+      await user.type(screen.getByLabelText('Motivo del cambio'), REASON);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(
+        await screen.findByText('Se guardaron los cambios del partido Fake Lions vs. Fake Bears.'),
+      ).toBeInTheDocument();
+      expect(gamesApi.updateGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON },
+      );
+      const item = within(screen.getByRole('list', { name: '7 de marzo de 2027' })).getAllByRole('listitem')[0];
+      expect(item).toHaveTextContent('12:00');
+      expect(item).toHaveTextContent('Historial de cambios (1)');
+    });
+
+    it('closes without sending when nothing changed', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { level: 2, name: 'Editar partido' })).not.toBeInTheDocument();
+      });
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('says someone else changed the game and reloads it with "Recargar"', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_REVISION_CONFLICT' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+      await user.type(screen.getByLabelText('Motivo del cambio'), REASON);
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/Alguien más cambió este partido/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
+      games = [knownGame(MOVED)];
+      await user.click(screen.getByRole('button', { name: 'Recargar' }));
+
+      expect(await screen.findByText('Historial de cambios (1)')).toBeInTheDocument();
+      expect(gamesApi.fetchAllGames).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('heading', { level: 2, name: 'Editar partido' })).not.toBeInTheDocument();
+    });
+
+    it('shows a GAME_REASON_REQUIRED of the API next to the reason', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 400, code: 'GAME_REASON_REQUIRED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+      await user.type(screen.getByLabelText('Motivo del cambio'), REASON);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/Escribe el motivo: cambiaste la fecha/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Motivo del cambio')).toHaveFocus();
+    });
+
+    it('offers "Recargar" instead of saving when the game was cancelled meanwhile', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_CANCELLED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+      await user.type(screen.getByLabelText('Motivo del cambio'), REASON);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByRole('button', { name: 'Recargar' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
+    });
+
+    it('asks for the reason when only the date changes', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      const date = screen.getByLabelText('Fecha');
+      await user.clear(date);
+      await user.type(date, '2027-03-08');
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/Escribe el motivo: cambiaste la fecha/)).toBeInTheDocument();
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it.each(['finished', 'cancelled'] as const)('offers no "Editar" in a %s tournament', async (status) => {
+      tournament = buildTournament({ status, startsOn: '2027-03-01', endsOn: '2027-07-31' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      expect(await screen.findByText('Fake Lions')).toBeInTheDocument();
+
+      expect(screen.queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+    });
+
+    it('lists the edits newest first, each with its own reason', async () => {
+      games = [
+        knownGame({
+          changeHistory: [
+            {
+              at: '2027-03-01T18:30:00.000Z',
+              field: 'venueId',
+              from: 'venue-gone',
+              to: BALLPARK.id,
+              reason: 'Fake first',
+            },
+            {
+              at: '2027-03-02T18:30:00.000Z',
+              field: 'startsAt',
+              from: '2027-03-07T16:00:00.000Z',
+              to: '2027-03-07T18:00:00.000Z',
+              reason: 'Fake second',
+            },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      const summary = await screen.findByText('Historial de cambios (2)');
+
+      const items = within(summary.closest('details') as HTMLElement).getAllByRole('listitem');
+      expect(items).toHaveLength(2);
+      expect(items[0]).toHaveTextContent('Fake second');
+      expect(items[1]).toHaveTextContent('Fake first');
+    });
+
+    it('offers no "Editar" for a cancelled game', async () => {
+      games = [knownGame({ status: 'cancelled' })];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      expect(await screen.findByText('Cancelado')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the venue of the game among the options although it is no longer active', async () => {
+      games = [knownGame({ venue: { id: 'venue-old', name: 'Fake Old Field' } })];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await openEdit(user);
+
+      expect(screen.getByLabelText('Estadio')).toHaveValue('venue-old');
+      expect(
+        within(screen.getByLabelText('Estadio')).getByRole('option', { name: 'Fake Old Field' }),
+      ).toBeInTheDocument();
     });
   });
 });

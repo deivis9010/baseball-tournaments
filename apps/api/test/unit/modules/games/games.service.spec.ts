@@ -6,6 +6,7 @@ import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key-error';
 import type { Page, PageRequest } from '../../../../src/common/database/page';
 import { AppError } from '../../../../src/common/errors/app-error';
+import { Clock } from '../../../../src/common/time/clock';
 import type { AuditContext } from '../../../../src/core/audit-log/audit-actor';
 import { AuditLogService } from '../../../../src/core/audit-log/audit-log.service';
 import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-log/audit-log.types';
@@ -15,9 +16,12 @@ import { GamesService } from '../../../../src/modules/games/games.service';
 import type {
   CreateGameData,
   CreateGameInput,
+  GameChangeRecord,
   GameConflict,
   GameListFilter,
   GameRecord,
+  GameSchedule,
+  UpdateGameInput,
 } from '../../../../src/modules/games/games.types';
 import { BASEBALL_AUDIT_ACTIONS } from '../../../../src/modules/league/baseball-audit-actions';
 import { BASEBALL_ERRORS } from '../../../../src/modules/league/baseball-errors';
@@ -28,6 +32,7 @@ import { TournamentsService } from '../../../../src/modules/tournaments/tourname
 import type { TournamentRecord } from '../../../../src/modules/tournaments/tournaments.types';
 import { VenuesService } from '../../../../src/modules/venues/venues.service';
 import type { VenueRecord } from '../../../../src/modules/venues/venues.types';
+import { FakeClock } from '../../../helpers/fake-clock';
 
 const LEAGUE_ID = '665f1c2e8a1b2c3d4e5f6a70';
 const ACTOR_ID = '665f1c2e8a1b2c3d4e5f6a71';
@@ -39,6 +44,10 @@ const GAME_ID = '665f1c2e8a1b2c3d4e5f6a76';
 const CLASHING_GAME_ID = '665f1c2e8a1b2c3d4e5f6a79';
 const OTHER_TOURNAMENT_ID = '665f1c2e8a1b2c3d4e5f6a7a';
 const CREATED_AT = new Date('2027-01-15T10:00:00.000Z');
+const CHANGED_AT = new Date('2027-03-01T18:30:00.000Z');
+const THIRD_ID = '665f1c2e8a1b2c3d4e5f6a7b';
+const OTHER_VENUE_ID = '665f1c2e8a1b2c3d4e5f6a7c';
+const REASON = 'Fake reason: field maintenance';
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
@@ -113,6 +122,22 @@ function buildGame(data: CreateGameData): GameRecord {
   };
 }
 
+/** The stored game the edits start from: `INPUT` at 10:00 league time, at revision 3. */
+function buildStoredGame(overrides: Partial<GameRecord> = {}): GameRecord {
+  return {
+    ...buildGame({
+      leagueId: LEAGUE_ID,
+      tournamentId: TOURNAMENT_ID,
+      homeEntryId: HOME_ID,
+      awayEntryId: AWAY_ID,
+      venueId: VENUE_ID,
+      startsAt: new Date('2027-03-07T16:00:00.000Z'),
+    }),
+    revision: 3,
+    ...overrides,
+  };
+}
+
 async function errorOf(operation: Promise<unknown>): Promise<unknown> {
   return operation.then(
     () => {
@@ -126,7 +151,7 @@ describe('GamesService', () => {
   /** Names of the collaborators the service called, in call order. */
   let calls: string[];
   let repository: jest.Mocked<
-    Pick<GamesRepository, 'create' | 'findById' | 'findPage' | 'findTeamConflict' | 'findVenueConflict'>
+    Pick<GamesRepository, 'create' | 'update' | 'findById' | 'findPage' | 'findTeamConflict' | 'findVenueConflict'>
   >;
   let leagueContext: jest.Mocked<Pick<LeagueContextService, 'assertLeagueExists'>>;
   let tournaments: jest.Mocked<Pick<TournamentsService, 'lockOpenTournament' | 'findById'>>;
@@ -144,6 +169,23 @@ describe('GamesService', () => {
     calls = [];
     repository = {
       create: jest.fn((data: CreateGameData, _session?: ClientSession) => track('create', buildGame(data))),
+      update: jest.fn(
+        (
+          _leagueId: string,
+          _tournamentId: string,
+          _id: string,
+          revision: number,
+          schedule: GameSchedule,
+          changes: readonly GameChangeRecord[],
+          _session?: ClientSession,
+        ) =>
+          track<GameRecord | null>('update', {
+            ...buildStoredGame(),
+            ...schedule,
+            revision: revision + 1,
+            changeHistory: [...changes],
+          }),
+      ),
       findById: jest.fn((_leagueId: string, _tournamentId: string, _id: string, _session?: ClientSession) =>
         track<GameRecord | null>('findGame', null),
       ),
@@ -183,6 +225,7 @@ describe('GamesService', () => {
         { provide: VenuesService, useValue: venues },
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
+        { provide: Clock, useValue: new FakeClock(CHANGED_AT) },
       ],
     }).compile();
     service = moduleRef.get(GamesService);
@@ -324,8 +367,9 @@ describe('GamesService', () => {
         [HOME_ID, AWAY_ID],
         WINDOW,
         FAKE_SESSION,
+        undefined,
       );
-      expect(repository.findVenueConflict).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, WINDOW, FAKE_SESSION);
+      expect(repository.findVenueConflict).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, WINDOW, FAKE_SESSION, undefined);
     });
 
     it('answers 409 GAME_TEAM_BUSY with the clashing game before looking at the venue, and stores nothing', async () => {
@@ -394,6 +438,356 @@ describe('GamesService', () => {
       const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
 
       expect(error).toBe(failure);
+    });
+  });
+
+  describe('update', () => {
+    const MOVE: UpdateGameInput = { revision: 3, start: { date: '2027-03-07', time: '12:00' }, reason: REASON };
+
+    beforeEach(() => {
+      repository.findById.mockImplementation(() => track<GameRecord | null>('findGame', buildStoredGame()));
+    });
+
+    it('checks league, tournament, game, entries, venue and clashes in order, then writes and audits once', async () => {
+      const result = await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT);
+
+      expect(calls).toEqual([
+        'league',
+        'tournament',
+        'findGame',
+        'entries',
+        'venue',
+        'teamConflict',
+        'venueConflict',
+        'update',
+        'audit',
+      ]);
+      expect(result).toMatchObject({ revision: 4, startsAt: new Date('2027-03-07T18:00:00.000Z') });
+    });
+
+    it('stores one history item per changed field with the instant of the clock, the caller and the reason', async () => {
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        3,
+        {
+          startsAt: new Date('2027-03-07T18:00:00.000Z'),
+          venueId: VENUE_ID,
+          homeEntryId: HOME_ID,
+          awayEntryId: AWAY_ID,
+        },
+        [
+          {
+            field: 'startsAt',
+            from: '2027-03-07T16:00:00.000Z',
+            to: '2027-03-07T18:00:00.000Z',
+            at: CHANGED_AT,
+            actorId: ACTOR_ID,
+            reason: REASON,
+          },
+        ],
+        FAKE_SESSION,
+      );
+    });
+
+    it('records game.updated with the changed field names only, never the reason', async () => {
+      await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, homeEntryId: AWAY_ID, awayEntryId: HOME_ID, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(auditLog.record).toHaveBeenCalledWith(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_UPDATED,
+          actorType: 'user',
+          actorId: ACTOR_ID,
+          requestId: 'fake-request-1',
+          organizationId: LEAGUE_ID,
+          entityType: 'game',
+          entityId: GAME_ID,
+          changedFields: ['homeEntryId', 'awayEntryId'],
+        },
+        FAKE_SESSION,
+      );
+    });
+
+    it('answers 400 VALIDATION_FAILED on startDate for a date that does not exist, before any read', async () => {
+      const error = await errorOf(
+        service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { ...MOVE, start: { date: '2027-02-29', time: '10:00' } },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: { fields: [{ field: 'startDate', constraints: ['isCalendarDate'] }] },
+      });
+      expect(calls).toEqual([]);
+    });
+
+    it('stops at the tournament lock before reading the game', async () => {
+      tournaments.lockOpenTournament.mockRejectedValue(
+        new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT),
+      );
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED' });
+      expect(repository.findById).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 GAME_NOT_FOUND for a game that is not in the tournament', async () => {
+      repository.findById.mockResolvedValue(null);
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+      expect(repository.findById).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, FAKE_SESSION);
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT before GAME_CANCELLED for a stale revision of a cancelled game', async () => {
+      repository.findById.mockResolvedValue(buildStoredGame({ status: 'cancelled', revision: 4 }));
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT', status: HttpStatus.CONFLICT });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT for an older revision even when nothing changes', async () => {
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 2, venueId: VENUE_ID }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_CANCELLED for a cancelled game at the current revision', async () => {
+      repository.findById.mockResolvedValue(buildStoredGame({ status: 'cancelled' }));
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_CANCELLED', status: HttpStatus.CONFLICT });
+      expect(entries.findViews).not.toHaveBeenCalled();
+    });
+
+    it('returns the game as it is for fields equal to the stored ones, writing and auditing nothing', async () => {
+      const result = await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, start: { date: '2027-03-07', time: '10:00' }, venueId: VENUE_ID, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(result).toMatchObject({ id: GAME_ID, revision: 3, changeHistory: [] });
+      expect(repository.update).not.toHaveBeenCalled();
+      expect(venues.lockActiveVenue).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED for a real change without a reason, before the rules', async () => {
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, awayEntryId: HOME_ID }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REASON_REQUIRED', status: HttpStatus.BAD_REQUEST });
+      expect(calls).toEqual(['league', 'tournament', 'findGame']);
+    });
+
+    it('answers 400 GAME_TEAMS_SAME for the resulting sides before reading the entries', async () => {
+      const error = await errorOf(
+        service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, awayEntryId: HOME_ID, reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_TEAMS_SAME', status: HttpStatus.BAD_REQUEST });
+      expect(entries.findViews).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT for a new date after the tournament', async () => {
+      const error = await errorOf(
+        service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { ...MOVE, start: { date: '2027-08-01', time: '10:00' } },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT' });
+    });
+
+    it('lets a game left outside a shortened tournament change only its venue or teams', async () => {
+      tournaments.lockOpenTournament.mockResolvedValue({ ...buildTournament(), endsOn: '2027-03-05' });
+      entries.findViews.mockResolvedValue([buildSide(AWAY_ID, 'Fake Bears'), buildSide(HOME_ID, 'Fake Lions')]);
+      venues.lockActiveVenue.mockResolvedValue(buildVenue({ id: OTHER_VENUE_ID }));
+
+      const venueOnly = await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, venueId: OTHER_VENUE_ID, reason: REASON },
+        CONTEXT,
+      );
+      const teamsOnly = await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, homeEntryId: AWAY_ID, awayEntryId: HOME_ID, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(venueOnly).toMatchObject({ venueId: OTHER_VENUE_ID });
+      expect(teamsOnly).toMatchObject({ homeEntryId: AWAY_ID, awayEntryId: HOME_ID });
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT when the start of a game outside a shortened tournament moves but stays outside', async () => {
+      tournaments.lockOpenTournament.mockResolvedValue({ ...buildTournament(), endsOn: '2027-03-05' });
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT', status: HttpStatus.BAD_REQUEST });
+      expect(entries.findViews).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 TEAM_ENTRY_NOT_FOUND for a new side that is not in the tournament', async () => {
+      entries.findViews.mockResolvedValue([buildSide(HOME_ID, 'Fake Lions')]);
+
+      const error = await errorOf(
+        service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, awayEntryId: THIRD_ID, reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'TEAM_ENTRY_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+      expect(entries.findViews).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, [HOME_ID, THIRD_ID], FAKE_SESSION);
+    });
+
+    it('locks the new venue, and checks only the venue clash when only the venue changes', async () => {
+      venues.lockActiveVenue.mockImplementation(() => track('venue', buildVenue({ id: OTHER_VENUE_ID })));
+
+      await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, venueId: OTHER_VENUE_ID, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(venues.lockActiveVenue).toHaveBeenCalledWith(LEAGUE_ID, OTHER_VENUE_ID, FAKE_SESSION);
+      expect(repository.findTeamConflict).not.toHaveBeenCalled();
+      expect(repository.findVenueConflict).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        OTHER_VENUE_ID,
+        { after: new Date('2027-03-07T14:00:00.000Z'), before: new Date('2027-03-07T18:00:00.000Z') },
+        FAKE_SESSION,
+        GAME_ID,
+      );
+    });
+
+    it('locks the venue again when only the start moves, and checks both clashes without the game itself', async () => {
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT);
+
+      const window = { after: new Date('2027-03-07T16:00:00.000Z'), before: new Date('2027-03-07T20:00:00.000Z') };
+      expect(venues.lockActiveVenue).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
+      expect(repository.findTeamConflict).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        [HOME_ID, AWAY_ID],
+        window,
+        FAKE_SESSION,
+        GAME_ID,
+      );
+      expect(repository.findVenueConflict).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, window, FAKE_SESSION, GAME_ID);
+    });
+
+    it('neither locks the venue nor checks its clash when only a team changes', async () => {
+      entries.findViews.mockResolvedValue([buildSide(HOME_ID, 'Fake Lions'), buildSide(THIRD_ID, 'Fake Owls')]);
+
+      const result = await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, awayEntryId: THIRD_ID, reason: REASON },
+        CONTEXT,
+      );
+
+      expect(venues.lockActiveVenue).not.toHaveBeenCalled();
+      expect(repository.findVenueConflict).not.toHaveBeenCalled();
+      expect(repository.findTeamConflict).toHaveBeenCalled();
+      expect(venues.findByIds).toHaveBeenCalledWith(LEAGUE_ID, [VENUE_ID]);
+      expect(result).toMatchObject({ away: { entryId: THIRD_ID, team: { name: 'Fake Owls' } } });
+    });
+
+    it('does not check clashes for a postponed game, and does not change its status', async () => {
+      repository.findById.mockResolvedValue(buildStoredGame({ status: 'postponed' }));
+
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT);
+
+      expect(venues.lockActiveVenue).toHaveBeenCalled();
+      expect(repository.findTeamConflict).not.toHaveBeenCalled();
+      expect(repository.findVenueConflict).not.toHaveBeenCalled();
+      expect(repository.update.mock.calls[0]?.[4]).not.toHaveProperty('status');
+    });
+
+    it('answers 409 GAME_TEAM_BUSY with the clashing game and writes nothing', async () => {
+      repository.findTeamConflict.mockResolvedValue({ id: CLASHING_GAME_ID, tournamentId: TOURNAMENT_ID });
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({
+        code: 'GAME_TEAM_BUSY',
+        details: { gameId: CLASHING_GAME_ID, tournamentId: TOURNAMENT_ID },
+      });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT when the conditional update finds a newer revision', async () => {
+      repository.update.mockResolvedValue(null);
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('maps a duplicate key of the venue and start index to 409 GAME_VENUE_BUSY', async () => {
+      repository.update.mockRejectedValue(new DuplicateKeyError(['leagueId', 'venueId', 'startsAt']));
+
+      const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_VENUE_BUSY', status: HttpStatus.CONFLICT });
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it('refuses a caller that is not a user, before any read', async () => {
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, MOVE, { actor: { type: 'system' } }),
+      );
+
+      expect(error).not.toBeInstanceOf(AppError);
+      expect(calls).toEqual([]);
     });
   });
 

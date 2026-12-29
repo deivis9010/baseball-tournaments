@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
-import { createGame, fetchAllGames, isGameResponse } from '../../../../src/features/games/services/games-api';
+import {
+  createGame,
+  fetchAllGames,
+  isGameResponse,
+  updateGame,
+} from '../../../../src/features/games/services/games-api';
 import { buildGame } from '../../../builders/game-response';
 import { FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 import { FAKE_TOURNAMENT_ID } from '../../../builders/tournament-response';
@@ -39,6 +44,22 @@ describe('games api', () => {
       expect(isGameResponse(withUmpires)).toBe(true);
     });
 
+    it('accepts a game with its history of changes', () => {
+      const game: unknown = buildGame({
+        changeHistory: [
+          {
+            at: '2027-03-01T18:30:00.000Z',
+            field: 'startsAt',
+            from: '2027-03-07T16:00:00.000Z',
+            to: '2027-03-07T18:00:00.000Z',
+            reason: 'Fake reason: field maintenance',
+          },
+        ],
+      });
+
+      expect(isGameResponse(game)).toBe(true);
+    });
+
     it.each([
       null,
       [],
@@ -52,6 +73,14 @@ describe('games api', () => {
       { ...buildGame(), away: undefined },
       { ...buildGame(), umpires: [{ umpireId: 'fake', position: 'plate' }] },
       { ...buildGame(), changeHistory: [{}] },
+      { ...buildGame(), changeHistory: null },
+      { ...buildGame(), changeHistory: [{ at: 1, field: 'venueId', from: 'a', to: 'b', reason: 'r' }] },
+      { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: null, to: 'b', reason: 'r' }] },
+      { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: 'a', to: 'b', reason: 7 }] },
+      { ...buildGame(), changeHistory: ['startsAt'] },
+      { ...buildGame(), changeHistory: [{ at: 'x', field: 'status', from: 'a', to: 'b', reason: 'r' }] },
+      { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: 'a', to: 'b' }] },
+      { ...buildGame(), changeHistory: {} },
       { ...buildGame(), createdAt: 5 },
     ])('rejects %j', (value) => {
       expect(isGameResponse(value)).toBe(false);
@@ -111,6 +140,29 @@ describe('games api', () => {
       }).catch((caught: unknown) => caught);
 
       expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('updateGame', () => {
+    it('patches the game with the ids encoded and returns it', async () => {
+      const client = fakeClient(() => buildGame({ revision: 2 }));
+      const body = { revision: 1, venueId: 'venue-2', reason: 'Fake reason' };
+
+      const updated = await updateGame(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, 'game/1', body);
+
+      expect(updated).toEqual(buildGame({ revision: 2 }));
+      expect(client.patch).toHaveBeenCalledWith(`${LIST_PATH}/game%2F1`, { body });
+    });
+
+    it('rejects a body that is not a game with UNEXPECTED_RESPONSE', async () => {
+      const client = fakeClient(() => ({ id: 'fake' }));
+
+      const error: unknown = await updateGame(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, 'game-1', {
+        revision: 1,
+        venueId: 'venue-2',
+      }).catch((caught: unknown) => caught);
+
       expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
     });
   });

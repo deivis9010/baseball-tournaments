@@ -180,8 +180,12 @@ extraInningsThenCoin, maxExtraInnings}.
   (`America/Merida`, offset resolved with `Intl`: −06:00 today, but −05:00 in summers up to October
   2022, so historical games keep their real wall time). The league date must be within the tournament's
   `startsOn`–`endsOn` (both required on a tournament); past dates are allowed. New: `revision` (starts at 1,
-  returned, optimistic concurrency like `players.revision`) and `changeHistory` (empty until games can be
-  changed).
+  returned, optimistic concurrency like `players.revision`) and `changeHistory`.
+- `games.changeHistory[]`: `{at, actorId, field, from, to, reason}`, one item per changed field of an
+  edit ([editing games](rules.md#editing-games-d)). `field` is `startsAt`, `venueId`, `homeEntryId` or
+  `awayEntryId`; `from` and `to` are strings: an ISO 8601 instant in UTC for `startsAt`, an id for the
+  others. All items of one request share `at` and `reason` (1–300 characters). `actorId` is stored and
+  never returned; the audit log entry (`game.updated`) only names the fields.
 - `games.umpires`: a plain list of distinct umpire ids, no position (umpires rotate).
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
   Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).

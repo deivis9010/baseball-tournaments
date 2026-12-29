@@ -684,6 +684,28 @@ Prerequisite: section 4.20 done, with one game at 10:00, and a second tournament
 | In MongoDB, `games`, set the 10:00 game to `status: "postponed"`, then schedule another game at its venue and time                                        | It saves: a postponed game does not keep its slot                                                                                  |
 | Switch to English                                                                                                                                         | "One of the teams already has a game less than 2 hours from this time…", "View game"                                               |
 
+### 4.22 Edit and reschedule (B3, PR3, task 6)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00 whose teams and venue have no other
+`scheduled` game between 08:01 and 13:59 that day (move or postpone the games of 4.21 if needed). Sign
+in as `board@example.com`. Use only invented names and reasons.
+
+| Step                                                                                         | Expected                                                                                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| "Partidos de …" → "Editar" on the 10:00 game                                                 | "Editar partido" with the teams, date, time and venue of the game and an empty "Motivo del cambio"; the heading gets the focus       |
+| "Motivo del cambio"                                                                          | Its help says it is required for a change of date, time, venue or team and warns not to write personal data (names, phones, CURP)    |
+| Change the time to 12:00 → "Guardar cambios" without a reason                                | "Escribe el motivo: cambiaste la fecha, la hora, el estadio o un equipo." under the reason, which gets the focus; nothing is sent    |
+| Type "Fake reason: field maintenance" → "Guardar cambios"                                    | "Se guardaron los cambios del partido … vs. …"; the game shows 12:00 and "Historial de cambios (1)"                                  |
+| Open "Historial de cambios (1)"                                                              | When it changed (league time), "Fecha y hora: … 10:00 → … 12:00" and "Motivo: Fake reason: field maintenance"                        |
+| "Editar" → "Guardar cambios" without changing anything                                       | The form closes; no new history item                                                                                                 |
+| Open the games in two tabs, "Editar" the same game in both, change the time and save in both | The second tab shows "Alguien más cambió este partido mientras lo editabas…" with "Recargar"; "Recargar" shows the game as it is now |
+| Sign in as the `scorer` or a `manager` account and open "Partidos de …"                      | The history is visible; there is no "Editar"                                                                                         |
+| In MongoDB, `games`                                                                          | `revision` grew by one per save; `changeHistory` items have `at`, `actorId`, `field`, `from`, `to`, `reason`                         |
+| In MongoDB, `auditLogs`                                                                      | `game.updated` with `changedFields: ["startsAt"]`, without the reason text                                                           |
+| In MongoDB, set a game to `status: "cancelled"` and reload                                   | That game has no "Editar"                                                                                                            |
+| Phone view (360 px), keyboard only                                                           | "Editar", the history disclosure and the reason field are 44 px targets; focus always visible                                        |
+| Switch to English                                                                            | "Edit", "Edit game", "Reason for the change", "Change history (1)", "Reload"                                                         |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

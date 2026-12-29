@@ -5,8 +5,10 @@ import {
   checkGameForm,
   gameConflictOf,
   type GameFormValues,
+  gameFormValuesOf,
   gameProblemsOf,
   toCreateGameRequest,
+  toUpdateGameRequest,
 } from '../../../src/features/games/game-form';
 import { groupGamesByDate } from '../../../src/features/games/game-labels';
 import { buildGame } from '../../builders/game-response';
@@ -20,6 +22,7 @@ function values(overrides: Partial<GameFormValues> = {}): GameFormValues {
     startDate: '2027-03-07',
     startTime: '10:00',
     venueId: 'venue-1',
+    reason: '',
     ...overrides,
   };
 }
@@ -63,8 +66,18 @@ describe('game form', () => {
     expect(checkGameForm(values({ startTime: '25:00' }), RANGE)).toEqual({ startTime: 'invalid' });
   });
 
-  it('sends the values as the body', () => {
-    expect(toCreateGameRequest(values())).toEqual(values());
+  it('sends the values as the body, without the reason of an edit', () => {
+    expect(toCreateGameRequest(values({ reason: 'Fake reason' }))).toEqual({
+      homeEntryId: 'entry-1',
+      awayEntryId: 'entry-2',
+      startDate: '2027-03-07',
+      startTime: '10:00',
+      venueId: 'venue-1',
+    });
+  });
+
+  it('reads a GAME_REASON_REQUIRED of the API as a problem of the reason', () => {
+    expect(gameProblemsOf(new ApiError({ status: 400, code: 'GAME_REASON_REQUIRED' }))).toEqual({ reason: 'required' });
   });
 
   it('maps the fields of a VALIDATION_FAILED to their problems', () => {
@@ -88,6 +101,80 @@ describe('game form', () => {
     expect(gameProblemsOf(outside)).toBeUndefined();
     expect(gameProblemsOf(unknownField)).toBeUndefined();
     expect(gameProblemsOf(new Error('fake'))).toBeUndefined();
+  });
+});
+
+describe('game edit form', () => {
+  const GAME = buildGame({ revision: 4 });
+
+  it('opens with the values of the game and an empty reason', () => {
+    expect(gameFormValuesOf(GAME)).toEqual({
+      homeEntryId: GAME.home.entryId,
+      awayEntryId: GAME.away.entryId,
+      startDate: '2027-03-07',
+      startTime: '10:00',
+      venueId: GAME.venue.id,
+      reason: '',
+    });
+  });
+
+  it('asks for a reason once the time changes, and not while nothing changes', () => {
+    const unchanged = gameFormValuesOf(GAME);
+
+    expect(checkGameForm(unchanged, RANGE, GAME)).toEqual({});
+    expect(checkGameForm({ ...unchanged, startTime: '12:00' }, RANGE, GAME)).toEqual({ reason: 'required' });
+    expect(checkGameForm({ ...unchanged, startTime: '12:00', reason: '   ' }, RANGE, GAME)).toEqual({
+      reason: 'required',
+    });
+    expect(checkGameForm({ ...unchanged, startTime: '12:00', reason: 'Fake reason' }, RANGE, GAME)).toEqual({});
+  });
+
+  it.each([
+    ['the date', { startDate: '2027-03-08' }],
+    ['the venue', { venueId: 'venue-other' }],
+    ['the home team', { homeEntryId: 'entry-3' }],
+    ['the away team', { awayEntryId: 'entry-3' }],
+  ])('asks for a reason when only %s changes', (_case, change) => {
+    const values = { ...gameFormValuesOf(GAME), ...change };
+
+    const problems = checkGameForm(values, RANGE, GAME);
+
+    expect(problems).toEqual({ reason: 'required' });
+  });
+
+  it('never asks the new game form for a reason', () => {
+    const values = { ...gameFormValuesOf(GAME), startTime: '12:00' };
+
+    const problems = checkGameForm(values, RANGE);
+
+    expect(problems).toEqual({});
+  });
+
+  it('rejects a reason longer than 300 characters, counted after trimming', () => {
+    const unchanged = gameFormValuesOf(GAME);
+
+    expect(checkGameForm({ ...unchanged, reason: ` ${'x'.repeat(300)} ` }, RANGE, GAME)).toEqual({});
+    expect(checkGameForm({ ...unchanged, reason: 'x'.repeat(301) }, RANGE, GAME)).toEqual({ reason: 'tooLong' });
+  });
+
+  it('sends the revision, only the fields that change and the trimmed reason', () => {
+    const body = toUpdateGameRequest(GAME, {
+      ...gameFormValuesOf(GAME),
+      awayEntryId: 'entry-3',
+      reason: ' Fake reason: field maintenance ',
+    });
+
+    expect(body).toEqual({ revision: 4, awayEntryId: 'entry-3', reason: 'Fake reason: field maintenance' });
+  });
+
+  it('sends the date and the time together when only the time changes', () => {
+    const body = toUpdateGameRequest(GAME, { ...gameFormValuesOf(GAME), startTime: '12:00', reason: 'Fake reason' });
+
+    expect(body).toEqual({ revision: 4, startDate: '2027-03-07', startTime: '12:00', reason: 'Fake reason' });
+  });
+
+  it('has nothing to send when only the reason was typed', () => {
+    expect(toUpdateGameRequest(GAME, { ...gameFormValuesOf(GAME), reason: 'Fake reason' })).toBeUndefined();
   });
 });
 

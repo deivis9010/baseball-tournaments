@@ -1,14 +1,18 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  GAME_CHANGE_FIELDS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
   GAME_STATUSES,
   type CreateGameRequest,
+  type GameChange,
+  type GameChangeField,
   type GameConflictDetails,
   type GameResponse,
   type GameStatus,
   type ListGamesQuery,
   type TeamEntryTeam,
+  type UpdateGameRequest,
 } from '../../src/baseball/index.js';
 
 describe('GAME_STATUSES', () => {
@@ -27,6 +31,13 @@ describe('GAME_LIMITS', () => {
 describe('GAME_MIN_GAP_MINUTES', () => {
   it('keeps two games of a team or a venue two hours apart', () => {
     expect(GAME_MIN_GAP_MINUTES).toBe(120);
+  });
+});
+
+describe('GAME_CHANGE_FIELDS', () => {
+  it('names the start, the venue and both sides as the fields a change keeps in the history', () => {
+    expect(Object.values(GAME_CHANGE_FIELDS)).toEqual(['startsAt', 'venueId', 'homeEntryId', 'awayEntryId']);
+    expectTypeOf<GameChangeField>().toEqualTypeOf<'startsAt' | 'venueId' | 'homeEntryId' | 'awayEntryId'>();
   });
 });
 
@@ -57,6 +68,29 @@ describe('game shapes', () => {
 
   it('lists umpires as plain ids, without positions', () => {
     expectTypeOf<GameResponse['umpires']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  it('edits a game from the revision it read, every field optional', () => {
+    expectTypeOf<UpdateGameRequest>().toEqualTypeOf<{
+      readonly revision: number;
+      readonly startDate?: string;
+      readonly startTime?: string;
+      readonly venueId?: string;
+      readonly homeEntryId?: string;
+      readonly awayEntryId?: string;
+      readonly reason?: string;
+    }>();
+  });
+
+  it('returns the history without who made each change', () => {
+    expectTypeOf<GameResponse['changeHistory']>().toEqualTypeOf<readonly GameChange[]>();
+    expectTypeOf<GameChange>().toEqualTypeOf<{
+      readonly at: string;
+      readonly field: GameChangeField;
+      readonly from: string;
+      readonly to: string;
+      readonly reason: string;
+    }>();
   });
 
   it('filters the list by status only', () => {

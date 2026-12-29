@@ -1,10 +1,14 @@
+import { Writable } from 'node:stream';
 import { LEAGUE_ROLES } from '@baseball-tournaments/contracts/baseball';
 import { PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { type Connection, type Model, Types } from 'mongoose';
+import { PARAMS_PROVIDER_TOKEN, type Params } from 'nestjs-pino';
+import type { Options } from 'pino-http';
 import request from 'supertest';
+import { buildLoggerParams } from '../../src/common/logging/logger-params';
 import { AccessTokenService } from '../../src/core/auth/access-token.service';
 import type { AuditContext } from '../../src/core/audit-log/audit-actor';
 import { AuditLog } from '../../src/core/audit-log/schemas/audit-log.schema';
@@ -78,7 +82,13 @@ interface Fixture {
   readonly venueId: string;
 }
 
+/** Lets pino write the lines of the last request to the test stream. */
+async function flushLogs(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
 describe('Games (e2e)', () => {
+  const logLines: string[] = [];
   let app: NestExpressApplication;
   let gameModel: Model<Game>;
   let venueModel: Model<Venue>;
@@ -199,7 +209,22 @@ describe('Games (e2e)', () => {
   }
 
   beforeAll(async () => {
-    app = await createTestApp({ config: { rateLimit: UNLIMITED } });
+    const { pinoHttp } = buildLoggerParams({ logLevel: 'trace', nodeEnv: 'test' });
+    if (pinoHttp === undefined || Array.isArray(pinoHttp) || !('level' in pinoHttp)) {
+      throw new Error('expected pino-http options');
+    }
+    const stream = new Writable({
+      write(chunk: Buffer, _encoding, callback): void {
+        logLines.push(chunk.toString());
+        callback();
+      },
+    });
+    const options: Options = pinoHttp;
+    const params: Params = { pinoHttp: [options, stream] };
+    app = await createTestApp({
+      config: { rateLimit: UNLIMITED },
+      providers: [{ provide: PARAMS_PROVIDER_TOKEN, useValue: params }],
+    });
     gameModel = app.get<Model<Game>>(getModelToken(Game.name));
     venueModel = app.get<Model<Venue>>(getModelToken(Venue.name));
     auditLogModel = app.get<Model<AuditLog>>(getModelToken(AuditLog.name));
@@ -811,6 +836,478 @@ describe('Games (e2e)', () => {
         code: 'GAME_VENUE_BUSY',
         details: { gameId: first, tournamentId: other.tournamentId },
       });
+    });
+  });
+  describe('PATCH', () => {
+    const REASON = 'Fake reason: field maintenance';
+
+    /** Schedules the default game and returns its id. */
+    async function scheduled(body: Record<string, unknown> = gameBody()): Promise<string> {
+      return idOf((await schedule(body).expect(201)).body as unknown);
+    }
+
+    function edit(gameId: string, body: Record<string, unknown>, token = boardToken, target = route): request.Test {
+      return client(token).patch(`${target}/${gameId}`).send(body);
+    }
+
+    async function setStoredStatus(id: string, status: 'postponed' | 'cancelled'): Promise<void> {
+      await gameModel.updateOne({ _id: id }, { $set: { status } }).exec();
+    }
+
+    it('answers 200 with the new time, the next revision and the history, and audits field names only', async () => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, {
+        revision: 1,
+        startDate: '2027-03-07',
+        startTime: '12:00',
+        reason: ` ${REASON} `,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        id: gameId,
+        status: 'scheduled',
+        revision: 2,
+        startsAt: '2027-03-07T18:00:00.000Z',
+        startDate: '2027-03-07',
+        startTime: '12:00',
+        changeHistory: [
+          {
+            at: expect.stringMatching(ISO_DATE),
+            field: 'startsAt',
+            from: '2027-03-07T16:00:00.000Z',
+            to: '2027-03-07T18:00:00.000Z',
+            reason: REASON,
+          },
+        ],
+      });
+      expect(Object.keys((response.body as { changeHistory: object[] }).changeHistory[0] ?? {}).sort()).toEqual([
+        'at',
+        'field',
+        'from',
+        'reason',
+        'to',
+      ]);
+      const entries = await auditLogModel
+        .find({ entityId: gameId, action: 'game.updated' })
+        .lean<Record<string, unknown>[]>()
+        .exec();
+      expect(entries).toEqual([expect.objectContaining({ entityType: 'game', changedFields: ['startsAt'] })]);
+      expect(JSON.stringify(entries)).not.toContain('Fake reason');
+    });
+
+    it('shows the history to every member on the list and on the game, never with the actor', async () => {
+      const gameId = await scheduled();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      await edit(gameId, {
+        revision: 1,
+        venueId: otherVenue,
+        homeEntryId: fixture.awayEntryId,
+        awayEntryId: fixture.homeEntryId,
+        reason: REASON,
+      }).expect(200);
+
+      const list = await client(managerToken).get(route).expect(200);
+      const one = await client(scorerToken).get(`${route}/${gameId}`).expect(200);
+
+      const [item] = itemsOf(list.body as unknown);
+      expect(item?.changeHistory).toEqual([
+        expect.objectContaining({ field: 'venueId', from: fixture.venueId, to: otherVenue }),
+        expect.objectContaining({ field: 'homeEntryId', from: fixture.homeEntryId, to: fixture.awayEntryId }),
+        expect.objectContaining({ field: 'awayEntryId', from: fixture.awayEntryId, to: fixture.homeEntryId }),
+      ]);
+      expect(one.body).toStrictEqual(item);
+      expect(JSON.stringify(one.body)).not.toContain('actorId');
+    });
+
+    it('returns the game as it is, at the same revision, for values equal to the stored ones', async () => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, venueId: fixture.venueId.toUpperCase(), reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ revision: 1, changeHistory: [] });
+      expect(await auditLogModel.countDocuments({ entityId: gameId, action: 'game.updated' }).exec()).toBe(0);
+    });
+
+    it('moves a game less than 120 minutes from its own old start: it never clashes with itself', async () => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '11:00', reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ startTime: '11:00' });
+    });
+
+    it('allows a past date and keeps a postponed game postponed', async () => {
+      const gameId = await scheduled();
+      await setStoredStatus(gameId, 'postponed');
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-01', startTime: '08:00', reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ status: 'postponed', startDate: '2027-03-01', revision: 2 });
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED for a change without a reason or with only spaces, writing nothing', async () => {
+      const gameId = await scheduled();
+
+      const missing = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00' });
+      const blank = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: '   ' });
+
+      expect(missing.status).toBe(400);
+      expect(missing.body).toStrictEqual({ code: 'GAME_REASON_REQUIRED' });
+      expect(blank.body).toStrictEqual({ code: 'GAME_REASON_REQUIRED' });
+      expect((await gameModel.findById(gameId).lean().exec())?.revision).toBe(1);
+    });
+
+    it.each([
+      ['only the revision', { revision: 1 }, 'startDate', 'atLeastOneField'],
+      ['the revision and a reason', { revision: 1, reason: REASON }, 'venueId', 'atLeastOneField'],
+      ['a date without a time', { revision: 1, startDate: '2027-03-07', reason: REASON }, 'startTime', 'isDefined'],
+      ['a time without a date', { revision: 1, startTime: '12:00', reason: REASON }, 'startDate', 'isDefined'],
+      [
+        'a reason of 301 characters',
+        { revision: 1, venueId: MISSING_ID, reason: 'x'.repeat(301) },
+        'reason',
+        'maxLength',
+      ],
+      ['a missing revision', { venueId: MISSING_ID, reason: REASON }, 'revision', 'isInt'],
+      ['a null venue', { revision: 1, venueId: null, reason: REASON }, 'venueId', 'isMongoId'],
+      ['an unknown field', { revision: 1, status: 'cancelled' }, 'status', 'whitelistValidation'],
+    ])('answers 400 VALIDATION_FAILED for %s', async (_case, body, field, constraint) => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, body);
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+      expect(response.body).toMatchObject({
+        details: { fields: expect.arrayContaining([{ field, constraints: expect.arrayContaining([constraint]) }]) },
+      });
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED for a team change without a reason', async () => {
+      const third = await register(
+        organizationA,
+        boardToken,
+        fixture.tournamentId,
+        await createIn(organizationA, boardToken, 'teams', buildTeamInput()),
+      );
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, awayEntryId: third });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_REASON_REQUIRED' });
+    });
+
+    it('answers 400 GAME_TEAMS_SAME when the edit leaves both sides with the same entry', async () => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, awayEntryId: fixture.homeEntryId, reason: REASON });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_TEAMS_SAME' });
+    });
+
+    it('answers 401 without a token', async () => {
+      const gameId = await scheduled();
+
+      const response = await request(app.getHttpServer()).patch(`${route}/${gameId}`).send({ revision: 1 });
+
+      expect(response.status).toBe(401);
+      expect(response.body).toStrictEqual({ code: 'UNAUTHENTICATED' });
+    });
+
+    it.each([
+      ['scorer', (): string => scorerToken],
+      ['manager', (): string => managerToken],
+    ])('answers 403 FORBIDDEN to a %s', async (_role, token) => {
+      const gameId = await scheduled();
+
+      const response = await edit(
+        gameId,
+        { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON },
+        token(),
+      );
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body as unknown, 'FORBIDDEN');
+    });
+
+    it("answers 404 GAME_NOT_FOUND for another league's game through this league's route", async () => {
+      const ofB = await createFixture(organizationB, boardOfBToken);
+      const gameOfB = idOf(
+        (await schedule(gameBody({}, ofB), gamesOf(organizationB, ofB.tournamentId), boardOfBToken).expect(201))
+          .body as unknown,
+      );
+
+      const response = await edit(gameOfB, {
+        revision: 1,
+        startDate: '2027-03-07',
+        startTime: '12:00',
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'GAME_NOT_FOUND' });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT to the second of two edits from the same revision', async () => {
+      const gameId = await scheduled();
+      await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON }).expect(200);
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '14:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({
+        revision: 2,
+        startsAt: new Date('2027-03-07T18:00:00.000Z'),
+      });
+    });
+
+    it('answers 409 GAME_CANCELLED for a cancelled game', async () => {
+      const gameId = await scheduled();
+      await setStoredStatus(gameId, 'cancelled');
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_CANCELLED' });
+    });
+
+    it('answers 409 GAME_TEAM_BUSY when the new time is less than 120 minutes from another game of a team', async () => {
+      const first = await scheduled();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      const second = await scheduled(gameBody({ startTime: '14:00', venueId: otherVenue }));
+
+      const response = await edit(second, { revision: 1, startDate: '2027-03-07', startTime: '11:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_TEAM_BUSY',
+        details: { gameId: first, tournamentId: fixture.tournamentId },
+      });
+    });
+
+    it('answers 409 GAME_VENUE_BUSY when the new venue has a game of another tournament that close', async () => {
+      const other = await createFixture();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      const clash = idOf(
+        (
+          await schedule(gameBody({ venueId: otherVenue }, other), gamesOf(organizationA, other.tournamentId)).expect(
+            201,
+          )
+        ).body as unknown,
+      );
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, venueId: otherVenue, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: clash, tournamentId: other.tournamentId },
+      });
+    });
+
+    it('answers 409 TOURNAMENT_CLOSED once the tournament is cancelled', async () => {
+      const gameId = await scheduled();
+      await asBoard()
+        .patch(`${under(organizationA, 'tournaments')}/${fixture.tournamentId}/status`)
+        .send({ status: 'cancelled' })
+        .expect(200);
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'TOURNAMENT_CLOSED' });
+    });
+
+    it('lets a game left outside a shortened tournament change its venue or teams, but not move to another date outside', async () => {
+      const gameId = await scheduled(gameBody({ startDate: '2027-07-20' }));
+      await app
+        .get<Model<Tournament>>(getModelToken(Tournament.name))
+        .updateOne({ _id: fixture.tournamentId }, { $set: { endsOn: '2027-06-30' } })
+        .exec();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+
+      const venueOnly = await edit(gameId, { revision: 1, venueId: otherVenue, reason: REASON });
+      const teamsOnly = await edit(gameId, {
+        revision: 2,
+        homeEntryId: fixture.awayEntryId,
+        awayEntryId: fixture.homeEntryId,
+        reason: REASON,
+      });
+      const moved = await edit(gameId, { revision: 3, startDate: '2027-07-21', startTime: '10:00', reason: REASON });
+
+      expect(venueOnly.status).toBe(200);
+      expect(teamsOnly.status).toBe(200);
+      expect(teamsOnly.body).toMatchObject({ startDate: '2027-07-20', venue: { id: otherVenue } });
+      expect(moved.status).toBe(400);
+      expect(moved.body).toStrictEqual({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT' });
+    });
+
+    it('answers 409 VENUE_INACTIVE for a new start at a venue deactivated since, but lets the teams change', async () => {
+      const third = await register(
+        organizationA,
+        boardToken,
+        fixture.tournamentId,
+        await createIn(organizationA, boardToken, 'teams', buildTeamInput()),
+      );
+      const gameId = await scheduled();
+      await asBoard()
+        .patch(`${under(organizationA, 'venues')}/${fixture.venueId}`)
+        .send({ active: false })
+        .expect(200);
+
+      const moved = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+      const teams = await edit(gameId, { revision: 1, awayEntryId: third, reason: REASON });
+
+      expect(moved.status).toBe(409);
+      expect(moved.body).toStrictEqual({ code: 'VENUE_INACTIVE' });
+      expect(teams.status).toBe(200);
+      expect(teams.body).toMatchObject({ away: { entryId: third } });
+    });
+
+    it("answers 403 FORBIDDEN to the board of another league and to a user of no league on this league's route", async () => {
+      const gameId = await scheduled();
+      const body = { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON };
+
+      const ofB = await edit(gameId, body, boardOfBToken);
+      const outsider = await edit(gameId, body, outsiderToken);
+
+      expect(ofB.status).toBe(403);
+      expect(outsider.status).toBe(403);
+      expectErrorBody(ofB.body as unknown, 'FORBIDDEN');
+      expect((await gameModel.findById(gameId).lean().exec())?.revision).toBe(1);
+    });
+
+    it('stores the editor as the actor of every history item of the edit, the same instant for all', async () => {
+      const gameId = await scheduled();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      await edit(gameId, {
+        revision: 1,
+        startDate: '2027-03-07',
+        startTime: '12:00',
+        venueId: otherVenue,
+        reason: REASON,
+      }).expect(200);
+
+      const stored = await gameModel.collection.findOne({ _id: new Types.ObjectId(gameId) });
+      const audit = await auditLogModel.findOne({ entityId: gameId, action: 'game.updated' }).lean().exec();
+
+      const history = (stored?.changeHistory ?? []) as { actorId: Types.ObjectId; at: Date }[];
+      expect(history).toHaveLength(2);
+      expect(history.map(({ actorId }) => actorId.toHexString())).toEqual([
+        audit?.actorId?.toHexString(),
+        audit?.actorId?.toHexString(),
+      ]);
+      expect(history[0]?.at.getTime()).toBe(history[1]?.at.getTime());
+    });
+
+    it('lets one of two concurrent edits from the same revision win; the other gets 409 and audits nothing', async () => {
+      const gameId = await scheduled();
+
+      const responses = await Promise.all([
+        edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON }),
+        edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '14:00', reason: REASON }),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(responses.find(({ status }) => status === 409)?.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+      const stored = await gameModel.findById(gameId).lean().exec();
+      expect(stored?.revision).toBe(2);
+      expect(stored?.changeHistory).toHaveLength(1);
+      expect(await auditLogModel.countDocuments({ entityId: gameId, action: 'game.updated' }).exec()).toBe(1);
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT to a stale edit that changes nothing, writing nothing', async () => {
+      const gameId = await scheduled();
+      await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON }).expect(200);
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00' });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+      expect(await auditLogModel.countDocuments({ entityId: gameId, action: 'game.updated' }).exec()).toBe(1);
+    });
+
+    it('moves a postponed game onto a busy team time and venue slot: it holds no slot', async () => {
+      await scheduled();
+      const postponed = await scheduled(gameBody({ startTime: '14:00' }));
+      await setStoredStatus(postponed, 'postponed');
+
+      const response = await edit(postponed, {
+        revision: 1,
+        startDate: '2027-03-07',
+        startTime: '10:30',
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ status: 'postponed', startTime: '10:30', revision: 2 });
+    });
+
+    it('answers 409 VENUE_INACTIVE for a move to a deactivated venue and writes nothing', async () => {
+      const gameId = await scheduled();
+      const inactive = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      await asBoard()
+        .patch(`${under(organizationA, 'venues')}/${inactive}`)
+        .send({ active: false })
+        .expect(200);
+
+      const response = await edit(gameId, { revision: 1, venueId: inactive, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'VENUE_INACTIVE' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ revision: 1, changeHistory: [] });
+    });
+
+    it("answers 404 VENUE_NOT_FOUND for a move to another league's venue", async () => {
+      const gameId = await scheduled();
+      const venueOfB = await createIn(organizationB, boardOfBToken, 'venues', buildVenueInput());
+
+      const response = await edit(gameId, { revision: 1, venueId: venueOfB, reason: REASON });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'VENUE_NOT_FOUND' });
+    });
+
+    it('answers 404 TEAM_ENTRY_NOT_FOUND for a side from another tournament of the league', async () => {
+      const gameId = await scheduled();
+      const other = await createFixture();
+
+      const response = await edit(gameId, { revision: 1, homeEntryId: other.homeEntryId, reason: REASON });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'TEAM_ENTRY_NOT_FOUND' });
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT for a new date after the tournament', async () => {
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-08-01', startTime: '10:00', reason: REASON });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT' });
+    });
+
+    it('never writes the reason text to the logs, on a success or on a conflict', async () => {
+      const gameId = await scheduled();
+      const reason = 'Fake reason marker: muddy outfield';
+      logLines.length = 0;
+
+      const ok = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason });
+      const stale = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '14:00', reason });
+      await flushLogs();
+
+      expect([ok.status, stale.status]).toEqual([200, 409]);
+      expect(logLines.join('\n')).toContain('/games/');
+      expect(logLines.join('\n')).not.toContain('muddy outfield');
     });
   });
 });

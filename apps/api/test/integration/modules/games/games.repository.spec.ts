@@ -10,7 +10,7 @@ import { OrganizationsModule } from '../../../../src/core/organizations/organiza
 import { gameConflictWindow } from '../../../../src/modules/games/game-rules';
 import { GamesModule } from '../../../../src/modules/games/games.module';
 import { GamesRepository } from '../../../../src/modules/games/games.repository';
-import type { CreateGameData } from '../../../../src/modules/games/games.types';
+import type { CreateGameData, GameChangeRecord, GameRecord } from '../../../../src/modules/games/games.types';
 import { Game } from '../../../../src/modules/games/schemas/game.schema';
 
 /** Fake roles: the repository must not depend on the league's real roles. */
@@ -346,6 +346,161 @@ describe('GamesRepository (integration)', () => {
       expect(winningIndexOf(teamPlan)).toBe('leagueId_1_tournamentId_1_startsAt_1__id_1');
       expect(winningIndexOf(venuePlan)).toBe('leagueId_1_venueId_1_startsAt_1');
     });
+  });
+});
+
+describe('GamesRepository updates (integration)', () => {
+  const ACTOR = new Types.ObjectId().toHexString();
+  const CHANGED_AT = new Date('2027-03-01T18:30:00.000Z');
+  let moduleRef: TestingModule;
+  let connection: Connection;
+  let gameModel: Model<Game>;
+  let repository: GamesRepository;
+
+  beforeAll(async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule, ClockModule, DatabaseModule, OrganizationsModule.forRoot(FAKE_ROLES), GamesModule],
+    }).compile();
+    connection = moduleRef.get<Connection>(getConnectionToken());
+    gameModel = moduleRef.get<Model<Game>>(getModelToken(Game.name));
+    repository = moduleRef.get(GamesRepository);
+    await gameModel.syncIndexes();
+  });
+
+  beforeEach(async () => {
+    await gameModel.deleteMany({});
+  });
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await moduleRef.close();
+  });
+
+  function moveTo(game: GameRecord, startsAt: Date, reason = 'Fake reason: field maintenance'): GameChangeRecord {
+    return {
+      at: CHANGED_AT,
+      actorId: ACTOR,
+      field: 'startsAt',
+      from: game.startsAt.toISOString(),
+      to: startsAt.toISOString(),
+      reason,
+    };
+  }
+
+  function scheduleOf(game: GameRecord, startsAt: Date) {
+    return { startsAt, venueId: game.venueId, homeEntryId: game.homeEntryId, awayEntryId: game.awayEntryId };
+  }
+
+  it('sets the new values, appends the history with its actor and moves to the next revision', async () => {
+    const game = await repository.create(buildData());
+    const change = moveTo(game, at(120));
+
+    const updated = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, at(120)), [change]);
+
+    expect(updated).toMatchObject({ id: game.id, startsAt: at(120), revision: 2, status: 'scheduled' });
+    expect(updated?.changeHistory).toEqual([change]);
+    const stored = await gameModel.collection.findOne({ _id: new Types.ObjectId(game.id) });
+    expect(stored?.changeHistory).toEqual([
+      expect.objectContaining({ actorId: new Types.ObjectId(ACTOR), field: 'startsAt', reason: change.reason }),
+    ]);
+  });
+
+  it('keeps earlier history items and adds the new ones after them', async () => {
+    const game = await repository.create(buildData());
+    const first = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, at(120)), [
+      moveTo(game, at(120)),
+    ]);
+    if (first === null) throw new Error('expected the first update to write');
+
+    const second = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 2, scheduleOf(first, at(240)), [
+      moveTo(first, at(240)),
+    ]);
+
+    expect(second?.changeHistory.map(({ to }) => to)).toEqual([at(120).toISOString(), at(240).toISOString()]);
+    expect(second?.revision).toBe(3);
+  });
+
+  it('writes nothing and returns null for a stale revision', async () => {
+    const game = await repository.create(buildData());
+
+    const updated = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 2, scheduleOf(game, at(120)), [
+      moveTo(game, at(120)),
+    ]);
+
+    expect(updated).toBeNull();
+    expect(await repository.findById(LEAGUE_A, TOURNAMENT, game.id)).toEqual(game);
+  });
+
+  it('lets only one of two edits from the same revision write', async () => {
+    const game = await repository.create(buildData());
+
+    const results = await Promise.all([
+      repository.update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, at(120)), [moveTo(game, at(120))]),
+      repository.update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, at(240)), [moveTo(game, at(240))]),
+    ]);
+
+    expect(results.filter((result) => result === null)).toHaveLength(1);
+    const stored = await repository.findById(LEAGUE_A, TOURNAMENT, game.id);
+    expect(stored?.revision).toBe(2);
+    expect(stored?.changeHistory).toHaveLength(1);
+  });
+
+  it('never updates a game through another league or tournament', async () => {
+    const game = await repository.create(buildData());
+
+    const otherLeague = await repository.update(LEAGUE_B, TOURNAMENT, game.id, 1, scheduleOf(game, at(120)), []);
+    const otherTournament = await repository.update(
+      LEAGUE_A,
+      OTHER_TOURNAMENT,
+      game.id,
+      1,
+      scheduleOf(game, at(120)),
+      [],
+    );
+
+    expect(otherLeague).toBeNull();
+    expect(otherTournament).toBeNull();
+  });
+
+  it('rejects a history reason longer than 300 characters with a validation error, writing nothing', async () => {
+    const game = await repository.create(buildData());
+
+    const error = await repository
+      .update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, at(120)), [moveTo(game, at(120), 'x'.repeat(301))])
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(mongoose.Error.ValidationError);
+    expect((await repository.findById(LEAGUE_A, TOURNAMENT, game.id))?.revision).toBe(1);
+  });
+
+  it('rejects moving a scheduled game onto the venue and start of another one with a DuplicateKeyError', async () => {
+    await repository.create(buildData({ venueId: VENUE }));
+    const game = await repository.create(buildData({ venueId: VENUE, startsAt: at(240) }));
+
+    const error = await repository
+      .update(LEAGUE_A, TOURNAMENT, game.id, 1, scheduleOf(game, START), [moveTo(game, START)])
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(DuplicateKeyError);
+  });
+
+  it('leaves the game itself out of the team and venue conflicts, but not the other games', async () => {
+    const game = await repository.create(buildData({ venueId: VENUE }));
+    const window = gameConflictWindow(at(60));
+    const entries = [game.homeEntryId, game.awayEntryId];
+
+    const teamSelf = await repository.findTeamConflict(LEAGUE_A, TOURNAMENT, entries, window, undefined, game.id);
+    const venueSelf = await repository.findVenueConflict(LEAGUE_A, VENUE, window, undefined, game.id);
+    const other = await repository.create(
+      buildData({ venueId: VENUE, homeEntryId: game.awayEntryId, startsAt: at(90) }),
+    );
+    const teamOther = await repository.findTeamConflict(LEAGUE_A, TOURNAMENT, entries, window, undefined, game.id);
+    const venueOther = await repository.findVenueConflict(LEAGUE_A, VENUE, window, undefined, game.id);
+
+    expect(teamSelf).toBeNull();
+    expect(venueSelf).toBeNull();
+    expect(teamOther).toEqual({ id: other.id, tournamentId: TOURNAMENT });
+    expect(venueOther).toEqual({ id: other.id, tournamentId: TOURNAMENT });
   });
 });
 

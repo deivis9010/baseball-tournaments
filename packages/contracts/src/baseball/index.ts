@@ -45,15 +45,18 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { GAME_LIMITS, GAME_MIN_GAP_MINUTES, GAME_STATUSES } from './games.js';
+export { GAME_CHANGE_FIELDS, GAME_LIMITS, GAME_MIN_GAP_MINUTES, GAME_STATUSES } from './games.js';
 export type {
   CreateGameRequest,
+  GameChange,
+  GameChangeField,
   GameConflictDetails,
   GameResponse,
   GameSide,
   GameStatus,
   GameVenue,
   ListGamesQuery,
+  UpdateGameRequest,
 } from './games.js';
 export {
   LEAGUE_TIME_ZONE,

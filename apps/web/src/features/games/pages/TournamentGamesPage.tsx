@@ -4,6 +4,7 @@ import '../games.css';
 import {
   type GameConflictDetails,
   type GameResponse,
+  type GameVenue,
   TOURNAMENT_STATUSES,
   type TeamEntryResponse,
   type TournamentResponse,
@@ -33,9 +34,9 @@ import { TOURNAMENT_ID_PARAM, tournamentGamesPath } from '../../tournaments/tour
 import { fetchVenuePage } from '../../venues/services/venues-api';
 import { GameForm } from '../components/GameForm';
 import { GameItem } from '../components/GameItem';
-import { gameAnchorId, type GameFormValues, toCreateGameRequest } from '../game-form';
-import { groupGamesByDate } from '../game-labels';
-import { createGame, fetchAllGames } from '../services/games-api';
+import { gameAnchorId, type GameFormValues, toCreateGameRequest, toUpdateGameRequest } from '../game-form';
+import { gameNamesOf, groupGamesByDate } from '../game-labels';
+import { createGame, fetchAllGames, updateGame } from '../services/games-api';
 
 /** What the page loads: the tournament, its games and, for an account that may write, the form's options. */
 interface TournamentGames {
@@ -66,8 +67,9 @@ async function loadLists(
 /**
  * The games of one tournament (`/admin/leagues/:leagueId/tournaments/:tournamentId/games`). Everybody in
  * the league sees them grouped by league date, each with its time, teams, venue and status. An account
- * that may write schedules a new game while the tournament is a draft or active; a finished or cancelled
- * tournament shows the list with a notice instead.
+ * that may write schedules a new game, or edits one that is not cancelled, while the tournament is a
+ * draft or active; a finished or cancelled tournament shows the list with a notice instead. Every member
+ * sees the history of changes of each game.
  */
 export function TournamentGamesPage() {
   const { t } = useTranslation();
@@ -90,7 +92,7 @@ export function TournamentGamesPage() {
   return (
     <Container>
       {state.status === 'loaded' ? (
-        <TournamentGamesView initial={state.data} canWrite={canWrite} />
+        <TournamentGamesView initial={state.data} canWrite={canWrite} onReload={retry} />
       ) : (
         <>
           <PageHeader title={t('games.titleLoading')} />
@@ -139,19 +141,23 @@ function PageHeader({ title, describedBy, children }: PageHeaderProps) {
 interface TournamentGamesViewProps {
   initial: TournamentGames;
   canWrite: boolean;
+  /** Loads the tournament and its games again (after an edit based on an outdated game). */
+  onReload: () => void;
 }
 
 /**
  * The loaded tournament and its games, one section per league date. A new game is added to the list
  * the API answered with, so it shows in its day at once, and is announced. An address with `#game-<id>`
- * (the "View game" link of a double booking) moves the focus, and so the scroll, to that game.
+ * (the "View game" link of a double booking) moves the focus, and so the scroll, to that game. An edited
+ * game replaces its old version in the list, with its new history, and the save is announced.
  */
-function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
+function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
   const { tournament, entries, activeVenues } = initial;
   const [games, setGames] = useState(initial.games);
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
@@ -184,6 +190,16 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
     : undefined;
 
   const days = useMemo(() => groupGamesByDate(games), [games]);
+  const names = useMemo(() => gameNamesOf(games, entries, activeVenues), [games, entries, activeVenues]);
+  const editingGame = editingId === null ? undefined : games.find((game) => game.id === editingId);
+  // The venue of the edited game stays among the options even if it was deactivated since.
+  const editVenues = useMemo(() => {
+    if (editingGame === undefined || activeVenues.some((venue) => venue.id === editingGame.venue.id)) {
+      return activeVenues;
+    }
+    const current: GameVenue = { id: editingGame.venue.id, name: editingGame.venue.name };
+    return [current, ...activeVenues];
+  }, [editingGame, activeVenues]);
   // The teams of the form by name, as on the teams screen.
   const sortedEntries = useMemo(
     () => [...entries].sort((a, b) => a.team.name.localeCompare(b.team.name, locale)),
@@ -195,6 +211,19 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
     setGames((current) => [...current, created]);
     setCreating(false);
     setDone(t('games.done', { home: created.home.team.name, away: created.away.team.name }));
+  }
+
+  async function handleUpdate(game: GameResponse, values: GameFormValues) {
+    const body = toUpdateGameRequest(game, values);
+    if (body === undefined) {
+      // Nothing changed: nothing to send.
+      setEditingId(null);
+      return;
+    }
+    const updated = await updateGame(apiClient, league.id, tournament.id, game.id, body);
+    setGames((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    setEditingId(null);
+    setDone(t('games.updated', { home: updated.home.team.name, away: updated.away.team.name }));
   }
 
   return (
@@ -210,8 +239,23 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
       )}
       {/* Announces the new game; it receives the focus because the form that was used is gone. */}
       <div ref={doneRef} tabIndex={-1} role="status">
-        {done === null || creating ? null : <div className="alert alert-success">{done}</div>}
+        {done === null || creating || editingId !== null ? null : <div className="alert alert-success">{done}</div>}
       </div>
+      {canCreate && editingGame !== undefined ? (
+        <GameForm
+          key={editingGame.id}
+          entries={sortedEntries}
+          venues={editVenues}
+          range={tournament}
+          original={editingGame}
+          onSubmit={(values) => handleUpdate(editingGame, values)}
+          onCancel={() => {
+            setEditingId(null);
+          }}
+          onReload={onReload}
+          conflictPath={conflictPath}
+        />
+      ) : null}
       {canCreate && creating ? (
         <GameForm
           entries={sortedEntries}
@@ -224,7 +268,7 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
           conflictPath={conflictPath}
         />
       ) : null}
-      {canCreate && !creating ? (
+      {canCreate && !creating && editingId === null ? (
         <ActionButton
           icon="plus"
           className="w-100 mb-3"
@@ -246,7 +290,20 @@ function TournamentGamesView({ initial, canWrite }: TournamentGamesViewProps) {
               <h2 className="h5">{heading}</h2>
               <ul className="list-group" aria-label={heading}>
                 {day.games.map((game) => (
-                  <GameItem key={game.id} game={game} />
+                  <GameItem
+                    key={game.id}
+                    game={game}
+                    names={names}
+                    onEdit={
+                      canCreate
+                        ? () => {
+                            setDone(null);
+                            setCreating(false);
+                            setEditingId(game.id);
+                          }
+                        : undefined
+                    }
+                  />
                 ))}
               </ul>
             </section>

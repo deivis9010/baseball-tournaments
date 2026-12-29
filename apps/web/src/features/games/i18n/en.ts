@@ -17,6 +17,8 @@ export const gamesEn: GamesMessages = {
   home: 'Home',
   away: 'Away',
   venue: 'Venue: {name}',
+  edit: 'Edit',
+  editLabel: 'Edit {home} vs. {away}',
   status: {
     scheduled: 'Scheduled',
     postponed: 'Postponed',
@@ -24,6 +26,13 @@ export const gamesEn: GamesMessages = {
   },
   form: {
     title: 'New game',
+    editTitle: 'Edit game',
+    reason: 'Reason for the change',
+    reasonHelp:
+      'Required if you change the date, the time, the venue or a team; up to {max} characters. The whole league sees it: do not write personal data (names, phones, CURP).',
+    editSave: 'Save changes',
+    editSaving: 'Saving…',
+    reload: 'Reload',
     home: 'Home team',
     away: 'Away team',
     chooseTeam: 'Choose a team',
@@ -47,6 +56,8 @@ export const gamesEn: GamesMessages = {
       timeRequired: 'Enter the time of the game.',
       timeInvalid: 'Enter a valid time, from 00:00 to 23:59.',
       venueRequired: 'Choose the venue.',
+      reasonRequired: 'Write the reason: you changed the date, the time, the venue or a team.',
+      reasonTooLong: 'The reason can have up to {max} characters.',
     },
     save: 'Schedule game',
     saving: 'Scheduling…',
@@ -54,4 +65,20 @@ export const gamesEn: GamesMessages = {
     viewConflict: 'View game',
   },
   done: 'The game {home} vs. {away} was scheduled.',
+  updated: 'The changes to the game {home} vs. {away} were saved.',
+  history: {
+    title: 'Change history ({count})',
+    dateTime: '{date}, {time}',
+    fromTo: '{from} → {to}',
+    reason: 'Reason:',
+    unknownTime: 'Unknown date',
+    unknownTeam: 'Another team',
+    unknownVenue: 'Another venue',
+    fields: {
+      startsAt: 'Date and time',
+      venueId: 'Venue',
+      homeEntryId: 'Home team',
+      awayEntryId: 'Away team',
+    },
+  },
 };

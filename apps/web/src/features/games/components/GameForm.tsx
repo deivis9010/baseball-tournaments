@@ -1,10 +1,18 @@
-import type { GameConflictDetails, TeamEntryResponse, VenueResponse } from '@baseball-tournaments/contracts/baseball';
+import {
+  BASEBALL_ERROR_CODES,
+  GAME_LIMITS,
+  type GameConflictDetails,
+  type GameResponse,
+  type GameVenue,
+  type TeamEntryResponse,
+} from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RefObject, SubmitEvent } from 'react';
 import Form from 'react-bootstrap/Form';
 import { Link } from 'react-router';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
+import { ApiError } from '../../../core/http/api-error';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
@@ -12,6 +20,7 @@ import {
   checkGameForm,
   EMPTY_GAME_FORM,
   gameConflictOf,
+  gameFormValuesOf,
   GAME_FORM_FIELDS,
   type GameDateRange,
   type GameFormField,
@@ -25,8 +34,8 @@ import {
 export interface GameFormProps {
   /** The team entries of the tournament, in the order to show. */
   entries: readonly TeamEntryResponse[];
-  /** The active venues of the league, in the order to show. */
-  venues: readonly VenueResponse[];
+  /** The active venues of the league (plus, when editing, the game's own), in the order to show. */
+  venues: readonly GameVenue[];
   /** The tournament's dates: the game date must be between them. */
   range: GameDateRange;
   /**
@@ -40,11 +49,24 @@ export interface GameFormProps {
    * the clashing game's tournament, at the game. Without the clashing game in the error, no link.
    */
   conflictPath: (conflict: GameConflictDetails) => string;
+  /**
+   * The game to edit: the form opens with its values and asks for the reason of the change. Absent for a
+   * new game.
+   */
+  original?: GameResponse;
+  /** Reloads the games after the edit was refused because the game on screen is out of date. */
+  onReload?: () => void;
 }
+
+/** Codes after which the game on screen is out of date: the edit form offers to reload instead of saving. */
+const STALE_CODES: readonly string[] = [
+  BASEBALL_ERROR_CODES.GAME_REVISION_CONFLICT,
+  BASEBALL_ERROR_CODES.GAME_CANCELLED,
+];
 
 const NO_PROBLEMS: GameFormProblems = {};
 
-type FieldElement = HTMLInputElement | HTMLSelectElement;
+type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /**
  * Form to schedule a game: home and away teams (the team chosen on one side is disabled on the other),
@@ -54,10 +76,27 @@ type FieldElement = HTMLInputElement | HTMLSelectElement;
  * offers only "cancel". Its heading receives the focus when it opens; a second fast click does not send
  * twice. A double booking says which rule it breaks and, when the API names the clashing game, links to it
  * inside the alert (the alert keeps the focus; the link is the next stop of the Tab order).
+ *
+ * With `original` it edits that game: prefilled, plus a reason (required once the start, the venue or a
+ * team changes; the API checks it again) whose help warns not to write personal data, since every
+ * member of the league reads it. When someone else changed or cancelled the game meanwhile it says so
+ * and offers "Recargar" instead of saving.
  */
-export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictPath }: GameFormProps) {
+export function GameForm({
+  entries,
+  venues,
+  range,
+  onSubmit,
+  onCancel,
+  conflictPath,
+  original,
+  onReload,
+}: GameFormProps) {
   const { t, locale } = useTranslation();
-  const [values, setValues] = useState<GameFormValues>(EMPTY_GAME_FORM);
+  const editing = original !== undefined;
+  const [values, setValues] = useState<GameFormValues>(() =>
+    original === undefined ? EMPTY_GAME_FORM : gameFormValuesOf(original),
+  );
   const [problems, setProblems] = useState(NO_PROBLEMS);
   const [error, setError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -72,6 +111,7 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictP
   const dateRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
   const venueRef = useRef<HTMLSelectElement>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -90,6 +130,7 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictP
       startDate: dateRef,
       startTime: timeRef,
       venueId: venueRef,
+      reason: reasonRef,
     };
     const first = GAME_FORM_FIELDS.find((field) => found[field] !== undefined);
     if (first !== undefined) {
@@ -107,7 +148,7 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictP
     if (submittingRef.current) {
       return;
     }
-    const checked = checkGameForm(values, range);
+    const checked = checkGameForm(values, range, original);
     setProblems(checked);
     if (hasGameProblems(checked)) {
       focusFirstProblem(checked);
@@ -183,17 +224,25 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictP
     );
   }
 
-  const blocker =
-    entries.length < 2 ? t('games.form.notEnoughTeams') : venues.length === 0 ? t('games.form.noVenues') : undefined;
+  // An edited game already has its two teams and its venue among the options.
+  const blocker = editing
+    ? undefined
+    : entries.length < 2
+      ? t('games.form.notEnoughTeams')
+      : venues.length === 0
+        ? t('games.form.noVenues')
+        : undefined;
   const date = fieldProps('startDate');
   const time = fieldProps('startTime');
   const venue = fieldProps('venueId');
+  const reason = fieldProps('reason');
   const conflict = gameConflictOf(error);
+  const stale = editing && error instanceof ApiError && STALE_CODES.includes(error.code);
 
   return (
     <section aria-labelledby={`${id}-title`} className="mb-4">
       <h2 id={`${id}-title`} ref={headingRef} tabIndex={-1}>
-        {t('games.form.title')}
+        {editing ? t('games.form.editTitle') : t('games.form.title')}
       </h2>
       {/* The summary receives the focus after a failed save; -1 keeps it out of the Tab order. */}
       <div ref={errorRef} tabIndex={-1}>
@@ -274,10 +323,39 @@ export function GameForm({ entries, venues, range, onSubmit, onCancel, conflictP
             </Form.Control.Feedback>
             <Form.Text id={venue.helpId}>{t('games.form.venueHelp')}</Form.Text>
           </Form.Group>
+          {editing ? (
+            <Form.Group className="mb-3" controlId={`${id}-reason`}>
+              <Form.Label>{t('games.form.reason')}</Form.Label>
+              <Form.Control
+                {...reason.control}
+                ref={reasonRef}
+                as="textarea"
+                rows={3}
+                value={values.reason}
+                onChange={(event) => {
+                  change('reason', event.target.value);
+                }}
+              />
+              <Form.Control.Feedback type="invalid" id={reason.errorId}>
+                {reason.text}
+              </Form.Control.Feedback>
+              <Form.Text id={reason.helpId}>
+                {t('games.form.reasonHelp', { max: GAME_LIMITS.reason.maxLength })}
+              </Form.Text>
+            </Form.Group>
+          ) : null}
           <div className="action-group">
-            <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
-              {submitting ? t('games.form.saving') : t('games.form.save')}
-            </ActionButton>
+            {stale && onReload !== undefined ? (
+              <ActionButton icon="refresh" variant="primary" onClick={onReload}>
+                {t('games.form.reload')}
+              </ActionButton>
+            ) : (
+              <ActionButton type="submit" variant="primary" icon="check" disabled={submitting}>
+                {submitting
+                  ? t(editing ? 'games.form.editSaving' : 'games.form.saving')
+                  : t(editing ? 'games.form.editSave' : 'games.form.save')}
+              </ActionButton>
+            )}
             <ActionButton icon="close" type="button" onClick={onCancel} disabled={submitting}>
               {t('games.form.cancel')}
             </ActionButton>

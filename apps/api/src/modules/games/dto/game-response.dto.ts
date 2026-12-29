@@ -1,5 +1,8 @@
 import {
+  GAME_CHANGE_FIELDS,
   GAME_STATUSES,
+  type GameChange,
+  type GameChangeField,
   type GameResponse,
   type GameSide,
   type GameStatus,
@@ -8,7 +11,28 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty } from '@nestjs/swagger';
 import { TeamEntryTeamDto } from '../../team-entries/dto/team-entry-response.dto';
-import type { GameSideView, GameView } from '../games.types';
+import type { GameChangeRecord, GameSideView, GameView } from '../games.types';
+
+/** OpenAPI description of `GameChange`: one change of one field, without who made it. */
+export class GameChangeDto implements GameChange {
+  @ApiProperty({ format: 'date-time', example: '2027-03-01T18:30:00.000Z' })
+  readonly at!: string;
+
+  @ApiProperty({ enum: Object.values(GAME_CHANGE_FIELDS) })
+  readonly field!: GameChangeField;
+
+  @ApiProperty({
+    example: '2027-03-07T16:00:00.000Z',
+    description: 'Previous value: an ISO 8601 instant in UTC for `startsAt`, an id for the others.',
+  })
+  readonly from!: string;
+
+  @ApiProperty({ example: '2027-03-07T18:00:00.000Z', description: 'New value, the same format as `from`.' })
+  readonly to!: string;
+
+  @ApiProperty({ example: 'Fake reason: field maintenance' })
+  readonly reason!: string;
+}
 
 /** OpenAPI description of `GameVenue`. */
 export class GameVenueDto implements GameVenue {
@@ -66,8 +90,11 @@ export class GameResponseDto implements GameResponse {
   @ApiProperty({ type: [String], description: 'Distinct umpire ids, without positions. Empty until assigned.' })
   readonly umpires!: string[];
 
-  @ApiProperty({ type: [Object], description: 'Schedule changes, oldest first. Empty for now.' })
-  readonly changeHistory!: [];
+  @ApiProperty({
+    type: [GameChangeDto],
+    description: 'Changes of the start, venue and teams, oldest first; the items of one edit share `at`.',
+  })
+  readonly changeHistory!: GameChangeDto[];
 
   @ApiProperty({ format: 'date-time' })
   readonly createdAt!: string;
@@ -92,6 +119,17 @@ function toGameSide(side: GameSideView): GameSide {
   };
 }
 
+/** A history item without its `actorId`, which is stored but never returned. */
+function toGameChange(change: GameChangeRecord): GameChange {
+  return {
+    at: change.at.toISOString(),
+    field: change.field,
+    from: change.from,
+    to: change.to,
+    reason: change.reason,
+  };
+}
+
 /** Builds the response field by field, so a field added to the view is not exposed by accident. */
 export function toGameResponse(view: GameView): GameResponse {
   const { date, time } = leagueDateTimeOf(view.startsAt);
@@ -108,7 +146,7 @@ export function toGameResponse(view: GameView): GameResponse {
     home: toGameSide(view.home),
     away: toGameSide(view.away),
     umpires: [...view.umpires],
-    changeHistory: [],
+    changeHistory: view.changeHistory.map(toGameChange),
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),
   };

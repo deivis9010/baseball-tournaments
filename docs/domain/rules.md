@@ -263,6 +263,36 @@ same start, and its duplicate key also answers `GAME_VENUE_BUSY` (without `detai
 - Not enforced in B3, deferred: the same club (`teamId`) in two tournaments at the same time; a scorer
   booked for two games at once; non-blocking warnings such as "this team already plays this day".
 
+## Editing games [D]
+
+The board changes the start (league date and time), the venue or either team of a game
+(`PATCH …/games/:id`). Team changes are allowed. Past dates are allowed.
+
+- Only a `scheduled` or `postponed` game changes: a `cancelled` one answers `409 GAME_CANCELLED`, and a
+  game of a `finished` or `cancelled` tournament `409 TOURNAMENT_CLOSED`. Editing the date of a
+  postponed game keeps it `postponed`; putting it back on the schedule is a status change.
+- The request sends the `revision` it read; another one answers `409 GAME_REVISION_CONFLICT` and the
+  screen offers "Recargar". The revision is checked before the status: a screen that has not seen a
+  change (even a cancellation) gets the conflict, and the reload shows the game as it is.
+- `startDate` and `startTime` come together (both or neither), otherwise `400 VALIDATION_FAILED`.
+- Every real change of the start, the venue or a team needs a reason (trimmed, 1–300 characters),
+  otherwise `400 GAME_REASON_REQUIRED`; a reason of only spaces counts as absent. A field sent with its
+  stored value is no change. A request without any real change returns the game as it is: no revision
+  increase, no history and no audit entry, and its reason is ignored. A body with only the revision (or
+  the revision and a reason) answers `400 VALIDATION_FAILED` (`atLeastOneField`).
+- The rules of scheduling run again on the resulting game, each on what moves: two different entries of
+  the tournament always; the date within the tournament only when the start changes, and an active
+  venue only when the start or the venue changes. So a game left outside a shortened tournament can
+  still change only its venue or teams, and a game keeps a venue deactivated since while only its teams
+  change.
+- Double booking ([scheduling conflicts](#scheduling-conflicts-d)) is checked without the game itself and
+  only for a `scheduled` game, since a postponed game holds no slot: the teams when a team or the start
+  changes, the venue when the venue or the start changes.
+- Each changed field adds one `changeHistory` item (when, field, before, after, reason); the items of
+  one request share the instant and the reason. Every member of the league sees the history; who made
+  the change is stored but never returned. The form warns not to write personal data in the reason. The
+  audit log (`game.updated`) names the fields only, never values or the reason text.
+
 ## Schedule generation
 
 **[D]** The system generates the games: at least round robin with a number of rounds, and by groups.

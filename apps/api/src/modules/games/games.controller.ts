@@ -1,6 +1,6 @@
 import type { GameResponse } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -22,6 +22,7 @@ import { type AuthRequest, auditContextOf } from '../../core/auth/request-contex
 import { CreateGameDto, toCreateGameInput } from './dto/create-game.dto';
 import { GameResponseDto, toGameResponse } from './dto/game-response.dto';
 import { ListGamesQueryDto, toGameListFilter } from './dto/list-games-query.dto';
+import { toUpdateGameInput, UpdateGameDto } from './dto/update-game.dto';
 import { GamesService } from './games.service';
 
 /** Route of the resource, under the global prefix. */
@@ -37,8 +38,8 @@ const WRITE_FORBIDDEN = 'FORBIDDEN: no admin role in this organization. PASSWORD
 /**
  * The games of a tournament under `/api/organizations/:organizationId/tournaments/:tournamentId/games`.
  * HTTP only: it maps the DTO to the service input, passes the caller as the audit actor and maps views
- * to responses. Members read (`@OrganizationMember()`), the board schedules (`@OrganizationAdmin()`); a
- * super admin passes both. The service filters every query by the route's organization and tournament.
+ * to responses. Members read (`@OrganizationMember()`), including the history of changes; the board
+ * schedules and edits (`@OrganizationAdmin()`); a super admin passes both. The service filters every query by the route's organization and tournament.
  */
 @ApiTags('games')
 @ApiBearerAuth()
@@ -121,5 +122,52 @@ export class GamesController {
     @Param('id', ParseObjectIdPipe) id: string,
   ): Promise<GameResponse> {
     return toGameResponse(await this.games.findById(organizationId, tournamentId, id));
+  }
+
+  @Patch(':id')
+  @OrganizationAdmin()
+  @ApiParam({ name: 'id', description: 'ObjectId of the game.' })
+  @ApiOkResponse({
+    type: GameResponseDto,
+    description:
+      'The game with the new values, the next revision and one history item per changed field. A body ' +
+      'whose fields equal the stored ones returns the game as it is (same revision, nothing recorded).',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} A body without fields → \`atLeastOneField\`; \`startDate\` without ` +
+      '`startTime` (or the other way round) → `isDefined` on the missing one; a date that does not exist → ' +
+      '`startDate`. GAME_REASON_REQUIRED: the start, venue or a team changes without a reason. ' +
+      'GAME_TEAMS_SAME. GAME_DATE_OUTSIDE_TOURNAMENT.',
+  })
+  @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
+  @ApiNotFoundResponse({
+    description:
+      `${TOURNAMENT_NOT_FOUND} GAME_NOT_FOUND: no game with this id in this tournament. ` +
+      'TEAM_ENTRY_NOT_FOUND. VENUE_NOT_FOUND. ORGANIZATION_NOT_FOUND.',
+  })
+  @ApiConflictResponse({
+    description:
+      'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_CANCELLED: a cancelled ' +
+      'game no longer changes. TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
+      'start) is deactivated. GAME_TEAM_BUSY and GAME_VENUE_BUSY, as when scheduling, only for a ' +
+      'scheduled game and never against itself.',
+  })
+  async update(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: UpdateGameDto,
+    @Req() req: AuthRequest,
+  ): Promise<GameResponse> {
+    const updated = await this.games.update(
+      organizationId,
+      tournamentId,
+      id,
+      toUpdateGameInput(dto),
+      auditContextOf(user, req),
+    );
+    return toGameResponse(updated);
   }
 }
