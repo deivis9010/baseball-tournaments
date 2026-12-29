@@ -5,7 +5,20 @@ import {
   type PaginatedResponse,
   PLATFORM_ROLES,
 } from '@baseball-tournaments/contracts/core';
-import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -14,6 +27,7 @@ import {
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -27,6 +41,7 @@ import { CurrentOrganizationId, CurrentUser } from '../auth/decorators/current-u
 import { type AuthRequest, auditContextOf } from '../auth/request-context';
 import { CreateMembershipDto, toCreateMembershipInput } from './dto/create-membership.dto';
 import { CreateOrganizationDto, toCreateOrganizationInput } from './dto/create-organization.dto';
+import { UpdateOrganizationDto, toUpdateOrganizationInput } from './dto/update-organization.dto';
 import {
   MembershipResponseDto,
   MembershipWithAccountResponseDto,
@@ -43,14 +58,16 @@ const NOT_ADMIN = 'FORBIDDEN: no admin role in this organization. PASSWORD_CHANG
 const VALIDATION_FAILED = 'VALIDATION_FAILED: invalid body, query or id (`details.fields`).';
 const ROLE_REJECTED = `${VALIDATION_FAILED} A role the app did not register → \`isOrganizationRole\` on \`role\`.`;
 const ORGANIZATION_NOT_FOUND = 'ORGANIZATION_NOT_FOUND: no organization with this id.';
+const SLUG_TAKEN = 'ORGANIZATION_SLUG_TAKEN: another organization has this slug.';
 
 /**
  * Organizations and memberships under `/api/organizations`. HTTP only: the controller maps the DTOs
  * and passes the caller as the audit actor; the service decides.
  *
  * Access (deny by default, one policy per route):
- * - creating and listing organizations, and adding or removing memberships: super admin only
- *   (`@PlatformRoles`). Granting roles is platform administration in H6.
+ * - creating, listing and updating (rename, slug) organizations, and adding or removing memberships:
+ *   super admin only (`@PlatformRoles`), never the board of the organization. Granting roles is platform
+ *   administration in H6.
  * - listing the memberships of an organization (`GET …/memberships`, ids only): its admins
  *   (`@OrganizationAdmin`, a super admin passes too); the only member endpoint for organization admins in H6.
  * - listing the members of an organization with their accounts (`GET …/members`: email, display name,
@@ -72,7 +89,7 @@ export class OrganizationsController {
   @ApiCreatedResponse({ type: OrganizationResponseDto, description: 'The organization starts active.' })
   @ApiBadRequestResponse({ description: VALIDATION_FAILED })
   @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
-  @ApiConflictResponse({ description: 'ORGANIZATION_SLUG_TAKEN: another organization has this slug.' })
+  @ApiConflictResponse({ description: SLUG_TAKEN })
   async create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateOrganizationDto,
@@ -93,6 +110,33 @@ export class OrganizationsController {
   async findPage(@Query() query: PaginationQueryDto): Promise<PaginatedResponse<OrganizationResponse>> {
     const page = await this.organizations.listOrganizations({ page: query.page, limit: query.limit });
     return { ...page, items: page.items.map(toOrganizationResponse) };
+  }
+
+  @Patch(':organizationId')
+  @PlatformRoles(PLATFORM_ROLES.SUPER_ADMIN)
+  @ApiParam({ name: 'organizationId', description: 'ObjectId of the organization.' })
+  @ApiOkResponse({
+    type: OrganizationResponseDto,
+    description: 'The organization after the change; unchanged (and not audited) when nothing changes.',
+  })
+  @ApiBadRequestResponse({
+    description: `${VALIDATION_FAILED} An empty body → \`atLeastOneField\` on \`name\` and \`slug\`.`,
+  })
+  @ApiForbiddenResponse({ description: NOT_SUPER_ADMIN })
+  @ApiNotFoundResponse({ description: ORGANIZATION_NOT_FOUND })
+  @ApiConflictResponse({ description: SLUG_TAKEN })
+  async update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('organizationId', ParseObjectIdPipe) organizationId: string,
+    @Body() dto: UpdateOrganizationDto,
+    @Req() req: AuthRequest,
+  ): Promise<OrganizationResponse> {
+    const updated = await this.organizations.updateOrganization(
+      organizationId.toLowerCase(),
+      toUpdateOrganizationInput(dto),
+      auditContextOf(user, req),
+    );
+    return toOrganizationResponse(updated);
   }
 
   @Post(':organizationId/memberships')

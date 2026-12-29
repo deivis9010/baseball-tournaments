@@ -8,6 +8,8 @@ import { SignInPage } from '../core/auth/pages/SignInPage';
 import { AdminLayout } from '../core/layout/AdminLayout';
 import { MAIN_CONTENT_ID } from '../core/layout/main-content-id';
 import { PublicLayout } from '../core/layout/PublicLayout';
+import { OrganizationsCard } from '../core/organizations/components/OrganizationsCard';
+import { OrganizationsPage } from '../core/organizations/pages/OrganizationsPage';
 import { ForbiddenPage } from '../core/pages/ForbiddenPage';
 import { NotFoundPage } from '../core/pages/NotFoundPage';
 import { FocusOnNavigate } from '../core/routing/FocusOnNavigate';
@@ -17,7 +19,7 @@ import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
-import { LEAGUE_ROUTE } from '../features/leagues/league-paths';
+import { LEAGUE_ROUTE, leaguePath } from '../features/leagues/league-paths';
 import { LeagueHomePage } from '../features/leagues/pages/LeagueHomePage';
 import { LeaguePickerPage } from '../features/leagues/pages/LeaguePickerPage';
 import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
@@ -52,6 +54,8 @@ export const APP_PATHS = {
   ADMIN_HOME: '/admin',
   /** Super admin only: every account of the platform. */
   ACCOUNTS: '/admin/accounts',
+  /** Super admin only: every league (organization) of the platform. Each league lives under it, by id. */
+  LEAGUES: '/admin/leagues',
   ACCOUNT: '/account',
   PASSWORD_CHANGE: '/account/password',
   /** Public: the setup links built for the accounts point here (`/reset-password#token=...`). */
@@ -86,6 +90,14 @@ const adminSessionGuard = (
 
 const adminNotFound = (
   <NotFoundPage appNameKey="app.name" homePath={APP_PATHS.ADMIN_HOME} homeLabelKey="admin.notFound.home" />
+);
+
+/** Platform administration links of the league picker, shown only to a super admin. */
+const superAdminLinks = (
+  <>
+    <AccountsCard to={APP_PATHS.ACCOUNTS} />
+    <OrganizationsCard to={APP_PATHS.LEAGUES} />
+  </>
 );
 
 /**
@@ -161,7 +173,7 @@ export const routes: RouteObject[] = [
                   // One league goes straight to it; several, or a super admin, pick one.
                   {
                     index: true,
-                    element: <LeaguePickerPage superAdminLinks={<AccountsCard to={APP_PATHS.ACCOUNTS} />} />,
+                    element: <LeaguePickerPage superAdminLinks={superAdminLinks} />,
                   },
                   {
                     // Platform administration: a super admin only; anyone else in the area sees the 403.
@@ -182,6 +194,10 @@ export const routes: RouteObject[] = [
                             resetPasswordPath={APP_PATHS.RESET_PASSWORD}
                           />
                         ),
+                      },
+                      {
+                        path: 'leagues',
+                        element: <OrganizationsPage appNameKey="app.name" client={apiClient} homePathOf={leaguePath} />,
                       },
                     ],
                   },

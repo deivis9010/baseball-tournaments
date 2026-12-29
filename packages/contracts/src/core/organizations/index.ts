@@ -4,5 +4,10 @@ export type {
   MembershipResponse,
   MembershipWithAccountResponse,
 } from './membership-response.js';
-export { ORGANIZATION_STATUSES } from './organization.js';
-export type { CreateOrganizationRequest, OrganizationResponse, OrganizationStatus } from './organization.js';
+export { ORGANIZATION_LIMITS, ORGANIZATION_SLUG_PATTERN, ORGANIZATION_STATUSES } from './organization.js';
+export type {
+  CreateOrganizationRequest,
+  OrganizationResponse,
+  OrganizationStatus,
+  UpdateOrganizationRequest,
+} from './organization.js';

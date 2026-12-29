@@ -8,7 +8,8 @@ import { createFakeSession } from '../helpers/fake-session';
 import { renderAppRoute } from './render-app-route';
 
 // A super admin's picker lists the organizations from the API; here there are none.
-vi.mock('../../src/features/leagues/services/leagues-api', () => ({
+vi.mock('../../src/core/organizations/services/organizations-api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   fetchAllOrganizations: () => Promise.resolve([]),
 }));
 

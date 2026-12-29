@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Model } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
-import type { CreateOrganizationInput, OrganizationRecord } from './organizations.types';
+import type { CreateOrganizationInput, OrganizationRecord, UpdateOrganizationInput } from './organizations.types';
 import { Organization, type OrganizationStored } from './schemas/organization.schema';
 
 /** Oldest first; `_id` breaks ties of the same millisecond, so pages never overlap or skip. */
@@ -25,6 +25,30 @@ export class OrganizationsRepository {
     try {
       const created = await new this.organizationModel({ name: input.name, slug: input.slug }).save({ session });
       return toOrganizationRecord(created.toObject<OrganizationStored>());
+    } catch (error) {
+      throw toDuplicateKeyError(error);
+    }
+  }
+
+  /**
+   * Sets the fields of `patch` (`$set`, with the schema validators) and returns the updated
+   * organization, or `null` when there is none with `id`. A slug already taken by another organization
+   * → `DuplicateKeyError`.
+   */
+  async update(
+    id: string,
+    patch: UpdateOrganizationInput,
+    session?: ClientSession,
+  ): Promise<OrganizationRecord | null> {
+    const set: Partial<Pick<Organization, 'name' | 'slug'>> = {};
+    if (patch.name !== undefined) set.name = patch.name;
+    if (patch.slug !== undefined) set.slug = patch.slug;
+    try {
+      const updated = await this.organizationModel
+        .findByIdAndUpdate(id, { $set: set }, { returnDocument: 'after', runValidators: true, session })
+        .lean<OrganizationStored>()
+        .exec();
+      return updated === null ? null : toOrganizationRecord(updated);
     } catch (error) {
       throw toDuplicateKeyError(error);
     }

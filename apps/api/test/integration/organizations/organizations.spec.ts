@@ -12,6 +12,7 @@ import { DatabaseModule } from '../../../src/core/database/database.module';
 import { MembershipsRepository } from '../../../src/core/organizations/memberships.repository';
 import { OrganizationRoles } from '../../../src/core/organizations/organization-roles';
 import { OrganizationsModule } from '../../../src/core/organizations/organizations.module';
+import { OrganizationsRepository } from '../../../src/core/organizations/organizations.repository';
 import { OrganizationsService } from '../../../src/core/organizations/organizations.service';
 import type { CreateMembershipInput } from '../../../src/core/organizations/organizations.types';
 import { Membership } from '../../../src/core/organizations/schemas/membership.schema';
@@ -292,6 +293,78 @@ describe('Organizations and memberships (integration)', () => {
         status: 404,
       });
       expect(await errorOf(service.findBySlug('missing'))).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+    });
+  });
+
+  describe('organization updates', () => {
+    it('sets only the given field in the repository and returns a plain record with a newer updatedAt', async () => {
+      const created = await service.createOrganization(
+        buildOrganizationInput({ name: 'Fake League Norte', slug: 'fake-league-norte' }),
+        SYSTEM_CONTEXT,
+      );
+
+      const updated = await moduleRef.get(OrganizationsRepository).update(created.id, { name: 'Fake League Sur' });
+
+      expect(updated).toMatchObject({ id: created.id, name: 'Fake League Sur', slug: 'fake-league-norte' });
+      expect(Object.getPrototypeOf(updated)).toBe(Object.prototype);
+      expect(updated?.updatedAt.getTime()).toBeGreaterThanOrEqual(created.updatedAt.getTime());
+    });
+
+    it('returns null from the repository for a missing id', async () => {
+      expect(await moduleRef.get(OrganizationsRepository).update(MISSING_ID, { name: 'Fake League Sur' })).toBeNull();
+    });
+
+    it('runs the schema validators on update', async () => {
+      const created = await createOrganizationId();
+
+      const error = await errorOf(moduleRef.get(OrganizationsRepository).update(created, { slug: 'fake--league' }));
+
+      expect(error).toMatchObject({ name: 'ValidationError' });
+    });
+
+    it('reports a slug of another organization as DuplicateKeyError from the repository', async () => {
+      await service.createOrganization(buildOrganizationInput({ slug: 'taken-slug' }), SYSTEM_CONTEXT);
+      const other = await createOrganizationId();
+
+      const error = await errorOf(moduleRef.get(OrganizationsRepository).update(other, { slug: 'taken-slug' }));
+
+      expect(error).toBeInstanceOf(DuplicateKeyError);
+    });
+
+    it('renames through the service and records one organization.updated entry with field names only', async () => {
+      const id = await createOrganizationId();
+
+      const updated = await service.updateOrganization(
+        id,
+        { name: 'Fake League Sur', slug: 'fake-league-sur' },
+        USER_CONTEXT,
+      );
+
+      expect(updated).toMatchObject({ id, name: 'Fake League Sur', slug: 'fake-league-sur' });
+      const entry = await auditLogModel.findOne({ action: 'organization.updated' }).lean().exec();
+      expect(entry).toMatchObject({ entityType: 'organization', changedFields: ['name', 'slug'] });
+      expect(JSON.stringify(entry)).not.toContain('Fake League Sur');
+      expect(await auditActions()).toEqual(['organization.created', 'organization.updated']);
+    });
+
+    it('answers 409 ORGANIZATION_SLUG_TAKEN through the service and keeps the organization as it was', async () => {
+      await service.createOrganization(buildOrganizationInput({ slug: 'taken-slug' }), SYSTEM_CONTEXT);
+      const other = await service.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT);
+
+      const error = await errorOf(service.updateOrganization(other.id, { slug: 'taken-slug' }, SYSTEM_CONTEXT));
+
+      expect(error).toMatchObject({ code: 'ORGANIZATION_SLUG_TAKEN', status: 409 });
+      expect(await service.findById(other.id)).toEqual(other);
+      expect(await auditActions()).toEqual(['organization.created', 'organization.created']);
+    });
+
+    it('treats its own slug as no change: nothing written, nothing audited', async () => {
+      const created = await service.createOrganization(buildOrganizationInput(), SYSTEM_CONTEXT);
+
+      const result = await service.updateOrganization(created.id, { slug: created.slug }, SYSTEM_CONTEXT);
+
+      expect(result).toEqual(created);
+      expect(await auditActions()).toEqual(['organization.created']);
     });
   });
 

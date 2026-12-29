@@ -215,9 +215,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   email in the body and answers the active account (`userId`, email, display name), or
   `404 USER_NOT_FOUND` alike for an unknown and an inactive account. It writes nothing and shares the
   assignment rate limit. The form shows whether the account is valid before the board assigns it.
+- Leagues screen for the super admin (B3, PR1). New `PATCH /api/organizations/:organizationId` (super
+  admin only) renames a league or changes its slug: a request that changes nothing writes nothing, a
+  slug of another league answers `409 ORGANIZATION_SLUG_TAKEN`, and each real change records
+  `organization.updated` with field names only. The contracts export `UpdateOrganizationRequest`,
+  `ORGANIZATION_LIMITS` and `ORGANIZATION_SLUG_PATTERN`, read by the schema, the DTOs and the web.
+  The web "Ligas" card in Administration lists the leagues, creates one and renames it inline; the
+  identifier is written in lowercase while typing.
 
 ### Changed
 
+- Every visible text says "liga" (en: "league") instead of "organización": My account and the
+  organization and membership error texts. Code names stay `organization`.
 - The accounts search runs while typing, from three characters, after a short pause. The Buscar button
   is gone; Enter still searches at once.
 - The slug fields of categories, teams and tournaments write a valid identifier while typing: lowercase,

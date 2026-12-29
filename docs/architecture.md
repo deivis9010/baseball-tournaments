@@ -396,6 +396,7 @@ is also open to the organization's admins. Every write runs in one transaction w
 | --------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/organizations`                                             | `@PlatformRoles(superAdmin)` | `201` `OrganizationResponse` (`409 ORGANIZATION_SLUG_TAKEN`)                                                                                                                                                                              |
 | `GET /api/organizations`                                              | `@PlatformRoles(superAdmin)` | `200` page of `OrganizationResponse`, oldest first                                                                                                                                                                                        |
+| `PATCH /api/organizations/:organizationId`                            | `@PlatformRoles(superAdmin)` | `200` `OrganizationResponse` with the new `name` / `slug` (only those two; empty body → `400` `atLeastOneField`; nothing changes → unchanged, not audited; `409 ORGANIZATION_SLUG_TAKEN`)                                                 |
 | `POST /api/organizations/:organizationId/memberships`                 | `@PlatformRoles(superAdmin)` | `201` `MembershipResponse` (unregistered role → `400` `isOrganizationRole` on `role`; deactivated account → `409` `USER_INACTIVE`)                                                                                                        |
 | `DELETE /api/organizations/:organizationId/memberships/:membershipId` | `@PlatformRoles(superAdmin)` | `204` (another organization's membership → `404 MEMBERSHIP_NOT_FOUND`)                                                                                                                                                                    |
 | `GET /api/organizations/:organizationId/memberships`                  | `@OrganizationAdmin`         | `200` page of `MembershipResponse` of that organization                                                                                                                                                                                   |
@@ -430,7 +431,7 @@ raises no write conflict. The deactivation needs no increment: it already change
 
 Only a super admin issues setup links: an organization admin resetting a super admin's password would
 be a privilege escalation. `POST /api/users` accepts only `email` and `displayName`: platform roles are
-never granted through the API. Audit: `organization.created`, `membership.created` / `.deleted`,
+never granted through the API. Audit: `organization.created` / `.updated` (changed field names only), `membership.created` / `.deleted`,
 `user.created`, `user.activated` / `.deactivated`, `user.statusChange.failed`, `user.passwordSetupLinkCreated` (reason: purpose).
 
 ## CI and supply chain

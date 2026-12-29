@@ -83,16 +83,17 @@ never shows the score sheet photo; the board, the scorer and the game's managers
 
 ### Super admin
 
-| #   | Screen           | Content                                 |
-| --- | ---------------- | --------------------------------------- |
-| S1  | Leagues          | Create leagues and assign board members |
-| S2  | Privacy notices  | Versions of the CURP notice             |
-| S3  | Everything above | Access to every league                  |
+| #   | Screen           | Content                                         |
+| --- | ---------------- | ----------------------------------------------- |
+| S1  | Leagues          | Create and rename leagues; assign board members |
+| S2  | Privacy notices  | Versions of the CURP notice                     |
+| S3  | Everything above | Access to every league                          |
 
 Built so far for S1 and D12 (admin web, 2026-12-27): the super admin creates accounts and copies their
 invitation link, and gives or removes the board and scorer roles of a league (league home → "League
-roles"). Creating leagues is not built yet, and the board assigns managers only to accounts that
-exist (D4). Creating accounts from the board (D12) is left for later.
+roles"). The super admin can rename a league or change its slug through the API
+(`PATCH /api/organizations/:organizationId`); the "Leagues" screen to create and rename them comes
+next. The board assigns managers only to accounts that exist (D4). Creating accounts from the board (D12) is left for later.
 
 Count: portal 10 in the MVP + 1 later; admin 26.
 

@@ -49,7 +49,7 @@ describe('MyAccountPage', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Platform roles' })).toBeInTheDocument();
     expect(screen.getByText('Super admin')).toBeInTheDocument();
-    expect(screen.getByText('Your account has no roles in any organization.')).toBeInTheDocument();
+    expect(screen.getByText('Your account has no roles in any league.')).toBeInTheDocument();
     expect(screen.getByText('No name')).toBeInTheDocument();
   });
 

@@ -1,7 +1,7 @@
 # Status
 
-Updated: 2026-12-27. Phase: **admin web** for the super admin. The accounts part is merged; the league
-roles part is built, pull request pending.
+Updated: 2026-12-28. Phase: **B3, umpires and scheduled games**. PR1 (leagues screen for the super
+admin) is built, pull request pending.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -105,16 +105,14 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     exception) or rejects; the board or the manager releases an approved player; roster and player
     history. Browser steps in [manual testing](guides/manual-testing.md) 4.11–4.15.
 
-## In progress
-
-- **Admin web — super admin screens**, in two pull requests:
+- **Admin web — super admin screens** (2026-12-28), in three pull requests:
   - PR A (#33, tasks 1–5, merged 2026-12-27): accounts. `GET /api/users` lists and searches by
     email prefix (escaped, anchored, uses the email index); the web accounts page creates an account and
     shows its invitation link once (token only in memory, in the URL fragment), issues a new link,
     deactivates and reactivates. A setup link for an inactive account answers `409 USER_INACTIVE`;
     issuing a link bumps an internal `revision` of the account so a concurrent deactivation always
     conflicts. Browser steps in [manual testing](guides/manual-testing.md) 4.16.
-  - PR B (tasks 6–9, built, pull request pending): league roles (board, scorer) of a league. Decided
+  - PR B (#34, tasks 6–9, merged 2026-12-27): league roles (board, scorer) of a league. Decided
     2026-12-24: the accounts behind the memberships are shown only to the super admin, and the API
     refuses a role for an inactive account. `GET /api/organizations/:id/members` (super admin only,
     `no-store`) returns each membership with its account; the board keeps `GET …/memberships`, ids only.
@@ -122,9 +120,27 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     accounts disabled; the API answers `409 USER_INACTIVE` and writes the account so a concurrent
     deactivation conflicts) and removes a role (removing the last board member only warns). Browser
     steps in [manual testing](guides/manual-testing.md) 4.17.
+  - #39 (merged 2026-12-28): the accounts search runs while typing; the board checks an email before
+    assigning a manager (`POST …/teams/:teamId/managers/candidate`, writes nothing, `404` alike for an
+    unknown and an inactive account); slug fields write lowercase identifiers while typing.
+
+## In progress
+
+- **B3 — Umpires and scheduled games**, plan approved 2026-12-28, in three pull requests. Decided with
+  the user: the board sees the scorers of its league (scorer assignment stays in B3), the UI says
+  "Ligas" everywhere, and umpires have no positions (they rotate).
+  - PR1 (tasks 1–2, built, pull request pending): `PATCH /api/organizations/:organizationId` renames
+    a league (super admin only, no-op writes nothing, `409 ORGANIZATION_SLUG_TAKEN`, audited with field
+    names only) and the web "Ligas" screen creates and renames leagues. A slug with capitals is never
+    valid. No index change. Browser steps in [manual testing](guides/manual-testing.md) 4.18.
+  - PR2 (tasks 3–5): umpires catalog, scheduling a game and double-booking rules.
+  - PR3 (tasks 6–10): edit and reschedule with a reason, postpone and cancel, umpire and scorer
+    assignment, docs.
 
 ## Pending (deferred on purpose)
 
+- **The board creating accounts (D12):** decided 2026-12-23, only the super admin creates accounts; the
+  board assigns roles to accounts that exist. The board creating a manager's account is left for later.
 - **Production indexes for B2 PR2 (merged, not applied yet):** run `sync-indexes` (diff, `--apply`, diff) against
   production as in [deploy guide](guides/deploy.md) 4.5, before the players screens are used there.
   Expected to create `players {leagueId, normalizedName, _id}` (name collation, not unique),
@@ -222,9 +238,9 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                                                                                             |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admin web | Merge PR B (league roles). Then plan the next baseball module. Decided 2026-12-23: only the super admin creates accounts; the board creating a manager's account is left for later. |
+| Milestone | Content                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| B3        | Merge PR1 (leagues). Then PR2: umpires catalog (task 3), scheduling a game (task 4), double booking (task 5). |
 
 ## Open questions with the league
 

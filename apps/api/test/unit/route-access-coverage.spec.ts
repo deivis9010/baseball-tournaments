@@ -187,6 +187,7 @@ describe('Route access coverage', () => {
         `${UsersController.name}.createResetLink`,
         `${OrganizationsController.name}.create`,
         `${OrganizationsController.name}.findPage`,
+        `${OrganizationsController.name}.update`,
         `${OrganizationsController.name}.addMembership`,
         `${OrganizationsController.name}.removeMembership`,
         `${OrganizationsController.name}.findMemberships`,
