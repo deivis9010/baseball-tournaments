@@ -40,6 +40,7 @@ import { TeamsPage } from '../features/teams/pages/TeamsPage';
 import { TournamentSettingsPage } from '../features/tournaments/pages/TournamentSettingsPage';
 import { TournamentsPage } from '../features/tournaments/pages/TournamentsPage';
 import { TOURNAMENT_ID_PARAM } from '../features/tournaments/tournament-labels';
+import { UmpiresPage } from '../features/umpires/pages/UmpiresPage';
 import { VenuesPage } from '../features/venues/pages/VenuesPage';
 import { canUseAdministration, isSuperAdmin } from './access';
 import { AppErrorBoundary } from './AppErrorBoundary';
@@ -234,6 +235,7 @@ export const routes: RouteObject[] = [
                         element: <RosterPage />,
                       },
                       { path: 'venues', element: <VenuesPage /> },
+                      { path: 'umpires', element: <UmpiresPage /> },
                       { path: 'teams', element: <TeamsPage /> },
                       { path: 'players', element: <PlayersPage /> },
                       { path: `players/:${PLAYER_ID_PARAM}`, element: <PlayerPage /> },

@@ -21,6 +21,7 @@ export const leaguesEn: LeaguesMessages = {
     seasons: 'Seasons',
     tournaments: 'Tournaments',
     venues: 'Venues',
+    umpires: 'Umpires',
     teams: 'Teams',
     players: 'Players',
   },

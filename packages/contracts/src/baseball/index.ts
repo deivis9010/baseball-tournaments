@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, teams, team entries, team managers, players and their identity, roster entries, plus
+ * categories, seasons, tournaments (with their settings), venues, umpires, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -40,6 +40,7 @@ export {
   TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
+  UMPIRE_ERROR_CODES,
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
@@ -136,5 +137,7 @@ export type {
 } from './tournaments.js';
 export { canTransition } from './transitions.js';
 export type { StatusTransitions, UpdateStatusRequest } from './transitions.js';
+export { UMPIRE_LIMITS } from './umpires.js';
+export type { CreateUmpireRequest, UmpireResponse, UpdateUmpireRequest } from './umpires.js';
 export { VENUE_LIMITS } from './venues.js';
 export type { CreateVenueRequest, GeoLocation, UpdateVenueRequest, VenueResponse } from './venues.js';

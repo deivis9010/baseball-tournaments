@@ -25,6 +25,7 @@ export type ActionIconName =
   | 'seasons'
   | 'tournaments'
   | 'venues'
+  | 'umpires'
   | 'teams'
   | 'players';
 
@@ -124,6 +125,12 @@ const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
     <>
       <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
       <circle cx="12" cy="9.5" r="2.5" />
+    </>
+  ),
+  umpires: (
+    <>
+      <circle cx="9" cy="14" r="5" />
+      <path d="M12 10.5 21 8v4l-7 1.5M9 6V3M5 7 3.5 5.5M13 7l1.5-1.5" />
     </>
   ),
   teams: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z" />,

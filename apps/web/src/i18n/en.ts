@@ -11,6 +11,7 @@ import { teamEntriesEn } from '../features/team-entries/i18n/en';
 import { teamManagersEn } from '../features/team-managers/i18n/en';
 import { teamsEn } from '../features/teams/i18n/en';
 import { tournamentsEn } from '../features/tournaments/i18n/en';
+import { umpiresEn } from '../features/umpires/i18n/en';
 import { venuesEn } from '../features/venues/i18n/en';
 import type { Messages } from './es';
 
@@ -54,6 +55,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   seasons: seasonsEn,
   tournaments: tournamentsEn,
   venues: venuesEn,
+  umpires: umpiresEn,
   teams: teamsEn,
   teamEntries: teamEntriesEn,
   teamManagers: teamManagersEn,
@@ -88,6 +90,9 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TOURNAMENT_HAS_TEAMS: 'The tournament has registered teams and cannot be deleted. You can cancel it.',
     VENUE_NOT_FOUND: 'We could not find the venue. It may have been deleted.',
     VENUE_NAME_TAKEN: 'A venue with that name already exists. Choose another one.',
+    UMPIRE_NOT_FOUND: 'We could not find the umpire in this league.',
+    UMPIRE_NAME_TAKEN: 'An umpire with that name already exists. Choose another one.',
+    UMPIRE_INACTIVE: 'The umpire is deactivated. Reactivate it in Umpires to assign it.',
     TEAM_NOT_FOUND: 'We could not find the team. It may have been deleted.',
     TEAM_NAME_TAKEN: 'A team with that name already exists. Choose another one.',
     TEAM_SLUG_TAKEN: 'A team with that identifier already exists. Choose another one.',

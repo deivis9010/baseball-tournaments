@@ -628,6 +628,26 @@ names such as "Fake Liga Norte".
 | Phone view (360 px), keyboard only                          | Buttons and fields 44 px, no horizontal scroll, focus always visible                               |
 | Switch to English                                           | "Leagues", "New league", "Identifier"                                                              |
 
+### 4.19 Umpires (B3, PR2, task 3)
+
+Prerequisite: section 0 done. Sign in as `board@example.com`. Use only invented names such as
+"Fake Umpire Uno".
+
+| Step                                                       | Expected                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open the league → "Árbitros"                               | The "Árbitros" card with its icon; the list or "No hay árbitros que mostrar."                  |
+| "Nuevo árbitro"                                            | Only a "Nombre" field, with the hint "Solo el nombre; sin teléfono ni datos personales…"       |
+| "Guardar" with the name empty                              | "Escribe el nombre del árbitro." under "Nombre", which gets the focus; nothing is sent         |
+| Name "Fake Umpire Uno", "Guardar"                          | "Se creó el árbitro «Fake Umpire Uno»." receives the focus; the list shows it                  |
+| "Nuevo árbitro" "FAKE UMPIRE UNO", "Guardar"               | "Ya existe un árbitro con ese nombre. Elige otro."; the form keeps the text                    |
+| "Editar" on "Fake Umpire Uno", rename to "Fake Umpire Dos" | "Se guardó el árbitro «Fake Umpire Dos»."                                                      |
+| "Desactivar"                                               | "Se desactivó …"; the item says "Inactivo"; with "Mostrar: Inactivos" it is listed             |
+| "Reactivar"                                                | "Se reactivó …"; with "Mostrar: Activos" it is listed again                                    |
+| In MongoDB, `auditLogs`                                    | `umpire.created`, `umpire.updated`, `umpire.deactivated`, `umpire.activated`, field names only |
+| Sign in as the `scorer` account and open "Árbitros"        | The list with the read-only text and no buttons                                                |
+| Phone view (360 px), keyboard only                         | Buttons and fields 44 px, no horizontal scroll, focus always visible                           |
+| Switch to English                                          | "Umpires", "New umpire", "Inactive"                                                            |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

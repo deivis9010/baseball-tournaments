@@ -173,6 +173,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                              |
 
 - `venues.active`: a venue is deactivated, never deleted.
+- `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
@@ -203,6 +204,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | Tournament name in the season | `tournaments {leagueId, seasonId, name}`, name collation                    |
 | Team slug in the league       | `teams {leagueId, slug}`                                                    |
 | Venue name in the league      | `venues {leagueId, name}`, name collation                                   |
+| Umpire name in the league     | `umpires {leagueId, name}`, name collation                                  |
 | Team name in the league       | `teams {leagueId, name}`, name collation                                    |
 | One season per year [D]       | `seasons {leagueId, year}`                                                  |
 | One identity per player       | `playerIdentities {playerId}`                                               |
@@ -223,7 +225,7 @@ Players have a non-unique `{leagueId, normalizedName, _id}` index with the name 
 list, sorted by name and then `_id` (the tiebreaker between namesakes), without a sort in memory. The search looks for each word anywhere in `normalizedName`, so it scans the names of
 the whole league.
 
-**Name collation.** Names of categories, venues and teams are unique per league ignoring case (tournament
+**Name collation.** Names of categories, venues, umpires and teams are unique per league ignoring case (tournament
 names per season): their `{leagueId, name}` index uses the collation `{ locale: 'es', strength: 2 }` (`NAME_COLLATION` in
 `apps/api/src/modules/league/name-collation.ts`), so "Aluminio" and "ALUMINIO" clash while accents
 still count ("Alumínio" is another name). Lists sorted by name use the same collation. Slugs keep the

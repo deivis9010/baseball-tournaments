@@ -50,6 +50,13 @@ export const VENUE_ERROR_CODES = {
   VENUE_NAME_TAKEN: 'VENUE_NAME_TAKEN',
 } as const;
 
+/** Codes of the league's umpire catalog. `UMPIRE_INACTIVE`: a deactivated umpire cannot be assigned to a game. */
+export const UMPIRE_ERROR_CODES = {
+  UMPIRE_NOT_FOUND: 'UMPIRE_NOT_FOUND',
+  UMPIRE_NAME_TAKEN: 'UMPIRE_NAME_TAKEN',
+  UMPIRE_INACTIVE: 'UMPIRE_INACTIVE',
+} as const;
+
 /** Codes of teams. `TEAM_INACTIVE`: a deactivated team cannot be registered in a tournament. */
 export const TEAM_ERROR_CODES = {
   TEAM_NOT_FOUND: 'TEAM_NOT_FOUND',
@@ -115,6 +122,7 @@ export const BASEBALL_ERROR_CODES = {
   ...SEASON_ERROR_CODES,
   ...TOURNAMENT_ERROR_CODES,
   ...VENUE_ERROR_CODES,
+  ...UMPIRE_ERROR_CODES,
   ...TEAM_ERROR_CODES,
   ...TEAM_ENTRY_ERROR_CODES,
   ...PLAYER_ERROR_CODES,

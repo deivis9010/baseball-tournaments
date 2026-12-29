@@ -26,6 +26,7 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'season.statusChanged',
         'tournament.settingsChanged',
         'venue.deactivated',
+        'umpire.deactivated',
         'team.activated',
         'teamEntry.created',
         'player.updated',

@@ -12,6 +12,7 @@ import { teamEntriesEs } from '../features/team-entries/i18n/es';
 import { teamManagersEs } from '../features/team-managers/i18n/es';
 import { teamsEs } from '../features/teams/i18n/es';
 import { tournamentsEs } from '../features/tournaments/i18n/es';
+import { umpiresEs } from '../features/umpires/i18n/es';
 import { venuesEs } from '../features/venues/i18n/es';
 
 /**
@@ -58,6 +59,7 @@ export const es = mergeMessages(coreEs, {
   seasons: seasonsEs,
   tournaments: tournamentsEs,
   venues: venuesEs,
+  umpires: umpiresEs,
   teams: teamsEs,
   teamEntries: teamEntriesEs,
   teamManagers: teamManagersEs,
@@ -96,6 +98,9 @@ export const es = mergeMessages(coreEs, {
     TOURNAMENT_HAS_TEAMS: 'El torneo tiene equipos inscritos y no se puede eliminar. Puedes cancelarlo.',
     VENUE_NOT_FOUND: 'No encontramos el estadio. Es posible que se haya eliminado.',
     VENUE_NAME_TAKEN: 'Ya existe un estadio con ese nombre. Elige otro.',
+    UMPIRE_NOT_FOUND: 'No encontramos al árbitro en esta liga.',
+    UMPIRE_NAME_TAKEN: 'Ya existe un árbitro con ese nombre. Elige otro.',
+    UMPIRE_INACTIVE: 'El árbitro está desactivado. Reactívalo en Árbitros para asignarlo.',
     TEAM_NOT_FOUND: 'No encontramos el equipo. Es posible que se haya eliminado.',
     TEAM_NAME_TAKEN: 'Ya existe un equipo con ese nombre. Elige otro.',
     TEAM_SLUG_TAKEN: 'Ya existe un equipo con ese identificador. Elige otro.',

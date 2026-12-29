@@ -24,6 +24,7 @@ import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { TeamEntry } from '../../src/modules/team-entries/schemas/team-entry.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
+import { Umpire } from '../../src/modules/umpires/schemas/umpire.schema';
 import { Venue } from '../../src/modules/venues/schemas/venue.schema';
 import { captureOutput } from '../helpers/cli-fixtures';
 
@@ -46,6 +47,7 @@ const PRODUCTION_MODELS = [
   Team.name,
   TeamEntry.name,
   Tournament.name,
+  Umpire.name,
   User.name,
   Venue.name,
 ].sort((a, b) => a.localeCompare(b));

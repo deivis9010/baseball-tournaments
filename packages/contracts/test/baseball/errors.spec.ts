@@ -8,6 +8,7 @@ import {
   TEAM_ENTRY_ERROR_CODES,
   TEAM_ERROR_CODES,
   TOURNAMENT_ERROR_CODES,
+  UMPIRE_ERROR_CODES,
   VENUE_ERROR_CODES,
   type BaseballErrorCode,
 } from '../../src/baseball/index.js';
@@ -20,6 +21,7 @@ const GROUPS = [
   ['SEASON_', SEASON_ERROR_CODES],
   ['TOURNAMENT_', TOURNAMENT_ERROR_CODES],
   ['VENUE_', VENUE_ERROR_CODES],
+  ['UMPIRE_', UMPIRE_ERROR_CODES],
   ['TEAM_', TEAM_ERROR_CODES],
   ['TEAM_ENTRY_', TEAM_ENTRY_ERROR_CODES],
   ['PLAYER_', PLAYER_ERROR_CODES],
@@ -57,7 +59,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(45);
+    expect(combinedCount).toBe(48);
   });
 
   it('does not repeat a core code', () => {

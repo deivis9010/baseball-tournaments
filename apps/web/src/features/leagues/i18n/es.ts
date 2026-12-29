@@ -20,6 +20,7 @@ export const leaguesEs = {
     seasons: 'Temporadas',
     tournaments: 'Torneos',
     venues: 'Estadios',
+    umpires: 'Árbitros',
     teams: 'Equipos',
     players: 'Jugadores',
   },

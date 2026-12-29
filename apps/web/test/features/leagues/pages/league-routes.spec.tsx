@@ -271,8 +271,8 @@ describe('league context routes', () => {
 
     const links = within(sections).getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual(
-      ['categories', 'seasons', 'tournaments', 'venues', 'teams', 'players'].map((section, index) => [
-        ['Categorías', 'Temporadas', 'Torneos', 'Estadios', 'Equipos', 'Jugadores'][index],
+      ['categories', 'seasons', 'tournaments', 'venues', 'umpires', 'teams', 'players'].map((section, index) => [
+        ['Categorías', 'Temporadas', 'Torneos', 'Estadios', 'Árbitros', 'Equipos', 'Jugadores'][index],
         `/admin/leagues/${FAKE_ORGANIZATION_ID}/${section}`,
       ]),
     );
