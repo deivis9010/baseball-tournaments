@@ -607,6 +607,15 @@ describe('tournaments page', () => {
     expect(link).toHaveAttribute('href', `${PATH}/${DRAFT.id}/teams`);
   });
 
+  it('links each tournament to its games screen', async () => {
+    renderAppRoute(PATH, 'es', signedInAs('scorer'));
+    await screen.findByRole('list', { name: 'Torneos' });
+
+    const link = screen.getByRole('link', { name: 'Partidos de Fake Draft Cup' });
+
+    expect(link).toHaveAttribute('href', `${PATH}/${DRAFT.id}/games`);
+  });
+
   it('shows a scorer the tournaments read-only', async () => {
     renderAppRoute(PATH, 'es', signedInAs('scorer'));
 

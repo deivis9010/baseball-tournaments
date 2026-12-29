@@ -17,6 +17,7 @@ import { RequireSession } from '../core/session/RequireSession';
 import { AccountsCard } from '../core/users/components/AccountsCard';
 import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
+import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
 import { LEAGUE_ROUTE, leaguePath } from '../features/leagues/league-paths';
@@ -229,6 +230,7 @@ export const routes: RouteObject[] = [
                       { path: 'tournaments', element: <TournamentsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/settings`, element: <TournamentSettingsPage /> },
                       { path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams`, element: <TournamentTeamsPage /> },
+                      { path: `tournaments/:${TOURNAMENT_ID_PARAM}/games`, element: <TournamentGamesPage /> },
                       {
                         // Board, scorers and the team's managers; the API answers 403 to anyone else.
                         path: `tournaments/:${TOURNAMENT_ID_PARAM}/teams/:${TEAM_ENTRY_ID_PARAM}/${ROSTER_SEGMENT}`,

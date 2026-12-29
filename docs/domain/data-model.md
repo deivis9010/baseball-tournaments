@@ -160,21 +160,31 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ### Games
 
-| Collection      | Main fields                                                                                                                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `venues`        | name, address, location, active                                                                                                                                                                           |
-| `umpires`       | name, active                                                                                                                                                                                              |
-| `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[{umpireId, position}], scorerId, status, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
-| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                             |
-| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                         |
-| `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                              |
-| `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                  |
-| `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                            |
-| `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                              |
+| Collection      | Main fields                                                                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `venues`        | name, address, location, active, revision (internal)                                                                                                                                                                   |
+| `umpires`       | name, active                                                                                                                                                                                                           |
+| `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[umpireId], scorerId, status, revision, changeHistory, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
+| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                                          |
+| `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
+| `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                                           |
+| `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                               |
+| `files`         | kind, storageKey, size, visibility, uploadedBy                                                                                                                                                                         |
+| `auditLogs`     | actorId, action, entity, entityId, before, after, reason, at                                                                                                                                                           |
 
-- `venues.active`: a venue is deactivated, never deleted.
+- `venues.active`: a venue is deactivated, never deleted. An internal `revision` (never returned) locks a venue while a game is scheduled at it, so a concurrent deactivation conflicts instead of both committing.
 - `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
+- `games` (built in B3: `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`, `startsAt`,
+  `umpires`, `status`, `revision`, `changeHistory`; the rest comes with the generator and the capture).
+  `startsAt` is a UTC instant; the API returns it with `startDate`/`startTime` on the league's wall clock
+  (`America/Merida`, offset resolved with `Intl`: −06:00 today, but −05:00 in summers up to October
+  2022, so historical games keep their real wall time). The league date must be within the tournament's
+  `startsOn`–`endsOn` (both required on a tournament); past dates are allowed. New: `revision` (starts at 1,
+  returned, optimistic concurrency like `players.revision`) and `changeHistory` (empty until games can be
+  changed).
+- `games.umpires`: a plain list of distinct umpire ids, no position (umpires rotate).
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
+  Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.
@@ -208,6 +218,9 @@ extraInningsThenCoin, maxExtraInnings}.
 | Team name in the league       | `teams {leagueId, name}`, name collation                                    |
 | One season per year [D]       | `seasons {leagueId, year}`                                                  |
 | One identity per player       | `playerIdentities {playerId}`                                               |
+
+Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
+in start order.
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

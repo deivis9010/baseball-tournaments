@@ -47,6 +47,7 @@ The conversation happens in Spanish; code always uses the English name in this t
 | ---------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
 | Season     | `planned`, `active`, `finished`            | `planned` → `active` → `finished`; closed by hand by the board; no way back        |
 | Tournament | `draft`, `active`, `finished`, `cancelled` | `draft` → `active` → `finished`; `cancelled` from `draft` or `active`; no way back |
+| Game       | `scheduled`, `postponed`, `cancelled`      | Programado, Pospuesto, Cancelado; the moves and the capture statuses come later    |
 
 ## Roles
 

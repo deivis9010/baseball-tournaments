@@ -17,6 +17,7 @@ import { Organization } from '../../src/core/organizations/schemas/organization.
 import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
 import { User } from '../../src/core/users/schemas/user.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { Game } from '../../src/modules/games/schemas/game.schema';
 import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
 import { Player } from '../../src/modules/players/schemas/player.schema';
 import { RosterEntry } from '../../src/modules/rosters/schemas/roster-entry.schema';
@@ -35,6 +36,7 @@ import { captureOutput } from '../helpers/cli-fixtures';
 const PRODUCTION_MODELS = [
   AuditLog.name,
   Category.name,
+  Game.name,
   Membership.name,
   Organization.name,
   PasswordSetupToken.name,

@@ -21,6 +21,8 @@ export const VENUE_ENTITY_TYPE = 'venue';
 /** Fields a PATCH may change, in the order `changedFields` lists them. */
 const UPDATABLE_FIELDS = ['name', 'address', 'location', 'active'] as const;
 
+const OBJECT_ID_PATTERN = /^[0-9a-f]{24}$/i;
+
 /**
  * Business rules of the league's venues. It takes plain inputs, string ids and the caller's
  * `AuditContext`, returns plain records and throws `AppError` with a code.
@@ -38,7 +40,8 @@ const UPDATABLE_FIELDS = ['name', 'address', 'location', 'active'] as const;
  * A venue is never deleted: it is deactivated (`active: false`).
  *
  * Errors: missing organization → 404 ORGANIZATION_NOT_FOUND; missing venue (or one of another league)
- * → 404 VENUE_NOT_FOUND; duplicate name → 409 VENUE_NAME_TAKEN.
+ * → 404 VENUE_NOT_FOUND; duplicate name → 409 VENUE_NAME_TAKEN; locking an inactive venue → 409
+ * VENUE_INACTIVE.
  */
 @Injectable()
 export class VenuesService {
@@ -85,6 +88,11 @@ export class VenuesService {
     return found;
   }
 
+  /** The league's venues with these ids, for the modules that show a venue next to their records (games). */
+  findByIds(leagueId: string, ids: readonly string[]): Promise<VenueRecord[]> {
+    return this.repository.findByIds(leagueId, ids);
+  }
+
   /**
    * Changes the given fields and records one entry (see the PATCH audit rule above). `active: false`
    * deactivates and `active: true` reactivates.
@@ -106,6 +114,21 @@ export class VenuesService {
     } catch (error) {
       throw toConflict(error, BASEBALL_ERRORS.VENUE_NAME_TAKEN);
     }
+  }
+
+  /**
+   * For the modules that write a reference to a venue (games), inside their transaction: increases the
+   * venue's `revision` with `session`, so a concurrent deactivation of the venue conflicts with the
+   * caller instead of both committing, and returns the venue. An invalid id, a missing venue or one of
+   * another league → 404 VENUE_NOT_FOUND; an inactive one → 409 VENUE_INACTIVE (the caller's transaction
+   * aborts, so the increase is not kept).
+   */
+  async lockActiveVenue(leagueId: string, venueId: string, session: ClientSession): Promise<VenueRecord> {
+    if (!OBJECT_ID_PATTERN.test(venueId)) throw venueNotFound();
+    const locked = await this.repository.bumpRevision(leagueId, venueId, session);
+    if (locked === null) throw venueNotFound();
+    if (!locked.active) throw new AppError(BASEBALL_ERRORS.VENUE_INACTIVE, HttpStatus.CONFLICT);
+    return locked;
   }
 
   private async record(

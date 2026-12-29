@@ -29,6 +29,8 @@ export interface TournamentItemProps {
   settingsPath: string;
   /** Address of the tournament's registered teams screen. */
   teamsPath: string;
+  /** Address of the tournament's games screen. */
+  gamesPath: string;
   /** Without them the item is read-only: no edit, status or delete actions. */
   actions?: TournamentItemActions;
 }
@@ -48,12 +50,19 @@ const MOVE_TEXTS: Readonly<Record<TournamentStatus, TranslationKey>> = {
 
 /**
  * One tournament of the list: name, status in text, category, slug, dates and links to its rules and its
- * registered teams. An
- * account that may write gets edit, the status moves `TOURNAMENT_STATUS_TRANSITIONS` allows (finishing
+ * registered teams, its
+ * games. An account that may write gets edit, the status moves `TOURNAMENT_STATUS_TRANSITIONS` allows (finishing
  * and cancelling are confirmed: there is no way back) and, while it is a draft, delete with
  * confirmation. On success the page reloads the list, which replaces this item.
  */
-export function TournamentItem({ tournament, categoryName, settingsPath, teamsPath, actions }: TournamentItemProps) {
+export function TournamentItem({
+  tournament,
+  categoryName,
+  settingsPath,
+  teamsPath,
+  gamesPath,
+  actions,
+}: TournamentItemProps) {
   const { t, locale } = useTranslation();
   const [panel, setPanel] = useState<Panel>('none');
   const [busy, setBusy] = useState<Busy>(null);
@@ -202,6 +211,9 @@ export function TournamentItem({ tournament, categoryName, settingsPath, teamsPa
       <div className="action-group mt-3">
         <ActionLink to={teamsPath} icon="teams">
           {t('tournaments.teamsLink', { name })}
+        </ActionLink>
+        <ActionLink to={gamesPath} icon="seasons">
+          {t('tournaments.gamesLink', { name })}
         </ActionLink>
         <ActionLink to={settingsPath} icon="edit">
           {t('tournaments.settingsLink', { name })}

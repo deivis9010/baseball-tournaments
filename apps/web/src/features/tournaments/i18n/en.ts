@@ -18,6 +18,7 @@ export const tournamentsEn: TournamentsMessages = {
   inactiveCategory: '{name} (inactive)',
   dates: 'From {startsOn} to {endsOn}',
   teamsLink: 'Teams of {name}',
+  gamesLink: 'Games of {name}',
   settingsLink: 'Rules of {name}',
   keep: 'Go back',
   saving: 'Saving…',

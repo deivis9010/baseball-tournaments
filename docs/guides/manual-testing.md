@@ -648,6 +648,26 @@ Prerequisite: section 0 done. Sign in as `board@example.com`. Use only invented 
 | Phone view (360 px), keyboard only                         | Buttons and fields 44 px, no horizontal scroll, focus always visible                           |
 | Switch to English                                          | "Umpires", "New umpire", "Inactive"                                                            |
 
+### 4.20 Games (B3, PR2, task 4)
+
+Prerequisite: section 0 done, a tournament in `draft` or `active` with at least two registered teams
+(section 4 teams) and an active venue. Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                         | Expected                                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Torneos" → "Partidos de …" on the tournament                                | "Partidos de …" with "Aún no hay partidos programados en este torneo. Programa el primero."                                                                |
+| "Nuevo partido"                                                              | "Equipo local", "Equipo visitante", "Fecha", "Hora" and "Estadio"; the heading gets the focus                                                              |
+| Pick a home team                                                             | That team is disabled in "Equipo visitante" (it cannot be picked twice)                                                                                    |
+| "Estadio"                                                                    | Only the active venues of the league                                                                                                                       |
+| A date inside the tournament, 10:00, an active venue → "Programar partido"   | "Se programó el partido … vs. …"; the list shows the date as a heading and the game at 10:00, "Programado", both teams with their color bars and the venue |
+| "Nuevo partido" with a date outside the tournament → "Programar partido"     | "La fecha debe estar entre el … y el …" under "Fecha", which gets the focus; nothing is sent                                                               |
+| Open the form, deactivate the chosen venue in another tab ("Estadios"), save | "El estadio está desactivado. Reactívalo en Estadios o elige otro."; the form stays open                                                                   |
+| In MongoDB, `games`                                                          | `startsAt` is the time in UTC (10:00 in Mérida → 16:00 UTC), `status: scheduled`, `revision: 1`                                                            |
+| In MongoDB, `auditLogs`                                                      | `game.created` with field names only                                                                                                                       |
+| Sign in as a `manager` (or the `scorer`) account and open "Partidos de …"    | The list with the read-only text and no "Nuevo partido" button                                                                                             |
+| Phone view (360 px), keyboard only                                           | Buttons and fields 44 px, no horizontal scroll, focus always visible                                                                                       |
+| Switch to English                                                            | "Games of …", "New game", "Scheduled"                                                                                                                      |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

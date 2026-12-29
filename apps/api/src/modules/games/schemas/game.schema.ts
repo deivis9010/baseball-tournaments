@@ -1,0 +1,76 @@
+import { GAME_STATUSES, type GameStatus } from '@baseball-tournaments/contracts/baseball';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { FIRST_GAME_REVISION } from '../games.types';
+
+export const GAME_COLLECTION = 'games';
+
+/**
+ * A game of a tournament (`docs/domain/data-model.md`). `leagueId` is the organization of the route,
+ * and every query filters by it; `tournamentId`, both team entries and the venue point to documents of
+ * the same league, which the service checks in the transaction that writes the game.
+ *
+ * `startsAt` is the instant in UTC; the API derives the league's wall-clock date and time from it.
+ * `status` starts `scheduled`; its enum is `GAME_STATUSES`, which grows with the capture statuses, so
+ * no stored value changes. `umpires` is a plain list of distinct umpire ids (no position: umpires
+ * rotate), empty until they are assigned. `revision` starts at 1 and grows with every change of the
+ * game, for optimistic concurrency like `players.revision`. `changeHistory` stays empty until games can
+ * be changed; its item shape comes with that change.
+ *
+ * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
+ * on the properties only tells TypeScript that Mongoose fills them.
+ */
+@Schema({ collection: GAME_COLLECTION, timestamps: true, versionKey: false })
+export class Game {
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  leagueId!: Types.ObjectId;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  tournamentId!: Types.ObjectId;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  homeEntryId!: Types.ObjectId;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  awayEntryId!: Types.ObjectId;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  venueId!: Types.ObjectId;
+
+  @Prop({ type: Date, required: true })
+  startsAt!: Date;
+
+  @Prop({ type: [SchemaTypes.ObjectId], default: [] })
+  umpires!: Types.ObjectId[];
+
+  @Prop({
+    type: String,
+    required: true,
+    enum: Object.values(GAME_STATUSES),
+    default: GAME_STATUSES.SCHEDULED,
+  })
+  status!: GameStatus;
+
+  @Prop({ type: Number, required: true, default: FIRST_GAME_REVISION, min: FIRST_GAME_REVISION })
+  revision!: number;
+
+  @Prop({ type: [SchemaTypes.Mixed], default: [] })
+  changeHistory!: unknown[];
+}
+
+export type GameDocument = HydratedDocument<Game>;
+
+/** A `games` document as stored (what `lean()` and `toObject()` return). */
+export interface GameStored extends Game {
+  readonly _id: Types.ObjectId;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export const GameSchema = SchemaFactory.createForClass(Game);
+
+/**
+ * The list of a tournament's games in start order: `leagueId` leads the key, like every index of the
+ * domain; `_id` breaks ties between games at the same time, so pages never overlap or skip.
+ */
+GameSchema.index({ leagueId: 1, tournamentId: 1, startsAt: 1, _id: 1 });

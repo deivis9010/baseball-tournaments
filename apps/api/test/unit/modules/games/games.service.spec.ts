@@ -1,0 +1,342 @@
+import { DEFAULT_TOURNAMENT_SETTINGS, TOURNAMENT_STATUSES } from '@baseball-tournaments/contracts/baseball';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { HttpStatus } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { ClientSession } from 'mongoose';
+import type { Page, PageRequest } from '../../../../src/common/database/page';
+import { AppError } from '../../../../src/common/errors/app-error';
+import type { AuditContext } from '../../../../src/core/audit-log/audit-actor';
+import { AuditLogService } from '../../../../src/core/audit-log/audit-log.service';
+import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-log/audit-log.types';
+import { TransactionRunner } from '../../../../src/core/database/transaction-runner';
+import { GamesRepository } from '../../../../src/modules/games/games.repository';
+import { GamesService } from '../../../../src/modules/games/games.service';
+import type {
+  CreateGameData,
+  CreateGameInput,
+  GameListFilter,
+  GameRecord,
+} from '../../../../src/modules/games/games.types';
+import { BASEBALL_AUDIT_ACTIONS } from '../../../../src/modules/league/baseball-audit-actions';
+import { BASEBALL_ERRORS } from '../../../../src/modules/league/baseball-errors';
+import { LeagueContextService } from '../../../../src/modules/league/league-context.service';
+import { TeamEntriesService } from '../../../../src/modules/team-entries/team-entries.service';
+import type { TeamEntryView } from '../../../../src/modules/team-entries/team-entries.types';
+import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
+import type { TournamentRecord } from '../../../../src/modules/tournaments/tournaments.types';
+import { VenuesService } from '../../../../src/modules/venues/venues.service';
+import type { VenueRecord } from '../../../../src/modules/venues/venues.types';
+
+const LEAGUE_ID = '665f1c2e8a1b2c3d4e5f6a70';
+const ACTOR_ID = '665f1c2e8a1b2c3d4e5f6a71';
+const TOURNAMENT_ID = '665f1c2e8a1b2c3d4e5f6a72';
+const HOME_ID = '665f1c2e8a1b2c3d4e5f6a73';
+const AWAY_ID = '665f1c2e8a1b2c3d4e5f6a74';
+const VENUE_ID = '665f1c2e8a1b2c3d4e5f6a75';
+const GAME_ID = '665f1c2e8a1b2c3d4e5f6a76';
+const CREATED_AT = new Date('2027-01-15T10:00:00.000Z');
+const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
+const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
+
+const INPUT: CreateGameInput = {
+  homeEntryId: HOME_ID,
+  awayEntryId: AWAY_ID,
+  startDate: '2027-03-07',
+  startTime: '10:00',
+  venueId: VENUE_ID,
+};
+
+function buildTournament(): TournamentRecord {
+  return {
+    id: TOURNAMENT_ID,
+    leagueId: LEAGUE_ID,
+    seasonId: '665f1c2e8a1b2c3d4e5f6a77',
+    categoryId: '665f1c2e8a1b2c3d4e5f6a78',
+    name: 'Fake Tournament',
+    slug: 'fake-tournament',
+    sport: 'baseball',
+    status: TOURNAMENT_STATUSES.ACTIVE,
+    startsOn: '2027-03-01',
+    endsOn: '2027-07-31',
+    settings: DEFAULT_TOURNAMENT_SETTINGS,
+    changeHistory: [],
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  };
+}
+
+function buildSide(id: string, name: string): TeamEntryView {
+  return {
+    id,
+    leagueId: LEAGUE_ID,
+    tournamentId: TOURNAMENT_ID,
+    teamId: `${id.slice(0, 22)}ff`,
+    joinedOn: '2027-01-15',
+    status: 'active',
+    team: {
+      id: `${id.slice(0, 22)}ff`,
+      name,
+      slug: name.toLowerCase().replace(' ', '-'),
+      colors: { primary: '#aa0000' },
+    },
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  };
+}
+
+function buildVenue(overrides: Partial<VenueRecord> = {}): VenueRecord {
+  return {
+    id: VENUE_ID,
+    leagueId: LEAGUE_ID,
+    name: 'Fake Ballpark',
+    active: true,
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+    ...overrides,
+  };
+}
+
+function buildGame(data: CreateGameData): GameRecord {
+  return {
+    id: GAME_ID,
+    ...data,
+    umpires: [],
+    status: 'scheduled',
+    revision: 1,
+    changeHistory: [],
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  };
+}
+
+async function errorOf(operation: Promise<unknown>): Promise<unknown> {
+  return operation.then(
+    () => {
+      throw new Error('expected the operation to fail');
+    },
+    (error: unknown) => error,
+  );
+}
+
+describe('GamesService', () => {
+  /** Names of the collaborators the service called, in call order. */
+  let calls: string[];
+  let repository: jest.Mocked<Pick<GamesRepository, 'create' | 'findById' | 'findPage'>>;
+  let leagueContext: jest.Mocked<Pick<LeagueContextService, 'assertLeagueExists'>>;
+  let tournaments: jest.Mocked<Pick<TournamentsService, 'lockOpenTournament' | 'findById'>>;
+  let entries: jest.Mocked<Pick<TeamEntriesService, 'findViews'>>;
+  let venues: jest.Mocked<Pick<VenuesService, 'lockActiveVenue' | 'findByIds'>>;
+  let auditLog: jest.Mocked<Pick<AuditLogService, 'record'>>;
+  let service: GamesService;
+
+  function track<T>(name: string, value: T): Promise<T> {
+    calls.push(name);
+    return Promise.resolve(value);
+  }
+
+  beforeEach(async () => {
+    calls = [];
+    repository = {
+      create: jest.fn((data: CreateGameData, _session?: ClientSession) => track('create', buildGame(data))),
+      findById: jest.fn((_leagueId: string, _tournamentId: string, _id: string, _session?: ClientSession) =>
+        track<GameRecord | null>('findGame', null),
+      ),
+      findPage: jest.fn((_leagueId: string, _tournamentId: string, _filter: GameListFilter, _request: PageRequest) =>
+        track<Page<GameRecord>>('findPage', { items: [], total: 0 }),
+      ),
+    };
+    leagueContext = { assertLeagueExists: jest.fn(() => track('league', undefined)) };
+    tournaments = {
+      lockOpenTournament: jest.fn(() => track('tournament', buildTournament())),
+      findById: jest.fn(() => track('tournament', buildTournament())),
+    };
+    entries = {
+      findViews: jest.fn(() => track('entries', [buildSide(HOME_ID, 'Fake Lions'), buildSide(AWAY_ID, 'Fake Bears')])),
+    };
+    venues = {
+      lockActiveVenue: jest.fn(() => track('venue', buildVenue())),
+      findByIds: jest.fn(() => track('venues', [buildVenue()])),
+    };
+    auditLog = {
+      record: jest.fn((entry: AuditLogEntry) =>
+        track<AuditLogRecord>('audit', { ...entry, id: GAME_ID, at: CREATED_AT }),
+      ),
+    };
+    const transactions: Pick<TransactionRunner, 'run'> = {
+      run: <T>(work: (session: ClientSession) => Promise<T>): Promise<T> => work(FAKE_SESSION),
+    };
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        GamesService,
+        { provide: GamesRepository, useValue: repository },
+        { provide: LeagueContextService, useValue: leagueContext },
+        { provide: TournamentsService, useValue: tournaments },
+        { provide: TeamEntriesService, useValue: entries },
+        { provide: VenuesService, useValue: venues },
+        { provide: AuditLogService, useValue: auditLog },
+        { provide: TransactionRunner, useValue: transactions },
+      ],
+    }).compile();
+    service = moduleRef.get(GamesService);
+  });
+
+  describe('create', () => {
+    it('checks league, tournament, entries and venue in order, stores the instant and records game.created', async () => {
+      const result = await service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT);
+
+      expect(calls).toEqual(['league', 'tournament', 'entries', 'venue', 'create', 'audit']);
+      expect(tournaments.lockOpenTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+      expect(entries.findViews).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, [HOME_ID, AWAY_ID], FAKE_SESSION);
+      expect(venues.lockActiveVenue).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
+      expect(repository.create).toHaveBeenCalledWith(
+        {
+          leagueId: LEAGUE_ID,
+          tournamentId: TOURNAMENT_ID,
+          homeEntryId: HOME_ID,
+          awayEntryId: AWAY_ID,
+          venueId: VENUE_ID,
+          startsAt: new Date('2027-03-07T16:00:00.000Z'),
+        },
+        FAKE_SESSION,
+      );
+      expect(auditLog.record).toHaveBeenCalledWith(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_CREATED,
+          actorType: 'user',
+          actorId: ACTOR_ID,
+          requestId: 'fake-request-1',
+          organizationId: LEAGUE_ID,
+          entityType: 'game',
+          entityId: GAME_ID,
+          changedFields: ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId', 'startsAt', 'status'],
+        },
+        FAKE_SESSION,
+      );
+      expect(result).toMatchObject({
+        home: { entryId: HOME_ID, team: { name: 'Fake Lions' } },
+        away: { entryId: AWAY_ID, team: { name: 'Fake Bears' } },
+        venue: { id: VENUE_ID, name: 'Fake Ballpark' },
+      });
+    });
+
+    it('answers 400 VALIDATION_FAILED on startDate for a date that does not exist, before any read', async () => {
+      const error = await errorOf(
+        service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, startDate: '2027-02-29' }, CONTEXT),
+      );
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        status: HttpStatus.BAD_REQUEST,
+        details: { fields: [{ field: 'startDate', constraints: ['isCalendarDate'] }] },
+      });
+      expect(calls).toEqual([]);
+    });
+
+    it('stops at the league before locking the tournament', async () => {
+      leagueContext.assertLeagueExists.mockRejectedValue(
+        new AppError(BASEBALL_ERRORS.TOURNAMENT_NOT_FOUND, HttpStatus.NOT_FOUND),
+      );
+
+      await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(tournaments.lockOpenTournament).not.toHaveBeenCalled();
+    });
+
+    it('stops at the tournament lock before reading the entries', async () => {
+      tournaments.lockOpenTournament.mockRejectedValue(
+        new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT),
+      );
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED' });
+      expect(entries.findViews).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 GAME_TEAMS_SAME after the tournament and before reading the entries', async () => {
+      const error = await errorOf(
+        service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, awayEntryId: HOME_ID }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_TEAMS_SAME', status: HttpStatus.BAD_REQUEST });
+      expect(calls).toEqual(['league', 'tournament']);
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT before reading the entries', async () => {
+      const error = await errorOf(
+        service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, startDate: '2027-08-01' }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT', status: HttpStatus.BAD_REQUEST });
+      expect(calls).toEqual(['league', 'tournament']);
+    });
+
+    it('answers 404 TEAM_ENTRY_NOT_FOUND when an entry is not in the tournament, before locking the venue', async () => {
+      entries.findViews.mockResolvedValue([buildSide(HOME_ID, 'Fake Lions')]);
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'TEAM_ENTRY_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+      expect(venues.lockActiveVenue).not.toHaveBeenCalled();
+    });
+
+    it('stores nothing and records nothing when the venue is inactive', async () => {
+      venues.lockActiveVenue.mockRejectedValue(new AppError(BASEBALL_ERRORS.VENUE_INACTIVE, HttpStatus.CONFLICT));
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'VENUE_INACTIVE' });
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reads', () => {
+    it('checks the tournament, then reads one page with its entries and venues', async () => {
+      const game = buildGame({ ...INPUT, leagueId: LEAGUE_ID, tournamentId: TOURNAMENT_ID, startsAt: CREATED_AT });
+      repository.findPage.mockResolvedValue({ items: [game], total: 1 });
+
+      const page = await service.findPage(LEAGUE_ID, TOURNAMENT_ID, { status: 'scheduled' }, { page: 1, limit: 20 });
+
+      expect(tournaments.findById).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID);
+      expect(repository.findPage).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        { status: 'scheduled' },
+        { page: 1, limit: 20 },
+      );
+      expect(entries.findViews).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, [HOME_ID, AWAY_ID]);
+      expect(venues.findByIds).toHaveBeenCalledWith(LEAGUE_ID, [VENUE_ID]);
+      expect(page).toMatchObject({
+        total: 1,
+        page: 1,
+        limit: 20,
+        items: [{ id: GAME_ID, venue: { name: 'Fake Ballpark' } }],
+      });
+    });
+
+    it('does not read entries or venues for an empty page', async () => {
+      await service.findPage(LEAGUE_ID, TOURNAMENT_ID, {}, { page: 1, limit: 20 });
+
+      expect(entries.findViews).not.toHaveBeenCalled();
+      expect(venues.findByIds).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 GAME_NOT_FOUND for a game that is not in the tournament', async () => {
+      const error = await errorOf(service.findById(LEAGUE_ID, TOURNAMENT_ID, GAME_ID));
+
+      expect(error).toMatchObject({ code: 'GAME_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+    });
+
+    it('fails as a broken invariant when a stored game points to a missing venue', async () => {
+      const game = buildGame({ ...INPUT, leagueId: LEAGUE_ID, tournamentId: TOURNAMENT_ID, startsAt: CREATED_AT });
+      repository.findById.mockResolvedValue(game);
+      venues.findByIds.mockResolvedValue([]);
+
+      const error = await errorOf(service.findById(LEAGUE_ID, TOURNAMENT_ID, GAME_ID));
+
+      expect(error).not.toBeInstanceOf(AppError);
+    });
+  });
+});

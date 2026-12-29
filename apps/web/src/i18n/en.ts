@@ -2,6 +2,7 @@ import { coreEn } from '../core/i18n/locales/en';
 import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
+import { gamesEn } from '../features/games/i18n/en';
 import { leagueRolesEn } from '../features/league-roles/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
 import { playersEn } from '../features/players/i18n/en';
@@ -58,6 +59,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   umpires: umpiresEn,
   teams: teamsEn,
   teamEntries: teamEntriesEn,
+  games: gamesEn,
   teamManagers: teamManagersEn,
   players: playersEn,
   rosters: rostersEn,
@@ -90,6 +92,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     TOURNAMENT_HAS_TEAMS: 'The tournament has registered teams and cannot be deleted. You can cancel it.',
     VENUE_NOT_FOUND: 'We could not find the venue. It may have been deleted.',
     VENUE_NAME_TAKEN: 'A venue with that name already exists. Choose another one.',
+    VENUE_INACTIVE: 'The venue is deactivated. Reactivate it in Venues or choose another one.',
     UMPIRE_NOT_FOUND: 'We could not find the umpire in this league.',
     UMPIRE_NAME_TAKEN: 'An umpire with that name already exists. Choose another one.',
     UMPIRE_INACTIVE: 'The umpire is deactivated. Reactivate it in Umpires to assign it.',
@@ -122,5 +125,18 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     ROSTER_STATUS_TRANSITION_INVALID:
       'This player already changed status on the roster (decided or released). Reload the roster to see how it is now.',
     ROSTER_CURP_REQUIRED: 'The player has no CURP: add it or write the reason for the exception to approve them.',
+    GAME_NOT_FOUND: 'We could not find the game in this tournament.',
+    GAME_TEAMS_SAME: 'A team cannot play itself. Choose two different teams.',
+    GAME_DATE_OUTSIDE_TOURNAMENT:
+      "The game date is outside the tournament's dates. Choose another one or extend the tournament.",
+    GAME_REASON_REQUIRED: 'Write the reason for the change.',
+    GAME_UMPIRES_INVALID: 'Check the umpires: do not repeat any of them.',
+    GAME_TEAM_BUSY: 'One of the teams already has a game at that time.',
+    GAME_VENUE_BUSY: 'The venue already has a game at that time.',
+    GAME_UMPIRE_BUSY: 'One of the umpires already has a game at that time.',
+    GAME_REVISION_CONFLICT:
+      'Someone else changed this game while you were editing it. Reload the page to see how it is now.',
+    GAME_STATUS_TRANSITION_INVALID: 'The game cannot move to that status. Reload the page and check its status.',
+    GAME_CANCELLED: 'The game is cancelled and no longer accepts changes.',
   },
 });
