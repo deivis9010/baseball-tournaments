@@ -605,6 +605,29 @@ Prerequisite: section 4.16 done (`persona1@example.test` exists and has a passwo
 | Phone view (360 px), keyboard only                                                     | Buttons and radios 44 px, no horizontal scroll, focus always visible                                              |
 | Switch to English                                                                      | "League roles", "Assign role", "Remove"                                                                           |
 
+### 4.18 Leagues (B3, PR1, tasks 1–2)
+
+Prerequisite: section 0 done. Sign in as the super admin (`admin@example.com`). Use only invented
+names such as "Fake Liga Norte".
+
+| Step                                                        | Expected                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Open "Administración"                                       | The "Cuentas" and "Ligas" cards                                                                    |
+| Open "Ligas"                                                | Every league with its name and identifier; an inactive one says "Inactiva"; each links to its home |
+| "Nueva liga", type `Fake LIGA Norte` in "Identificador"     | The field shows `fake-liga-norte`: capitals are never sent                                         |
+| "Crear liga" with the name empty                            | The error under "Nombre", which gets the focus; nothing is sent                                    |
+| Name "Fake Liga Norte", "Crear liga"                        | "Se creó la liga …" receives the focus; the list reloads with the new league                       |
+| Create another league with the identifier `fake-liga-norte` | The "identifier already taken" text under "Identificador", which gets the focus                    |
+| "Editar" on a league, change the identifier                 | A warning under the field: the identifier is part of the league's addresses                        |
+| "Cancelar"                                                  | The focus goes back to "Editar"                                                                    |
+| "Editar" → rename "Organización de ejemplo" → save          | "Se guardó la liga …"; back in "Administración" the league picker shows the new name               |
+| Save the same values again                                  | Saved, and in MongoDB `auditLogs` there is no new `organization.updated` entry                     |
+| In MongoDB, `auditLogs`                                     | `organization.updated` with `changedFields` (`name` or `slug`), never the old or new value         |
+| "Mi cuenta" of an account with a role                       | The group says "Ligas"; the league's new name shows after that account signs in again              |
+| Sign in as `board@example.com`, type `/admin/leagues`       | "Sin acceso"; no "Ligas" card                                                                      |
+| Phone view (360 px), keyboard only                          | Buttons and fields 44 px, no horizontal scroll, focus always visible                               |
+| Switch to English                                           | "Leagues", "New league", "Identifier"                                                              |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it
