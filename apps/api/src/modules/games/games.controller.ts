@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { OrganizationAdmin, OrganizationMember } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
+import { ChangeGameStatusDto, toChangeGameStatusInput } from './dto/change-game-status.dto';
 import { CreateGameDto, toCreateGameInput } from './dto/create-game.dto';
 import { GameResponseDto, toGameResponse } from './dto/game-response.dto';
 import { ListGamesQueryDto, toGameListFilter } from './dto/list-games-query.dto';
@@ -169,5 +170,51 @@ export class GamesController {
       auditContextOf(user, req),
     );
     return toGameResponse(updated);
+  }
+
+  @Patch(':id/status')
+  @OrganizationAdmin()
+  @ApiParam({ name: 'id', description: 'ObjectId of the game.' })
+  @ApiOkResponse({
+    type: GameResponseDto,
+    description:
+      'The game in its new status, at the next revision, with a `status` history item (plus `startsAt` and ' +
+      '`venueId` items when a reschedule changes them).',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} A reschedule (\`status: scheduled\`) without \`startDate\` and \`startTime\` → ` +
+      '`isDefined`; a start or venue sent to postpone or cancel → `rescheduleOnly`. ' +
+      'GAME_REASON_REQUIRED: every status change needs a reason. GAME_DATE_OUTSIDE_TOURNAMENT (reschedule).',
+  })
+  @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
+  @ApiNotFoundResponse({
+    description:
+      `${TOURNAMENT_NOT_FOUND} GAME_NOT_FOUND: no game with this id in this tournament. ` +
+      'VENUE_NOT_FOUND (reschedule). ORGANIZATION_NOT_FOUND.',
+  })
+  @ApiConflictResponse({
+    description:
+      'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_STATUS_TRANSITION_INVALID: ' +
+      'not an edge of GAME_STATUS_TRANSITIONS (the same status, or anything from cancelled). ' +
+      'TOURNAMENT_CLOSED. On a reschedule: VENUE_INACTIVE, GAME_TEAM_BUSY and GAME_VENUE_BUSY, never ' +
+      'against the game itself.',
+  })
+  async changeStatus(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: ChangeGameStatusDto,
+    @Req() req: AuthRequest,
+  ): Promise<GameResponse> {
+    const changed = await this.games.changeStatus(
+      organizationId,
+      tournamentId,
+      id,
+      toChangeGameStatusInput(dto),
+      auditContextOf(user, req),
+    );
+    return toGameResponse(changed);
   }
 }

@@ -1,4 +1,5 @@
 import {
+  type ChangeGameStatusRequest,
   type CreateGameRequest,
   GAME_CHANGE_FIELDS,
   GAME_STATUSES,
@@ -141,6 +142,28 @@ export async function updateGame(
   body: UpdateGameRequest,
 ): Promise<GameResponse> {
   const response = await client.patch(`${gamesPath(leagueId, tournamentId)}/${encodeURIComponent(gameId)}`, { body });
+  if (!isGameResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Moves a game along `GAME_STATUS_TRANSITIONS` (board): postpone, reschedule a postponed game with a new
+ * start, or cancel. Answers the game with its new status, revision and history. Rejects with `400
+ * GAME_REASON_REQUIRED`, `GAME_DATE_OUTSIDE_TOURNAMENT` or `VALIDATION_FAILED`, `404 GAME_NOT_FOUND`, `409
+ * GAME_STATUS_TRANSITION_INVALID`, `GAME_REVISION_CONFLICT`, `TOURNAMENT_CLOSED`, and on a reschedule
+ * `VENUE_INACTIVE`, `GAME_TEAM_BUSY` or `GAME_VENUE_BUSY`.
+ */
+export async function changeGameStatus(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: ChangeGameStatusRequest,
+): Promise<GameResponse> {
+  const path = `${gamesPath(leagueId, tournamentId)}/${encodeURIComponent(gameId)}/status`;
+  const response = await client.patch(path, { body });
   if (!isGameResponse(response)) {
     throw unexpectedResponse();
   }

@@ -1,18 +1,13 @@
-import { ERROR_CODES, type ValidationErrorDetails } from '@baseball-tournaments/contracts/core';
 import { GAME_LIMITS, type UpdateGameRequest } from '@baseball-tournaments/contracts/baseball';
-import { HttpStatus } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { IsInt, IsString, Min } from 'class-validator';
-import { AppError } from '../../../common/errors/app-error';
 import { assertAtLeastOneField } from '../../../common/validation/at-least-one-field';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import { FIRST_GAME_REVISION, type UpdateGameInput } from '../games.types';
 import { CreateGameDto } from './create-game.dto';
-
-/** Constraint reported on `startDate` or `startTime` when the body sends only the other one. */
-export const START_TOGETHER_CONSTRAINT = 'isDefined';
+import { startOf } from './game-start';
 
 /**
  * Body of `PATCH /api/organizations/:organizationId/tournaments/:tournamentId/games/:gameId`: the fields
@@ -60,12 +55,6 @@ const UPDATABLE_FIELDS = [
   'awayEntryId',
 ] as const satisfies readonly (keyof UpdateGameDto)[];
 
-/** 400 VALIDATION_FAILED on the half of the start the body left out. */
-function startHalfMissing(field: 'startDate' | 'startTime'): AppError {
-  const details: ValidationErrorDetails = { fields: [{ field, constraints: [START_TOGETHER_CONSTRAINT] }] };
-  return new AppError(ERROR_CODES.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, details);
-}
-
 /**
  * The service input of a validated body: the revision and only the defined fields, ids in lowercase (as
  * they are stored), the start as one league date and time, and an empty reason left out. A body with no
@@ -74,12 +63,11 @@ function startHalfMissing(field: 'startDate' | 'startTime'): AppError {
  */
 export function toUpdateGameInput(dto: UpdateGameDto): UpdateGameInput {
   assertAtLeastOneField(dto, UPDATABLE_FIELDS);
-  const { startDate, startTime, reason } = dto;
-  if (startDate !== undefined && startTime === undefined) throw startHalfMissing('startTime');
-  if (startDate === undefined && startTime !== undefined) throw startHalfMissing('startDate');
+  const { reason } = dto;
+  const start = startOf(dto);
   return {
     revision: dto.revision,
-    ...(startDate === undefined || startTime === undefined ? {} : { start: { date: startDate, time: startTime } }),
+    ...(start === undefined ? {} : { start }),
     ...(dto.venueId === undefined ? {} : { venueId: dto.venueId.toLowerCase() }),
     ...(dto.homeEntryId === undefined ? {} : { homeEntryId: dto.homeEntryId.toLowerCase() }),
     ...(dto.awayEntryId === undefined ? {} : { awayEntryId: dto.awayEntryId.toLowerCase() }),

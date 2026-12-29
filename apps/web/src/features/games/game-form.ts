@@ -94,14 +94,16 @@ export const GAME_FORM_FIELDS: readonly GameFormField[] = [
 /** The tournament dates the form checks the game date against. */
 export type GameDateRange = Pick<TournamentResponse, 'startsOn' | 'endsOn'>;
 
-function dateProblem(startDate: string, range: GameDateRange): GameFormProblems['startDate'] {
+/** What is wrong with a league date of the form: empty, not a real date, or outside the tournament. */
+export function dateProblem(startDate: string, range: GameDateRange): GameFormProblems['startDate'] {
   if (startDate === '') return 'required';
   if (!isCalendarDate(startDate)) return 'invalid';
   // Zero-padded YYYY-MM-DD strings sort as dates.
   return startDate < range.startsOn || startDate > range.endsOn ? 'outside' : undefined;
 }
 
-function timeProblem(startTime: string): GameFormProblems['startTime'] {
+/** What is wrong with a time of the form: empty or not `HH:mm`. */
+export function timeProblem(startTime: string): GameFormProblems['startTime'] {
   if (startTime === '') return 'required';
   return TIME_OF_DAY_PATTERN.test(startTime) ? undefined : 'invalid';
 }

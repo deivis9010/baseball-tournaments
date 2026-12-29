@@ -19,6 +19,8 @@ The conversation happens in Spanish; code always uses the English name in this t
 | CURP enmascarada             | masked CURP           | `maskCurp`: only the last 4 characters visible                                 | `••••••••••••••XX09`                 |
 | Calendario                   | `Schedule`            | Format and draft of games                                                      | Round robin, one round               |
 | Partido                      | `Game`                | A scheduled or played game                                                     | Tigers vs Hawks                      |
+| Pospuesto                    | `postponed`           | A game taken off the schedule; its date is to be defined again                 | Fake: lluvia                         |
+| Reprogramar                  | reschedule            | Put a postponed game back on the schedule (`scheduled`) at a new start         | Next Sunday 10:00                    |
 | Captura                      | `GameReport`          | One version of what was entered for a game                                     | Version 1, manual                    |
 | Línea del jugador            | `BoxScoreLine`        | A player's stats in one game                                                   | 4 AB, 2 H                            |
 | Participación                | `Appearance`          | An appearance that counts toward playoff eligibility                           | Score sheet, lineup or credit        |
@@ -43,11 +45,11 @@ The conversation happens in Spanish; code always uses the English name in this t
 
 ## Statuses
 
-| Entity     | Code values                                | Flow                                                                               |
-| ---------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Season     | `planned`, `active`, `finished`            | `planned` → `active` → `finished`; closed by hand by the board; no way back        |
-| Tournament | `draft`, `active`, `finished`, `cancelled` | `draft` → `active` → `finished`; `cancelled` from `draft` or `active`; no way back |
-| Game       | `scheduled`, `postponed`, `cancelled`      | Programado, Pospuesto, Cancelado; the moves and the capture statuses come later    |
+| Entity     | Code values                                | Flow                                                                                                                        |
+| ---------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Season     | `planned`, `active`, `finished`            | `planned` → `active` → `finished`; closed by hand by the board; no way back                                                 |
+| Tournament | `draft`, `active`, `finished`, `cancelled` | `draft` → `active` → `finished`; `cancelled` from `draft` or `active`; no way back                                          |
+| Game       | `scheduled`, `postponed`, `cancelled`      | `scheduled` ⇄ `postponed` (reschedule); `cancelled` from either, final; each with a reason; the capture statuses come later |
 
 ## Roles
 

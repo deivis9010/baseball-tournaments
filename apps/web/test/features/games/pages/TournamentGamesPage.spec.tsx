@@ -1,4 +1,5 @@
 import type {
+  ChangeGameStatusRequest,
   CreateGameRequest,
   GameResponse,
   UpdateGameRequest,
@@ -35,6 +36,16 @@ const gamesApi = vi.hoisted(() => ({
         tournamentId: string,
         gameId: string,
         body: UpdateGameRequest,
+      ) => Promise<GameResponse>
+    >(),
+  changeGameStatus:
+    vi.fn<
+      (
+        client: unknown,
+        leagueId: string,
+        tournamentId: string,
+        gameId: string,
+        body: ChangeGameStatusRequest,
       ) => Promise<GameResponse>
     >(),
 }));
@@ -144,7 +155,7 @@ describe('tournament games page', () => {
     expect(item).toHaveTextContent('VisitanteFake Bears');
     expect(item).toHaveTextContent('Estadio: Fake Ballpark');
     expect(
-      within(screen.getByRole('list', { name: '14 de marzo de 2027' })).getByText('Pospuesto'),
+      within(screen.getByRole('list', { name: '14 de marzo de 2027' })).getByText('Pospuesto (fecha por definir)'),
     ).toBeInTheDocument();
   });
 
@@ -637,6 +648,293 @@ describe('tournament games page', () => {
       expect(
         within(screen.getByLabelText('Estadio')).getByRole('option', { name: 'Fake Old Field' }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('status changes', () => {
+    const REASON = 'Fake: lluvia';
+
+    function boardGame(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        venue: { id: BALLPARK.id, name: BALLPARK.name },
+        ...overrides,
+      });
+    }
+
+    function actionsOf(): string[] {
+      const [item] = within(screen.getByRole('list', { name: '7 de marzo de 2027' })).getAllByRole('listitem');
+      if (item === undefined) throw new Error('expected a game in the list');
+      return within(item)
+        .queryAllByRole('button')
+        .map((button) => button.textContent);
+    }
+
+    beforeEach(() => {
+      games = [boardGame()];
+      gamesApi.changeGameStatus.mockImplementation((_client, _league, _tournament, _id, body) =>
+        Promise.resolve(
+          boardGame({
+            status: body.status,
+            revision: 2,
+            changeHistory: [
+              {
+                at: '2027-03-01T18:30:00.000Z',
+                field: 'status',
+                from: 'scheduled',
+                to: body.status,
+                reason: body.reason,
+              },
+            ],
+          }),
+        ),
+      );
+    });
+
+    it.each([
+      ['scheduled', ['Editar', 'Posponer', 'Cancelar']],
+      ['postponed', ['Editar', 'Reprogramar', 'Cancelar']],
+      ['cancelled', []],
+    ] as const)('offers the board the changes a %s game allows', async (status, actions) => {
+      games = [boardGame({ status })];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(actionsOf()).toEqual(actions);
+    });
+
+    it('offers no status change to a scorer', async () => {
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(actionsOf()).toEqual([]);
+    });
+
+    it('postpones after asking for the reason, shows the badge and announces it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Posponer partido' });
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, posponer' }));
+      expect(within(dialog).getByText('Escribe el motivo del cambio.')).toBeInTheDocument();
+      expect(within(dialog).getByLabelText('Motivo')).toHaveFocus();
+      expect(within(dialog).getByLabelText('Motivo')).toHaveAccessibleDescription(/no escribas datos personales/);
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, posponer' }));
+
+      expect(await screen.findByText('Se pospuso el partido Fake Lions vs. Fake Bears.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByText('Pospuesto (fecha por definir)')).toBeInTheDocument();
+      expect(gamesApi.changeGameStatus).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 1, status: 'postponed', reason: REASON },
+      );
+      expect(screen.getByText('Programado → Pospuesto')).toBeInTheDocument();
+    });
+
+    it('closes with "Volver" without sending and returns the focus to the button that opened it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const trigger = await screen.findByRole('button', { name: 'Cancelar Fake Lions vs. Fake Bears' });
+      await user.click(trigger);
+      const dialog = screen.getByRole('dialog', { name: 'Cancelar partido' });
+      expect(within(dialog).getByText(/Cancelar es definitivo/)).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Volver' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+      expect(gamesApi.changeGameStatus).not.toHaveBeenCalled();
+    });
+
+    it('closes with Escape', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' }));
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('reschedules a postponed game with a new date and time, keeping its venue', async () => {
+      games = [boardGame({ status: 'postponed' })];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Reprogramar Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Reprogramar partido' });
+      expect(within(dialog).getByLabelText('Estadio')).toHaveValue(BALLPARK.id);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Reprogramar' }));
+      expect(within(dialog).getByLabelText('Fecha')).toHaveFocus();
+      await user.type(within(dialog).getByLabelText('Fecha'), '2027-03-14');
+      await user.type(within(dialog).getByLabelText('Hora'), '10:00');
+      await user.type(within(dialog).getByLabelText('Motivo'), 'Fake reason: new date agreed');
+      await user.click(within(dialog).getByRole('button', { name: 'Reprogramar' }));
+
+      expect(await screen.findByText('Se reprogramó el partido Fake Lions vs. Fake Bears.')).toBeInTheDocument();
+      expect(gamesApi.changeGameStatus).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        {
+          revision: 1,
+          status: 'scheduled',
+          reason: 'Fake reason: new date agreed',
+          startDate: '2027-03-14',
+          startTime: '10:00',
+        },
+      );
+    });
+
+    it('says someone else changed the game and reloads it with "Recargar"', async () => {
+      gamesApi.changeGameStatus.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_REVISION_CONFLICT' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Posponer partido' });
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, posponer' }));
+
+      expect(await within(dialog).findByText(/Alguien más cambió este partido/)).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Sí, posponer' })).not.toBeInTheDocument();
+      games = [boardGame({ status: 'cancelled' })];
+      await user.click(within(dialog).getByRole('button', { name: 'Recargar' }));
+
+      expect(await screen.findByText('Cancelado')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(gamesApi.fetchAllGames).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows a busy reschedule in the dialog and keeps it open', async () => {
+      games = [boardGame({ status: 'postponed' })];
+      gamesApi.changeGameStatus.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_VENUE_BUSY' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Reprogramar Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Reprogramar partido' });
+      await user.type(within(dialog).getByLabelText('Fecha'), '2027-03-14');
+      await user.type(within(dialog).getByLabelText('Hora'), '10:00');
+      await user.type(within(dialog).getByLabelText('Motivo'), 'Fake reason');
+
+      await user.click(within(dialog).getByRole('button', { name: 'Reprogramar' }));
+
+      expect(await within(dialog).findByText(/El estadio ya tiene un partido/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Reprogramar' })).toBeEnabled();
+    });
+
+    it.each(['finished', 'cancelled'] as const)('offers no status change in a %s tournament', async (status) => {
+      tournament = buildTournament({ status, startsOn: '2027-03-01', endsOn: '2027-07-31' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(actionsOf()).toEqual([]);
+    });
+
+    it('returns the focus to the button that opened the dialog after Escape', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const trigger = await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' });
+      await user.click(trigger);
+
+      await user.keyboard('{Escape}');
+
+      expect(trigger).toHaveFocus();
+    });
+
+    it('ties the reason error to its field and marks it invalid', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Cancelar Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Cancelar partido' });
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, cancelar el partido' }));
+
+      const reason = within(dialog).getByLabelText('Motivo');
+      expect(reason).toHaveAttribute('aria-invalid', 'true');
+      expect(reason).toHaveAccessibleDescription(/^Escribe el motivo del cambio\./);
+      expect(gamesApi.changeGameStatus).not.toHaveBeenCalled();
+    });
+
+    it('shows a GAME_REASON_REQUIRED of the API as the reason of the change, not of an edit', async () => {
+      gamesApi.changeGameStatus.mockRejectedValue(new ApiError({ status: 400, code: 'GAME_REASON_REQUIRED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Posponer partido' });
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, posponer' }));
+
+      expect(await within(dialog).findByText('Escribe el motivo del cambio.')).toBeInTheDocument();
+      expect(within(dialog).queryByText(/cambiaste la fecha/)).not.toBeInTheDocument();
+      expect(within(dialog).getByLabelText('Motivo')).toHaveFocus();
+    });
+
+    it('cancels a game, which then shows no actions', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Cancelar Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Cancelar partido' });
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, cancelar el partido' }));
+
+      expect(await screen.findByText('Se canceló el partido Fake Lions vs. Fake Bears.')).toBeInTheDocument();
+      expect(gamesApi.changeGameStatus).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 1, status: 'cancelled', reason: REASON },
+      );
+      expect(actionsOf()).toEqual([]);
+    });
+
+    it('preselects the current venue of a rescheduled game even when it is no longer active', async () => {
+      games = [boardGame({ status: 'postponed', venue: { id: 'venue-old', name: 'Fake Old Field' } })];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(await screen.findByRole('button', { name: 'Reprogramar Fake Lions vs. Fake Bears' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Reprogramar partido' });
+      expect(within(dialog).getByLabelText('Estadio')).toHaveValue('venue-old');
+      expect(within(within(dialog).getByLabelText('Estadio')).getAllByRole('option')).toHaveLength(2);
+    });
+
+    it('offers to reload after a refused transition', async () => {
+      gamesApi.changeGameStatus.mockRejectedValue(
+        new ApiError({ status: 409, code: 'GAME_STATUS_TRANSITION_INVALID' }),
+      );
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Posponer Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Posponer partido' });
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, posponer' }));
+
+      expect(await within(dialog).findByRole('button', { name: 'Recargar' })).toBeInTheDocument();
+    });
+
+    it('shows the status changes in English', async () => {
+      games = [boardGame({ status: 'postponed' })];
+      renderAppRoute(PATH, 'en', signedInAs('board'));
+
+      expect(await screen.findByText('Postponed (date to be set)')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reschedule Fake Lions vs. Fake Bears' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancel Fake Lions vs. Fake Bears' })).toBeInTheDocument();
     });
   });
 });

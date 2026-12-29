@@ -45,8 +45,15 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { GAME_CHANGE_FIELDS, GAME_LIMITS, GAME_MIN_GAP_MINUTES, GAME_STATUSES } from './games.js';
+export {
+  GAME_CHANGE_FIELDS,
+  GAME_LIMITS,
+  GAME_MIN_GAP_MINUTES,
+  GAME_STATUS_TRANSITIONS,
+  GAME_STATUSES,
+} from './games.js';
 export type {
+  ChangeGameStatusRequest,
   CreateGameRequest,
   GameChange,
   GameChangeField,

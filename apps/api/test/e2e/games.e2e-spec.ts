@@ -1310,4 +1310,445 @@ describe('Games (e2e)', () => {
       expect(logLines.join('\n')).not.toContain('muddy outfield');
     });
   });
+  describe('PATCH status', () => {
+    const REASON = 'Fake reason: rain';
+    const NEXT_SUNDAY = { startDate: '2027-03-14', startTime: '10:00' };
+
+    async function scheduled(body: Record<string, unknown> = gameBody()): Promise<string> {
+      return idOf((await schedule(body).expect(201)).body as unknown);
+    }
+
+    function changeStatus(
+      gameId: string,
+      body: Record<string, unknown>,
+      token = boardToken,
+      target = route,
+    ): request.Test {
+      return client(token).patch(`${target}/${gameId}/status`).send(body);
+    }
+
+    async function postponed(): Promise<string> {
+      const gameId = await scheduled();
+      await changeStatus(gameId, { revision: 1, status: 'postponed', reason: REASON }).expect(200);
+      return gameId;
+    }
+
+    it('postpones a game keeping its start, with a status history item, and audits the target status only', async () => {
+      const gameId = await scheduled();
+
+      const response = await changeStatus(gameId, { revision: 1, status: 'postponed', reason: ` ${REASON} ` });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        status: 'postponed',
+        revision: 2,
+        startsAt: '2027-03-07T16:00:00.000Z',
+        changeHistory: [
+          { at: expect.stringMatching(ISO_DATE), field: 'status', from: 'scheduled', to: 'postponed', reason: REASON },
+        ],
+      });
+      expect(JSON.stringify(response.body)).not.toContain('actorId');
+      const entries = await auditLogModel
+        .find({ entityId: gameId, action: 'game.statusChanged' })
+        .lean<Record<string, unknown>[]>()
+        .exec();
+      expect(entries).toEqual([expect.objectContaining({ changedFields: ['status'], reason: 'postponed' })]);
+      expect(JSON.stringify(entries)).not.toContain('Fake reason');
+    });
+
+    it('frees the slot of a postponed game', async () => {
+      await postponed();
+
+      const response = await schedule();
+
+      expect(response.status).toBe(201);
+    });
+
+    it('reschedules a postponed game at a new start and venue, which then holds the new slot', async () => {
+      const gameId = await postponed();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        ...NEXT_SUNDAY,
+        venueId: otherVenue,
+        reason: 'Fake reason: new date agreed',
+      });
+      const clash = await schedule(gameBody({ ...NEXT_SUNDAY, venueId: otherVenue }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        status: 'scheduled',
+        revision: 3,
+        startDate: '2027-03-14',
+        startTime: '10:00',
+        venue: { id: otherVenue },
+      });
+      const history = (response.body as { changeHistory: { field: string; reason: string }[] }).changeHistory;
+      expect(history.map(({ field }) => field)).toEqual(['status', 'status', 'startsAt', 'venueId']);
+      expect(clash.status).toBe(409);
+      expect(clash.body).toMatchObject({ code: 'GAME_TEAM_BUSY', details: { gameId } });
+    });
+
+    it('keeps the venue of a rescheduled game when none is sent', async () => {
+      const gameId = await postponed();
+
+      const response = await changeStatus(gameId, { revision: 2, status: 'scheduled', ...NEXT_SUNDAY, reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ venue: { id: fixture.venueId } });
+    });
+
+    it.each(['scheduled', 'postponed'] as const)('cancels a %s game, after which no status changes', async (from) => {
+      const gameId = from === 'scheduled' ? await scheduled() : await postponed();
+      const revision = from === 'scheduled' ? 1 : 2;
+
+      const cancelled = await changeStatus(gameId, { revision, status: 'cancelled', reason: REASON });
+      const back = await changeStatus(gameId, { revision: revision + 1, status: 'postponed', reason: REASON });
+
+      expect(cancelled.status).toBe(200);
+      expect(cancelled.body).toMatchObject({ status: 'cancelled' });
+      expect(back.status).toBe(409);
+      expect(back.body).toStrictEqual({ code: 'GAME_STATUS_TRANSITION_INVALID' });
+    });
+
+    it.each([
+      ['a scheduled game to scheduled', 'scheduled', { status: 'scheduled', ...NEXT_SUNDAY }],
+      ['a postponed game to postponed', 'postponed', { status: 'postponed' }],
+    ] as const)('answers 409 GAME_STATUS_TRANSITION_INVALID for %s', async (_case, from, body) => {
+      const gameId = from === 'scheduled' ? await scheduled() : await postponed();
+
+      const response = await changeStatus(gameId, { revision: from === 'scheduled' ? 1 : 2, ...body, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_STATUS_TRANSITION_INVALID' });
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED without a reason or with only spaces, writing nothing', async () => {
+      const gameId = await scheduled();
+
+      const missing = await changeStatus(gameId, { revision: 1, status: 'cancelled' });
+      const blank = await changeStatus(gameId, { revision: 1, status: 'cancelled', reason: '  ' });
+
+      expect(missing.status).toBe(400);
+      expect(missing.body).toStrictEqual({ code: 'GAME_REASON_REQUIRED' });
+      expect(blank.body).toStrictEqual({ code: 'GAME_REASON_REQUIRED' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'scheduled', revision: 1 });
+    });
+
+    it.each([
+      ['a reschedule without a start', { status: 'scheduled' }, ['startDate', 'startTime'], 'isDefined'],
+      ['a reschedule with only a date', { status: 'scheduled', startDate: '2027-03-14' }, ['startTime'], 'isDefined'],
+      [
+        'a postponement with a date',
+        { status: 'postponed', startDate: '2027-03-14', startTime: '10:00' },
+        ['startDate', 'startTime'],
+        'rescheduleOnly',
+      ],
+      ['a cancellation with a venue', { status: 'cancelled', venueId: MISSING_ID }, ['venueId'], 'rescheduleOnly'],
+      ['an unknown status', { status: 'published' }, ['status'], 'isIn'],
+      ['a reason of 301 characters', { status: 'cancelled', reason: 'x'.repeat(301) }, ['reason'], 'maxLength'],
+    ])('answers 400 VALIDATION_FAILED for %s', async (_case, body, fields, constraint) => {
+      const gameId = await scheduled();
+
+      const response = await changeStatus(gameId, { revision: 1, reason: REASON, ...body });
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+      expect(response.body).toMatchObject({
+        details: {
+          fields: expect.arrayContaining(
+            fields.map((field) => ({ field, constraints: expect.arrayContaining([constraint]) })),
+          ) as unknown,
+        },
+      });
+    });
+
+    it('answers 401 without a token', async () => {
+      const gameId = await scheduled();
+
+      const response = await request(app.getHttpServer())
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(response.status).toBe(401);
+    });
+
+    it.each([
+      ['scorer', (): string => scorerToken],
+      ['manager', (): string => managerToken],
+    ])('answers 403 FORBIDDEN to a %s', async (_role, token) => {
+      const gameId = await scheduled();
+
+      const response = await changeStatus(gameId, { revision: 1, status: 'cancelled', reason: REASON }, token());
+
+      expect(response.status).toBe(403);
+      expectErrorBody(response.body as unknown, 'FORBIDDEN');
+    });
+
+    it("answers 404 GAME_NOT_FOUND for another league's game through this league's route", async () => {
+      const ofB = await createFixture(organizationB, boardOfBToken);
+      const gameOfB = idOf(
+        (await schedule(gameBody({}, ofB), gamesOf(organizationB, ofB.tournamentId), boardOfBToken).expect(201))
+          .body as unknown,
+      );
+
+      const response = await changeStatus(gameOfB, { revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'GAME_NOT_FOUND' });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT for an older revision', async () => {
+      const gameId = await postponed();
+
+      const response = await changeStatus(gameId, { revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+    });
+
+    it('answers 409 GAME_TEAM_BUSY for a reschedule next to another game of a team', async () => {
+      const gameId = await postponed();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+      const other = await scheduled(gameBody({ ...NEXT_SUNDAY, startTime: '11:00', venueId: otherVenue }));
+
+      const response = await changeStatus(gameId, { revision: 2, status: 'scheduled', ...NEXT_SUNDAY, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_TEAM_BUSY',
+        details: { gameId: other, tournamentId: fixture.tournamentId },
+      });
+    });
+
+    it('answers 409 GAME_VENUE_BUSY for a reschedule into the venue of a game of another tournament', async () => {
+      const gameId = await postponed();
+      const other = await createFixture();
+      const clash = idOf(
+        (
+          await schedule(
+            gameBody({ ...NEXT_SUNDAY, venueId: fixture.venueId }, other),
+            gamesOf(organizationA, other.tournamentId),
+          ).expect(201)
+        ).body as unknown,
+      );
+
+      const response = await changeStatus(gameId, { revision: 2, status: 'scheduled', ...NEXT_SUNDAY, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: clash, tournamentId: other.tournamentId },
+      });
+    });
+
+    it('answers 409 VENUE_INACTIVE for a reschedule at a deactivated venue', async () => {
+      const gameId = await postponed();
+      await asBoard()
+        .patch(`${under(organizationA, 'venues')}/${fixture.venueId}`)
+        .send({ active: false })
+        .expect(200);
+
+      const response = await changeStatus(gameId, { revision: 2, status: 'scheduled', ...NEXT_SUNDAY, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'VENUE_INACTIVE' });
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT for a reschedule after the tournament', async () => {
+      const gameId = await postponed();
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        startDate: '2027-08-01',
+        startTime: '10:00',
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT' });
+    });
+
+    it('answers 409 TOURNAMENT_CLOSED once the tournament is cancelled', async () => {
+      const gameId = await scheduled();
+      await asBoard()
+        .patch(`${under(organizationA, 'tournaments')}/${fixture.tournamentId}/status`)
+        .send({ status: 'cancelled' })
+        .expect(200);
+
+      const response = await changeStatus(gameId, { revision: 1, status: 'postponed', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'TOURNAMENT_CLOSED' });
+    });
+
+    it.each([
+      ['scheduled', { status: 'scheduled', ...NEXT_SUNDAY }],
+      ['cancelled', { status: 'cancelled' }],
+    ] as const)('answers 409 GAME_STATUS_TRANSITION_INVALID for a cancelled game to %s', async (_target, body) => {
+      const gameId = await scheduled();
+      await changeStatus(gameId, { revision: 1, status: 'cancelled', reason: REASON }).expect(200);
+
+      const response = await changeStatus(gameId, { revision: 2, ...body, reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_STATUS_TRANSITION_INVALID' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'cancelled', revision: 2 });
+    });
+
+    it("answers 403 FORBIDDEN to the board of another league and to a user of no league on this league's route", async () => {
+      const gameId = await scheduled();
+      const body = { revision: 1, status: 'cancelled', reason: REASON };
+
+      const ofB = await changeStatus(gameId, body, boardOfBToken);
+      const outsider = await changeStatus(gameId, body, outsiderToken);
+
+      expect(ofB.status).toBe(403);
+      expect(outsider.status).toBe(403);
+      expectErrorBody(ofB.body as unknown, 'FORBIDDEN');
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'scheduled', revision: 1 });
+    });
+
+    it('answers 400 VALIDATION_FAILED for a null reason', async () => {
+      const gameId = await scheduled();
+
+      const response = await changeStatus(gameId, { revision: 1, status: 'cancelled', reason: null });
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+    });
+
+    it('reschedules a postponed game back to its old start and venue while they are free, with only a status item', async () => {
+      const gameId = await postponed();
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        startDate: '2027-03-07',
+        startTime: '10:00',
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(200);
+      const history = (response.body as { changeHistory: { field: string; to: string }[] }).changeHistory;
+      expect(history.map(({ field, to }) => `${field}:${to}`)).toEqual(['status:postponed', 'status:scheduled']);
+    });
+
+    it('answers 409 GAME_VENUE_BUSY for a reschedule back to its old slot when another game took it meanwhile', async () => {
+      const gameId = await postponed();
+      const other = await createFixture();
+      const taker = idOf(
+        (
+          await schedule(
+            gameBody({ venueId: fixture.venueId }, other),
+            gamesOf(organizationA, other.tournamentId),
+          ).expect(201)
+        ).body as unknown,
+      );
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        startDate: '2027-03-07',
+        startTime: '10:00',
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: taker, tournamentId: other.tournamentId },
+      });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'postponed', revision: 2 });
+    });
+
+    it("answers 404 VENUE_NOT_FOUND for a reschedule at another league's venue", async () => {
+      const gameId = await postponed();
+      const venueOfB = await createIn(organizationB, boardOfBToken, 'venues', buildVenueInput());
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        ...NEXT_SUNDAY,
+        venueId: venueOfB,
+        reason: REASON,
+      });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'VENUE_NOT_FOUND' });
+    });
+
+    it('stores one instant, reason and actor on every item of a reschedule, never returns the actor, and audits field names only', async () => {
+      const gameId = await postponed();
+      const otherVenue = await createIn(organizationA, boardToken, 'venues', buildVenueInput());
+
+      const response = await changeStatus(gameId, {
+        revision: 2,
+        status: 'scheduled',
+        ...NEXT_SUNDAY,
+        venueId: otherVenue,
+        reason: 'Fake reason: field ready',
+      });
+
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(response.body)).not.toContain('actorId');
+      const stored = await gameModel.collection.findOne({ _id: new Types.ObjectId(gameId) });
+      const items = ((stored?.changeHistory ?? []) as { at: Date; reason: string; actorId: Types.ObjectId }[]).slice(1);
+      expect(items).toHaveLength(3);
+      expect(new Set(items.map(({ at }) => at.getTime())).size).toBe(1);
+      expect(new Set(items.map(({ reason }) => reason))).toEqual(new Set(['Fake reason: field ready']));
+      expect(new Set(items.map(({ actorId }) => actorId.toHexString())).size).toBe(1);
+      const audit = await auditLogModel
+        .find({ entityId: gameId, action: 'game.statusChanged' })
+        .sort({ _id: 1 })
+        .lean<Record<string, unknown>[]>()
+        .exec();
+      expect(audit[1]).toMatchObject({ changedFields: ['status', 'startsAt', 'venueId'], reason: 'scheduled' });
+      expect(JSON.stringify(audit)).not.toContain('Fake reason');
+    });
+
+    it('rejects a status sent to the edit route with 400 VALIDATION_FAILED, writing nothing', async () => {
+      const gameId = await scheduled();
+
+      const response = await asBoard()
+        .patch(`${route}/${gameId}`)
+        .send({ revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'scheduled', revision: 1 });
+    });
+
+    it('lets one of a concurrent status change and edit from the same revision win; the other gets 409', async () => {
+      const gameId = await scheduled();
+
+      const responses = await Promise.all([
+        changeStatus(gameId, { revision: 1, status: 'postponed', reason: REASON }),
+        asBoard()
+          .patch(`${route}/${gameId}`)
+          .send({ revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON }),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(responses.find(({ status }) => status === 409)?.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+      const stored = await gameModel.findById(gameId).lean().exec();
+      expect(stored?.revision).toBe(2);
+      expect(stored?.changeHistory).toHaveLength(1);
+    });
+
+    it('lets a super admin change a status, and answers 404 ORGANIZATION_NOT_FOUND for a missing league', async () => {
+      const gameId = await scheduled();
+      const body = { revision: 1, status: 'postponed', reason: REASON };
+
+      const changed = await changeStatus(gameId, body, superAdminToken);
+      const missing = await changeStatus(gameId, body, superAdminToken, gamesOf(MISSING_ID, fixture.tournamentId));
+
+      expect(changed.status).toBe(200);
+      expect(missing.status).toBe(404);
+      expect(missing.body).toStrictEqual({ code: 'ORGANIZATION_NOT_FOUND' });
+    });
+  });
 });

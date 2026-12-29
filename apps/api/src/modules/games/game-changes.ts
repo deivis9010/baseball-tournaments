@@ -1,10 +1,10 @@
-import { GAME_CHANGE_FIELDS, type GameChangeField } from '@baseball-tournaments/contracts/baseball';
+import { GAME_CHANGE_FIELDS, type GameChangeField, type GameStatus } from '@baseball-tournaments/contracts/baseball';
 import type { GameChangeRecord, GameSchedule } from './games.types';
 
 /** One field that an edit really changes, before it gets its instant, actor and reason. */
 export interface GameChangeDraft {
   readonly field: GameChangeField;
-  /** The stored value: an ISO instant for `startsAt`, an id for the others. */
+  /** The stored value: an ISO instant for `startsAt`, a status for `status`, an id for the others. */
   readonly from: string;
   readonly to: string;
 }
@@ -27,23 +27,38 @@ export function resultingSchedule(current: GameSchedule, changes: GameScheduleCh
   };
 }
 
+/** The fields of the schedule, in the order the history lists them. */
+const SCHEDULE_FIELDS = [
+  GAME_CHANGE_FIELDS.STARTS_AT,
+  GAME_CHANGE_FIELDS.VENUE_ID,
+  GAME_CHANGE_FIELDS.HOME_ENTRY_ID,
+  GAME_CHANGE_FIELDS.AWAY_ENTRY_ID,
+] as const satisfies readonly (keyof GameSchedule)[];
+
+type ScheduleField = (typeof SCHEDULE_FIELDS)[number];
+
 /** A field of the schedule as the history stores it: the instant in ISO 8601 (UTC), an id as it is. */
-function historyValue(schedule: GameSchedule, field: GameChangeField): string {
+function historyValue(schedule: GameSchedule, field: ScheduleField): string {
   return field === GAME_CHANGE_FIELDS.STARTS_AT ? schedule.startsAt.toISOString() : schedule[field];
 }
 
 /**
- * The fields whose value differs between `current` and `next`, in the order of `GAME_CHANGE_FIELDS`
- * (start, venue, home, away), each with the previous and the new value. Instants are compared by time
+ * The fields of the schedule whose value differs between `current` and `next`, in the order start,
+ * venue, home, away, each with the previous and the new value. Instants are compared by time
  * and ids as text (both are stored in lowercase), so a field sent with its stored value is no change.
  * Swapping home and away changes both sides. An empty list is a request that changes nothing.
  */
 export function diffGameSchedule(current: GameSchedule, next: GameSchedule): GameChangeDraft[] {
-  return Object.values(GAME_CHANGE_FIELDS).flatMap((field): GameChangeDraft[] => {
+  return SCHEDULE_FIELDS.flatMap((field): GameChangeDraft[] => {
     const from = historyValue(current, field);
     const to = historyValue(next, field);
     return from === to ? [] : [{ field, from, to }];
   });
+}
+
+/** The history item of a status change; a status change always changes the status. */
+export function statusDraft(from: GameStatus, to: GameStatus): GameChangeDraft {
+  return { field: GAME_CHANGE_FIELDS.STATUS, from, to };
 }
 
 /** The history items of one request: every draft with the same instant, actor and reason. */

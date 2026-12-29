@@ -4,6 +4,7 @@ import {
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
   GAME_STATUSES,
+  type ChangeGameStatusRequest,
   type CreateGameRequest,
   type GameChange,
   type GameChangeField,
@@ -36,8 +37,8 @@ describe('GAME_MIN_GAP_MINUTES', () => {
 
 describe('GAME_CHANGE_FIELDS', () => {
   it('names the start, the venue and both sides as the fields a change keeps in the history', () => {
-    expect(Object.values(GAME_CHANGE_FIELDS)).toEqual(['startsAt', 'venueId', 'homeEntryId', 'awayEntryId']);
-    expectTypeOf<GameChangeField>().toEqualTypeOf<'startsAt' | 'venueId' | 'homeEntryId' | 'awayEntryId'>();
+    expect(Object.values(GAME_CHANGE_FIELDS)).toEqual(['startsAt', 'venueId', 'homeEntryId', 'awayEntryId', 'status']);
+    expectTypeOf<GameChangeField>().toEqualTypeOf<'startsAt' | 'venueId' | 'homeEntryId' | 'awayEntryId' | 'status'>();
   });
 });
 
@@ -79,6 +80,17 @@ describe('game shapes', () => {
       readonly homeEntryId?: string;
       readonly awayEntryId?: string;
       readonly reason?: string;
+    }>();
+  });
+
+  it('changes the status from the revision it read, with a reason and, to reschedule, a new start', () => {
+    expectTypeOf<ChangeGameStatusRequest>().toEqualTypeOf<{
+      readonly revision: number;
+      readonly status: GameStatus;
+      readonly reason: string;
+      readonly startDate?: string;
+      readonly startTime?: string;
+      readonly venueId?: string;
     }>();
   });
 

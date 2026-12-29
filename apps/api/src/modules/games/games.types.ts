@@ -8,8 +8,8 @@ import type { TeamEntryTeamView } from '../team-entries/team-entries.types';
 
 /**
  * One change of one field as the app sees it (`GameChange` of the contracts with `at` as a `Date`, plus
- * the `actorId` that is stored but never returned). `from`/`to`: an ISO instant for `startsAt`, an id
- * for the others.
+ * the `actorId` that is stored but never returned). `from`/`to`: an ISO instant for `startsAt`, a status
+ * for `status`, an id for the others.
  */
 export interface GameChangeRecord {
   readonly at: Date;
@@ -85,6 +85,24 @@ export interface GameSchedule {
   readonly venueId: string;
   readonly homeEntryId: string;
   readonly awayEntryId: string;
+}
+
+/** What an update writes: the schedule and, for a status change, the new status. */
+export interface GameUpdateData extends GameSchedule {
+  readonly status?: GameStatus;
+}
+
+/**
+ * Fields of a status change request: the revision it is based on, the target status and the trimmed
+ * reason (absent when empty). Only a reschedule carries `start` (the league date and time) and an
+ * optional `venueId` (lowercase); the DTO rejects them on any other target.
+ */
+export interface ChangeGameStatusInput {
+  readonly revision: number;
+  readonly status: GameStatus;
+  readonly reason?: string;
+  readonly start?: LeagueDateTime;
+  readonly venueId?: string;
 }
 
 /** Filter of the list: absent `status` lists every game. */

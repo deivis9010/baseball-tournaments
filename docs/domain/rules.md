@@ -270,7 +270,8 @@ The board changes the start (league date and time), the venue or either team of 
 
 - Only a `scheduled` or `postponed` game changes: a `cancelled` one answers `409 GAME_CANCELLED`, and a
   game of a `finished` or `cancelled` tournament `409 TOURNAMENT_CLOSED`. Editing the date of a
-  postponed game keeps it `postponed`; putting it back on the schedule is a status change.
+  postponed game keeps it `postponed`; putting it back on the schedule is a status change
+  ([game status changes](#game-status-changes-d)).
 - The request sends the `revision` it read; another one answers `409 GAME_REVISION_CONFLICT` and the
   screen offers "Recargar". The revision is checked before the status: a screen that has not seen a
   change (even a cancellation) gets the conflict, and the reload shows the game as it is.
@@ -292,6 +293,32 @@ The board changes the start (league date and time), the venue or either team of 
   one request share the instant and the reason. Every member of the league sees the history; who made
   the change is stored but never returned. The form warns not to write personal data in the reason. The
   audit log (`game.updated`) names the fields only, never values or the reason text.
+
+## Game status changes [D]
+
+The board moves a game along `GAME_STATUS_TRANSITIONS` (`PATCH …/games/:id/status`), always with a
+reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUIRED`):
+
+| From        | To          | Meaning                                                                                |
+| ----------- | ----------- | -------------------------------------------------------------------------------------- |
+| `scheduled` | `postponed` | Postpone: the date is to be defined; the old start stays in `startsAt` and the history |
+| `postponed` | `scheduled` | Reschedule: a new start (date and time required), the venue optional (default: same)   |
+| `scheduled` | `cancelled` | Cancel, final                                                                          |
+| `postponed` | `cancelled` | Cancel, final                                                                          |
+
+- Anything else (the same status, or anything from `cancelled`) → `409 GAME_STATUS_TRANSITION_INVALID`.
+  The `revision` is checked first (`409 GAME_REVISION_CONFLICT`), as when editing, and the tournament
+  must be open (`409 TOURNAMENT_CLOSED`).
+- Postponing and cancelling take no date or venue: sending `startDate`, `startTime` or `venueId` →
+  `400 VALIDATION_FAILED` (`rescheduleOnly`). A reschedule without `startDate` and `startTime` →
+  `400 VALIDATION_FAILED` (`isDefined`).
+- A postponed or cancelled game frees its slot. A reschedule takes a slot again, so every rule of
+  scheduling runs on the new start and venue: the date within the tournament, an active venue and both
+  [double booking](#scheduling-conflicts-d) rules, without the game itself.
+- Each change adds a `status` history item and, on a reschedule, `startsAt` and `venueId` items when
+  they change, all with the same instant and reason. The audit log (`game.statusChanged`) names the
+  fields and carries the target status as its reason code, never the free text.
+- A cancelled game is shown without actions; a postponed one reads "Pospuesto (fecha por definir)".
 
 ## Schedule generation
 

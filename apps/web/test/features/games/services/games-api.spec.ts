@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../src/core/http/api-error';
 import type { BodyRequestOptions, HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
+  changeGameStatus,
   createGame,
   fetchAllGames,
   isGameResponse,
@@ -78,7 +79,7 @@ describe('games api', () => {
       { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: null, to: 'b', reason: 'r' }] },
       { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: 'a', to: 'b', reason: 7 }] },
       { ...buildGame(), changeHistory: ['startsAt'] },
-      { ...buildGame(), changeHistory: [{ at: 'x', field: 'status', from: 'a', to: 'b', reason: 'r' }] },
+      { ...buildGame(), changeHistory: [{ at: 'x', field: 'umpires', from: 'a', to: 'b', reason: 'r' }] },
       { ...buildGame(), changeHistory: [{ at: 'x', field: 'venueId', from: 'a', to: 'b' }] },
       { ...buildGame(), changeHistory: {} },
       { ...buildGame(), createdAt: 5 },
@@ -161,6 +162,30 @@ describe('games api', () => {
       const error: unknown = await updateGame(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, 'game-1', {
         revision: 1,
         venueId: 'venue-2',
+      }).catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('changeGameStatus', () => {
+    it('patches the status of the game with the ids encoded and returns it', async () => {
+      const client = fakeClient(() => buildGame({ status: 'postponed', revision: 2 }));
+      const body = { revision: 1, status: 'postponed', reason: 'Fake: lluvia' } as const;
+
+      const changed = await changeGameStatus(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, 'game/1', body);
+
+      expect(changed).toMatchObject({ status: 'postponed' });
+      expect(client.patch).toHaveBeenCalledWith(`${LIST_PATH}/game%2F1/status`, { body });
+    });
+
+    it('rejects a body that is not a game with UNEXPECTED_RESPONSE', async () => {
+      const client = fakeClient(() => null);
+
+      const error: unknown = await changeGameStatus(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, 'game-1', {
+        revision: 1,
+        status: 'cancelled',
+        reason: 'Fake reason',
       }).catch((caught: unknown) => caught);
 
       expect(error).toMatchObject({ code: 'UNEXPECTED_RESPONSE' });

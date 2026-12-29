@@ -11,7 +11,7 @@ import type {
   GameConflict,
   GameListFilter,
   GameRecord,
-  GameSchedule,
+  GameUpdateData,
 } from './games.types';
 import { Game, type GameChangeFields, type GameStored } from './schemas/game.schema';
 
@@ -133,8 +133,8 @@ export class GamesRepository {
   }
 
   /**
-   * Sets the new schedule, appends `changes` to `changeHistory` and adds one to `revision`, in one
-   * update, and returns the updated game. Only when the game of the league and tournament is still at
+   * Sets the new schedule (and the new status of a status change), appends `changes` to
+   * `changeHistory` and adds one to `revision`, in one update, and returns the updated game. Only when the game of the league and tournament is still at
    * `revision`; otherwise (or when it is missing) it writes nothing and returns `null`. The schema
    * validators run on the history items (the reason's length).
    */
@@ -143,7 +143,7 @@ export class GamesRepository {
     tournamentId: string,
     id: string,
     revision: number,
-    schedule: GameSchedule,
+    schedule: GameUpdateData,
     changes: readonly GameChangeRecord[],
     session?: ClientSession,
   ): Promise<GameRecord | null> {
@@ -158,6 +158,7 @@ export class GamesRepository {
               venueId: schedule.venueId,
               homeEntryId: schedule.homeEntryId,
               awayEntryId: schedule.awayEntryId,
+              ...(schedule.status === undefined ? {} : { status: schedule.status }),
             },
             $push: { changeHistory: { $each: history } },
             $inc: { revision: 1 },

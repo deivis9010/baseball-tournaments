@@ -17,6 +17,9 @@ export const gamesEs = {
   venue: 'Estadio: {name}',
   edit: 'Editar',
   editLabel: 'Editar {home} vs. {away}',
+  badge: {
+    postponed: 'Pospuesto (fecha por definir)',
+  },
   status: {
     scheduled: 'Programado',
     postponed: 'Pospuesto',
@@ -72,11 +75,47 @@ export const gamesEs = {
     unknownTime: 'Fecha desconocida',
     unknownTeam: 'Otro equipo',
     unknownVenue: 'Otro estadio',
+    unknownStatus: 'Estado desconocido',
     fields: {
       startsAt: 'Fecha y hora',
       venueId: 'Estadio',
       homeEntryId: 'Equipo local',
       awayEntryId: 'Equipo visitante',
+      status: 'Estado',
+    },
+  },
+  statusChange: {
+    actionLabel: '{action} {home} vs. {away}',
+    close: 'Cerrar',
+    game: '{home} vs. {away}',
+    when: '{date}, {time} · {venue}',
+    reason: 'Motivo',
+    reasonHelp:
+      'Obligatorio, hasta {max} caracteres. Lo ve toda la liga en el historial: no escribas datos personales (nombres, teléfonos, CURP).',
+    reasonRequired: 'Escribe el motivo del cambio.',
+    venueHelp: 'Queda el estadio actual si no eliges otro. Solo aparecen los estadios activos.',
+    saving: 'Guardando…',
+    back: 'Volver',
+    postponed: {
+      action: 'Posponer',
+      title: 'Posponer partido',
+      explain: 'La fecha queda por definir y el horario se libera. Podrás reprogramarlo después.',
+      confirm: 'Sí, posponer',
+      done: 'Se pospuso el partido {home} vs. {away}.',
+    },
+    scheduled: {
+      action: 'Reprogramar',
+      title: 'Reprogramar partido',
+      explain: 'Elige la nueva fecha y hora. Se revisa que los equipos y el estadio estén libres.',
+      confirm: 'Reprogramar',
+      done: 'Se reprogramó el partido {home} vs. {away}.',
+    },
+    cancelled: {
+      action: 'Cancelar',
+      title: 'Cancelar partido',
+      explain: 'Cancelar es definitivo: el partido ya no se podrá editar, posponer ni reprogramar.',
+      confirm: 'Sí, cancelar el partido',
+      done: 'Se canceló el partido {home} vs. {away}.',
     },
   },
 };

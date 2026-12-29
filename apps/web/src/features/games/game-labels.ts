@@ -1,4 +1,5 @@
 import {
+  GAME_STATUSES,
   type GameChange,
   type GameChangeField,
   type GameResponse,
@@ -15,6 +16,25 @@ export const GAME_STATUS_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
   postponed: 'games.status.postponed',
   cancelled: 'games.status.cancelled',
 };
+
+/** Text of the status badge of a game: a postponed game says its date is to be defined again. */
+export const GAME_BADGE_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
+  scheduled: 'games.status.scheduled',
+  postponed: 'games.badge.postponed',
+  cancelled: 'games.status.cancelled',
+};
+
+/** Text of the button that moves a game to each status ("Reprogramar" puts a postponed one back). */
+export const GAME_STATUS_ACTION_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
+  scheduled: 'games.statusChange.scheduled.action',
+  postponed: 'games.statusChange.postponed.action',
+  cancelled: 'games.statusChange.cancelled.action',
+};
+
+/** Whether a stored value is a game status (a history value comes from the API as text). */
+export function isGameStatus(value: string): value is GameStatus {
+  return (Object.values(GAME_STATUSES) as readonly string[]).includes(value);
+}
 
 /** Bootstrap color of the status badge; the badge always carries its text too. */
 export const GAME_STATUS_VARIANTS: Readonly<Record<GameStatus, 'success' | 'warning' | 'secondary'>> = {
@@ -55,6 +75,7 @@ export const GAME_CHANGE_FIELD_TEXTS: Readonly<Record<GameChangeField, Translati
   venueId: 'games.history.fields.venueId',
   homeEntryId: 'games.history.fields.homeEntryId',
   awayEntryId: 'games.history.fields.awayEntryId',
+  status: 'games.history.fields.status',
 };
 
 /** Names the screen knows, to write the ids of the history for people. */
@@ -105,7 +126,7 @@ export interface GameChangeGroup {
 
 /**
  * The history grouped by edit (consecutive items with the same `at` and `reason`), newest edit first;
- * inside an edit the fields keep the API's order (start, venue, home, away).
+ * inside an edit the fields keep the API's order (status first, then start, venue, home, away).
  */
 export function groupGameChanges(history: readonly GameChange[]): GameChangeGroup[] {
   const groups: { at: string; reason: string; changes: GameChange[] }[] = [];

@@ -2,7 +2,14 @@ import type { GameChange } from '@baseball-tournaments/contracts/baseball';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { useTranslation } from '../../../core/i18n/use-translation';
-import { GAME_CHANGE_FIELD_TEXTS, type GameNames, groupGameChanges, leagueDateTimeOfInstant } from '../game-labels';
+import {
+  GAME_CHANGE_FIELD_TEXTS,
+  GAME_STATUS_TEXTS,
+  type GameNames,
+  groupGameChanges,
+  isGameStatus,
+  leagueDateTimeOfInstant,
+} from '../game-labels';
 
 export interface GameHistoryProps {
   history: readonly GameChange[];
@@ -13,7 +20,7 @@ export interface GameHistoryProps {
 /**
  * The changes of one game, visible to every member of the league: a disclosure ("Historial de cambios
  * (n)") with one item per edit, newest first, each with when it was made, every field before and after
- * (start on the league's wall clock, teams and venues by name, or a generic text when the screen does
+ * (status by name, start on the league's wall clock, teams and venues by name, or a generic text when the screen does
  * not know the id) and the reason. Who made the change is not shown: the API does not send it. Nothing
  * is drawn for a game that never changed.
  */
@@ -39,6 +46,8 @@ export function GameHistory({ history, names }: GameHistoryProps) {
       case 'homeEntryId':
       case 'awayEntryId':
         return names.teams.get(value) ?? t('games.history.unknownTeam');
+      case 'status':
+        return isGameStatus(value) ? t(GAME_STATUS_TEXTS[value]) : t('games.history.unknownStatus');
     }
   }
 

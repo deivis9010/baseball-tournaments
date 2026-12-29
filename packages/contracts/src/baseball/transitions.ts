@@ -1,6 +1,7 @@
 /**
- * Allowed next states of each state of a status. A terminal state maps to an empty list; a state
- * never lists itself or an earlier state, because statuses have no way back.
+ * Allowed next states of each state of a status. A terminal state maps to an empty list and a state
+ * never lists itself. Most statuses have no way back, so they never list an earlier state; the one
+ * exception is a game, whose `postponed` returns to `scheduled`.
  */
 export type StatusTransitions<S extends string> = Readonly<Record<S, readonly S[]>>;
 

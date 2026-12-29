@@ -1,4 +1,8 @@
-import { DEFAULT_TOURNAMENT_SETTINGS, TOURNAMENT_STATUSES } from '@baseball-tournaments/contracts/baseball';
+import {
+  DEFAULT_TOURNAMENT_SETTINGS,
+  type GameStatus,
+  TOURNAMENT_STATUSES,
+} from '@baseball-tournaments/contracts/baseball';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { HttpStatus } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -20,6 +24,7 @@ import type {
   GameConflict,
   GameListFilter,
   GameRecord,
+  ChangeGameStatusInput,
   GameSchedule,
   UpdateGameInput,
 } from '../../../../src/modules/games/games.types';
@@ -788,6 +793,212 @@ describe('GamesService', () => {
 
       expect(error).not.toBeInstanceOf(AppError);
       expect(calls).toEqual([]);
+    });
+  });
+
+  describe('changeStatus', () => {
+    const RESCHEDULE: ChangeGameStatusInput = {
+      revision: 3,
+      status: 'scheduled',
+      start: { date: '2027-03-14', time: '10:00' },
+      reason: REASON,
+    };
+
+    beforeEach(() => {
+      repository.findById.mockImplementation(() => track<GameRecord | null>('findGame', buildStoredGame()));
+    });
+
+    function storedWith(status: GameStatus): void {
+      repository.findById.mockResolvedValue(buildStoredGame({ status }));
+    }
+
+    it.each([
+      ['scheduled', 'postponed', true],
+      ['scheduled', 'cancelled', true],
+      ['scheduled', 'scheduled', false],
+      ['postponed', 'scheduled', true],
+      ['postponed', 'cancelled', true],
+      ['postponed', 'postponed', false],
+      ['cancelled', 'scheduled', false],
+      ['cancelled', 'postponed', false],
+      ['cancelled', 'cancelled', false],
+    ] as const)('moves a %s game to %s: %s', async (from, to, allowed) => {
+      storedWith(from);
+      const input: ChangeGameStatusInput =
+        to === 'scheduled' ? { ...RESCHEDULE } : { revision: 3, status: to, reason: REASON };
+
+      const outcome = await service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, input, CONTEXT).then(
+        () => 'ok',
+        (error: unknown) => error,
+      );
+
+      if (allowed) {
+        expect(outcome).toBe('ok');
+      } else {
+        expect(outcome).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: HttpStatus.CONFLICT });
+        expect(repository.update).not.toHaveBeenCalled();
+      }
+    });
+
+    it('postpones without touching the start, the venue or any slot, and records the target status', async () => {
+      await service.changeStatus(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, status: 'postponed', reason: REASON },
+        CONTEXT,
+      );
+
+      expect(calls).toEqual(['league', 'tournament', 'findGame', 'entries', 'update', 'audit', 'venues']);
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        3,
+        expect.objectContaining({ status: 'postponed', startsAt: new Date('2027-03-07T16:00:00.000Z') }),
+        [{ field: 'status', from: 'scheduled', to: 'postponed', at: CHANGED_AT, actorId: ACTOR_ID, reason: REASON }],
+        FAKE_SESSION,
+      );
+      expect(auditLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: BASEBALL_AUDIT_ACTIONS.GAME_STATUS_CHANGED,
+          changedFields: ['status'],
+          reason: 'postponed',
+        }),
+        FAKE_SESSION,
+      );
+    });
+
+    it('reschedules after every rule of scheduling, with status, start and venue items in that order', async () => {
+      storedWith('postponed');
+      venues.lockActiveVenue.mockImplementation(() => track('venue', buildVenue({ id: OTHER_VENUE_ID })));
+
+      await service.changeStatus(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { ...RESCHEDULE, venueId: OTHER_VENUE_ID },
+        CONTEXT,
+      );
+
+      expect(calls).toEqual([
+        'league',
+        'tournament',
+        'entries',
+        'venue',
+        'teamConflict',
+        'venueConflict',
+        'update',
+        'audit',
+      ]);
+      const window = { after: new Date('2027-03-14T14:00:00.000Z'), before: new Date('2027-03-14T18:00:00.000Z') };
+      expect(repository.findVenueConflict).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        OTHER_VENUE_ID,
+        window,
+        FAKE_SESSION,
+        GAME_ID,
+      );
+      expect(repository.update.mock.calls[0]?.[5].map(({ field, from, to }) => ({ field, from, to }))).toEqual([
+        { field: 'status', from: 'postponed', to: 'scheduled' },
+        { field: 'startsAt', from: '2027-03-07T16:00:00.000Z', to: '2027-03-14T16:00:00.000Z' },
+        { field: 'venueId', from: VENUE_ID, to: OTHER_VENUE_ID },
+      ]);
+      expect(repository.update.mock.calls[0]?.[4]).toMatchObject({ status: 'scheduled', venueId: OTHER_VENUE_ID });
+    });
+
+    it('keeps the venue of a rescheduled game when none is sent, and locks it', async () => {
+      storedWith('postponed');
+
+      await service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, RESCHEDULE, CONTEXT);
+
+      expect(venues.lockActiveVenue).toHaveBeenCalledWith(LEAGUE_ID, VENUE_ID, FAKE_SESSION);
+      expect(repository.update.mock.calls[0]?.[5].map(({ field }) => field)).toEqual(['status', 'startsAt']);
+    });
+
+    it('checks the revision before the transition', async () => {
+      storedWith('cancelled');
+
+      const error = await errorOf(
+        service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { ...RESCHEDULE, revision: 2 }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+    });
+
+    it('checks the transition before the reason', async () => {
+      storedWith('cancelled');
+
+      const error = await errorOf(
+        service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, status: 'postponed' }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID' });
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED for a status change without a reason, before any other read', async () => {
+      const error = await errorOf(
+        service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, status: 'cancelled' }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REASON_REQUIRED', status: HttpStatus.BAD_REQUEST });
+      expect(calls).toEqual(['league', 'tournament', 'findGame']);
+    });
+
+    it('answers 400 GAME_DATE_OUTSIDE_TOURNAMENT for a reschedule after the tournament, before locking the venue', async () => {
+      storedWith('postponed');
+
+      const error = await errorOf(
+        service.changeStatus(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { ...RESCHEDULE, start: { date: '2027-08-01', time: '10:00' } },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_DATE_OUTSIDE_TOURNAMENT' });
+      expect(venues.lockActiveVenue).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_VENUE_BUSY for a reschedule into a busy venue, and writes nothing', async () => {
+      storedWith('postponed');
+      repository.findVenueConflict.mockResolvedValue({ id: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID });
+
+      const error = await errorOf(service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, RESCHEDULE, CONTEXT));
+
+      expect(error).toMatchObject({
+        code: 'GAME_VENUE_BUSY',
+        details: { gameId: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID },
+      });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('maps a duplicate key of the venue index on a reschedule to 409 GAME_VENUE_BUSY', async () => {
+      storedWith('postponed');
+      repository.update.mockRejectedValue(new DuplicateKeyError(['leagueId', 'venueId', 'startsAt']));
+
+      const error = await errorOf(service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, RESCHEDULE, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_VENUE_BUSY' });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT when the conditional update finds a newer revision', async () => {
+      repository.update.mockResolvedValue(null);
+
+      const error = await errorOf(
+        service.changeStatus(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, status: 'cancelled', reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+      expect(auditLog.record).not.toHaveBeenCalled();
     });
   });
 

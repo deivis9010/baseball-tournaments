@@ -706,6 +706,30 @@ in as `board@example.com`. Use only invented names and reasons.
 | Phone view (360 px), keyboard only                                                           | "Editar", the history disclosure and the reason field are 44 px targets; focus always visible                                        |
 | Switch to English                                                                            | "Edit", "Edit game", "Reason for the change", "Change history (1)", "Reload"                                                         |
 
+### 4.23 Postpone, reschedule, cancel (B3, PR3, task 7)
+
+Prerequisite: section 4.20 done, with a `scheduled` game whose teams and venue are free next Sunday at
+10:00. Sign in as `board@example.com`. Use only invented reasons.
+
+| Step                                                         | Expected                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" on the game                                  | "Editar", "Posponer" and "Cancelar"; no "Reprogramar"                                                                           |
+| "Posponer"                                                   | A dialog "Posponer partido" with the game, "La fecha queda por definir…" and "Motivo"; the focus is inside the dialog           |
+| Tab and Shift+Tab through the dialog                         | The focus stays inside the dialog                                                                                               |
+| "Sí, posponer" without a reason                              | "Escribe el motivo…" under "Motivo", which gets the focus; nothing is sent                                                      |
+| Type "Fake: lluvia" → "Sí, posponer"                         | "Se pospuso el partido …"; the badge reads "Pospuesto (fecha por definir)"; the buttons are "Editar", "Reprogramar", "Cancelar" |
+| Schedule another game at the same venue, date and time       | It saves: a postponed game frees its slot (delete or move it before the next step)                                              |
+| "Reprogramar"                                                | "Reprogramar partido" with "Fecha", "Hora", "Estadio" (the current one selected) and "Motivo"                                   |
+| Next Sunday, 10:00, a reason → "Reprogramar"                 | "Se reprogramó el partido …"; the game shows under the new date as "Programado"                                                 |
+| "Historial de cambios (2)"                                   | Both changes, newest first: "Estado: Pospuesto → Programado" with the new date and time, and "Estado: Programado → Pospuesto"   |
+| "Cancelar" → "Volver"                                        | The dialog closes and the focus returns to "Cancelar"; nothing changes                                                          |
+| "Cancelar" → a reason → "Sí, cancelar el partido"            | The dialog says cancelling is final; then "Se canceló el partido …", "Cancelado" and no buttons on the game                     |
+| Open the games in two tabs, "Posponer" the same game in both | The second shows "Alguien más cambió este partido…" with "Recargar"                                                             |
+| In MongoDB, `auditLogs`                                      | `game.statusChanged` with `changedFields` and `reason: "postponed"`, `"scheduled"` or `"cancelled"`; no reason text             |
+| Sign in as the `scorer` or a `manager` account               | The statuses and the history are visible; no buttons                                                                            |
+| Phone view (360 px), keyboard only                           | The dialog fits without horizontal scroll; Esc closes it; buttons 44 px; focus always visible                                   |
+| Switch to English                                            | "Postpone", "Reschedule", "Cancel", "Postponed (date to be set)"                                                                |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

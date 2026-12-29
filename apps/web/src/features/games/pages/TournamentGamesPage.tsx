@@ -34,9 +34,11 @@ import { TOURNAMENT_ID_PARAM, tournamentGamesPath } from '../../tournaments/tour
 import { fetchVenuePage } from '../../venues/services/venues-api';
 import { GameForm } from '../components/GameForm';
 import { GameItem } from '../components/GameItem';
+import { GameStatusDialog } from '../components/GameStatusDialog';
 import { gameAnchorId, type GameFormValues, toCreateGameRequest, toUpdateGameRequest } from '../game-form';
 import { gameNamesOf, groupGamesByDate } from '../game-labels';
-import { createGame, fetchAllGames, updateGame } from '../services/games-api';
+import { type GameStatusTarget, type GameStatusValues, toChangeGameStatusRequest } from '../game-status';
+import { changeGameStatus, createGame, fetchAllGames, updateGame } from '../services/games-api';
 
 /** What the page loads: the tournament, its games and, for an account that may write, the form's options. */
 interface TournamentGames {
@@ -158,6 +160,11 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
   const [games, setGames] = useState(initial.games);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The status change whose dialog is open. */
+  const [statusChange, setStatusChange] = useState<{
+    readonly gameId: string;
+    readonly target: GameStatusTarget;
+  } | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
@@ -192,14 +199,17 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
   const days = useMemo(() => groupGamesByDate(games), [games]);
   const names = useMemo(() => gameNamesOf(games, entries, activeVenues), [games, entries, activeVenues]);
   const editingGame = editingId === null ? undefined : games.find((game) => game.id === editingId);
-  // The venue of the edited game stays among the options even if it was deactivated since.
-  const editVenues = useMemo(() => {
-    if (editingGame === undefined || activeVenues.some((venue) => venue.id === editingGame.venue.id)) {
-      return activeVenues;
-    }
-    const current: GameVenue = { id: editingGame.venue.id, name: editingGame.venue.name };
-    return [current, ...activeVenues];
-  }, [editingGame, activeVenues]);
+  const changingGame = statusChange === null ? undefined : games.find((game) => game.id === statusChange.gameId);
+  // The venue of the edited (or rescheduled) game stays among the options even if it was deactivated since.
+  const venuesFor = useCallback(
+    (game: GameResponse | undefined): readonly GameVenue[] => {
+      if (game === undefined || activeVenues.some((venue) => venue.id === game.venue.id)) {
+        return activeVenues;
+      }
+      return [{ id: game.venue.id, name: game.venue.name }, ...activeVenues];
+    },
+    [activeVenues],
+  );
   // The teams of the form by name, as on the teams screen.
   const sortedEntries = useMemo(
     () => [...entries].sort((a, b) => a.team.name.localeCompare(b.team.name, locale)),
@@ -211,6 +221,19 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
     setGames((current) => [...current, created]);
     setCreating(false);
     setDone(t('games.done', { home: created.home.team.name, away: created.away.team.name }));
+  }
+
+  async function handleStatusChange(game: GameResponse, target: GameStatusTarget, values: GameStatusValues) {
+    const changed = await changeGameStatus(
+      apiClient,
+      league.id,
+      tournament.id,
+      game.id,
+      toChangeGameStatusRequest(game, target, values),
+    );
+    setGames((current) => current.map((item) => (item.id === changed.id ? changed : item)));
+    setStatusChange(null);
+    setDone(t(`games.statusChange.${target}.done`, { home: changed.home.team.name, away: changed.away.team.name }));
   }
 
   async function handleUpdate(game: GameResponse, values: GameFormValues) {
@@ -245,7 +268,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
         <GameForm
           key={editingGame.id}
           entries={sortedEntries}
-          venues={editVenues}
+          venues={venuesFor(editingGame)}
           range={tournament}
           original={editingGame}
           onSubmit={(values) => handleUpdate(editingGame, values)}
@@ -280,6 +303,20 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
           {t('games.create')}
         </ActionButton>
       ) : null}
+      {canCreate && statusChange !== null && changingGame !== undefined ? (
+        <GameStatusDialog
+          key={`${changingGame.id}-${statusChange.target}`}
+          game={changingGame}
+          target={statusChange.target}
+          venues={venuesFor(changingGame)}
+          range={tournament}
+          onSubmit={(values) => handleStatusChange(changingGame, statusChange.target, values)}
+          onClose={() => {
+            setStatusChange(null);
+          }}
+          onReload={onReload}
+        />
+      ) : null}
       {days.length === 0 ? (
         <p className="list-empty">{canCreate ? t('games.emptyWriter') : t('games.empty')}</p>
       ) : (
@@ -300,6 +337,14 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
                             setDone(null);
                             setCreating(false);
                             setEditingId(game.id);
+                          }
+                        : undefined
+                    }
+                    onStatusChange={
+                      canCreate
+                        ? (target) => {
+                            setDone(null);
+                            setStatusChange({ gameId: game.id, target });
                           }
                         : undefined
                     }

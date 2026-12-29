@@ -46,4 +46,5 @@ export const BASEBALL_AUDIT_ACTIONS = defineAuditActions({
   ROSTER_ENTRY_RELEASED: 'rosterEntry.released',
   GAME_CREATED: 'game.created',
   GAME_UPDATED: 'game.updated',
+  GAME_STATUS_CHANGED: 'game.statusChanged',
 });

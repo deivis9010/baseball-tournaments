@@ -484,6 +484,43 @@ describe('GamesRepository updates (integration)', () => {
     expect(error).toBeInstanceOf(DuplicateKeyError);
   });
 
+  it('writes the new status with its history item, and keeps the status when none is sent', async () => {
+    const game = await repository.create(buildData());
+    const change: GameChangeRecord = {
+      at: CHANGED_AT,
+      actorId: ACTOR,
+      field: 'status',
+      from: 'scheduled',
+      to: 'postponed',
+      reason: 'Fake reason: rain',
+    };
+
+    const postponed = await repository.update(
+      LEAGUE_A,
+      TOURNAMENT,
+      game.id,
+      1,
+      { ...scheduleOf(game, game.startsAt), status: 'postponed' },
+      [change],
+    );
+    const edited = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 2, scheduleOf(game, at(60)), []);
+
+    expect(postponed).toMatchObject({ status: 'postponed', startsAt: START, revision: 2, changeHistory: [change] });
+    expect(edited).toMatchObject({ status: 'postponed', startsAt: at(60), revision: 3 });
+  });
+
+  it('rejects putting a postponed game back on the schedule at the venue and start of another scheduled game', async () => {
+    const game = await repository.create(buildData({ venueId: VENUE }));
+    await gameModel.updateOne({ _id: game.id }, { $set: { status: 'postponed' } }).exec();
+    await repository.create(buildData({ venueId: VENUE }));
+
+    const error = await repository
+      .update(LEAGUE_A, TOURNAMENT, game.id, 1, { ...scheduleOf(game, START), status: 'scheduled' }, [])
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(DuplicateKeyError);
+  });
+
   it('leaves the game itself out of the team and venue conflicts, but not the other games', async () => {
     const game = await repository.create(buildData({ venueId: VENUE }));
     const window = gameConflictWindow(at(60));

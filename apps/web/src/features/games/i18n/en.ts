@@ -19,6 +19,9 @@ export const gamesEn: GamesMessages = {
   venue: 'Venue: {name}',
   edit: 'Edit',
   editLabel: 'Edit {home} vs. {away}',
+  badge: {
+    postponed: 'Postponed (date to be set)',
+  },
   status: {
     scheduled: 'Scheduled',
     postponed: 'Postponed',
@@ -74,11 +77,47 @@ export const gamesEn: GamesMessages = {
     unknownTime: 'Unknown date',
     unknownTeam: 'Another team',
     unknownVenue: 'Another venue',
+    unknownStatus: 'Unknown status',
     fields: {
       startsAt: 'Date and time',
       venueId: 'Venue',
       homeEntryId: 'Home team',
       awayEntryId: 'Away team',
+      status: 'Status',
+    },
+  },
+  statusChange: {
+    actionLabel: '{action} {home} vs. {away}',
+    close: 'Close',
+    game: '{home} vs. {away}',
+    when: '{date}, {time} · {venue}',
+    reason: 'Reason',
+    reasonHelp:
+      'Required, up to {max} characters. The whole league sees it in the history: do not write personal data (names, phones, CURP).',
+    reasonRequired: 'Enter the reason for the change.',
+    venueHelp: 'The current venue stays unless you choose another. Only active venues appear.',
+    saving: 'Saving…',
+    back: 'Back',
+    postponed: {
+      action: 'Postpone',
+      title: 'Postpone game',
+      explain: 'The date is to be set again and the slot is freed. You can reschedule it later.',
+      confirm: 'Yes, postpone',
+      done: 'The game {home} vs. {away} was postponed.',
+    },
+    scheduled: {
+      action: 'Reschedule',
+      title: 'Reschedule game',
+      explain: 'Choose the new date and time. The teams and the venue must be free.',
+      confirm: 'Reschedule',
+      done: 'The game {home} vs. {away} was rescheduled.',
+    },
+    cancelled: {
+      action: 'Cancel',
+      title: 'Cancel game',
+      explain: 'Cancelling is final: the game can no longer be edited, postponed or rescheduled.',
+      confirm: 'Yes, cancel the game',
+      done: 'The game {home} vs. {away} was cancelled.',
     },
   },
 };

@@ -1,5 +1,6 @@
 import type { ErrorDetails } from '../core/index.js';
 import type { TeamEntryTeam } from './team-entries.js';
+import type { StatusTransitions } from './transitions.js';
 
 /**
  * Status of a game. Stable lowercase values: they are stored, so a value is never renamed. Only the
@@ -13,6 +14,17 @@ export const GAME_STATUSES = {
 } as const;
 
 export type GameStatus = (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
+
+/**
+ * `scheduled` → `postponed` (the date stays, to be defined again), `postponed` → `scheduled`
+ * (rescheduled with a new start), and `cancelled` from either, final. The one way back of the domain's
+ * statuses: a postponed game returns to the schedule.
+ */
+export const GAME_STATUS_TRANSITIONS = {
+  scheduled: ['postponed', 'cancelled'],
+  postponed: ['scheduled', 'cancelled'],
+  cancelled: [],
+} as const satisfies StatusTransitions<GameStatus>;
 
 /**
  * Limits shared by the API DTOs and the web forms. `reason`: the free text of a postponement, a
@@ -91,7 +103,8 @@ export interface CreateGameRequest {
 }
 
 /**
- * Fields of a game whose change is kept in its `changeHistory` and needs a reason. Stable values: they
+ * Fields of a game whose change is kept in its `changeHistory` and needs a reason: the schedule (edited
+ * with `UpdateGameRequest`) and the status (changed with `ChangeGameStatusRequest`). Stable values: they
  * are stored, so a value is never renamed.
  */
 export const GAME_CHANGE_FIELDS = {
@@ -99,13 +112,14 @@ export const GAME_CHANGE_FIELDS = {
   VENUE_ID: 'venueId',
   HOME_ENTRY_ID: 'homeEntryId',
   AWAY_ENTRY_ID: 'awayEntryId',
+  STATUS: 'status',
 } as const;
 
 export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHANGE_FIELDS];
 
 /**
  * One change of one field of a game. `from` and `to` are the previous and the new value: an ISO 8601
- * instant in UTC for `startsAt`, an id for the others. All the items of one request share `at` and
+ * instant in UTC for `startsAt`, a `GameStatus` for `status`, an id for the others. All the items of one request share `at` and
  * `reason`. Who made the change is stored but never returned.
  */
 export interface GameChange {
@@ -133,6 +147,22 @@ export interface UpdateGameRequest {
   readonly homeEntryId?: string;
   readonly awayEntryId?: string;
   readonly reason?: string;
+}
+
+/**
+ * Body of the change status endpoint (board), following `GAME_STATUS_TRANSITIONS`, from the `revision`
+ * it read. `reason` is required for every change (trimmed, 1 to `GAME_LIMITS.reason.maxLength`
+ * characters). Only a reschedule (`postponed` → `scheduled`) takes the new league `startDate` and
+ * `startTime` (both required) and an optional `venueId` (absent keeps the game's venue); postponing and
+ * cancelling reject them.
+ */
+export interface ChangeGameStatusRequest {
+  readonly revision: number;
+  readonly status: GameStatus;
+  readonly reason: string;
+  readonly startDate?: string;
+  readonly startTime?: string;
+  readonly venueId?: string;
 }
 
 /** Filter of the game list, next to the pagination: absent `status` lists every game. */

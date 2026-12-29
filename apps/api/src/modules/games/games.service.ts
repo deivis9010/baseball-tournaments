@@ -1,4 +1,6 @@
 import {
+  canTransition,
+  GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
   leagueDateTimeOf,
@@ -12,6 +14,7 @@ import type { PageRequest } from '../../common/database/page';
 import { AppError } from '../../common/errors/app-error';
 import type { DomainErrorCode } from '../../common/errors/domain-error-codes';
 import { Clock } from '../../common/time/clock';
+import type { DomainAuditAction } from '../../core/audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
 import { TransactionRunner } from '../../core/database/transaction-runner';
@@ -21,6 +24,7 @@ import { LeagueContextService } from '../league/league-context.service';
 import { TeamEntriesService } from '../team-entries/team-entries.service';
 import type { TeamEntryView } from '../team-entries/team-entries.types';
 import { TournamentsService } from '../tournaments/tournaments.service';
+import type { TournamentRecord } from '../tournaments/tournaments.types';
 import type { VenueRecord } from '../venues/venues.types';
 import { VenuesService } from '../venues/venues.service';
 import {
@@ -28,17 +32,22 @@ import {
   changesTeams,
   changesVenue,
   diffGameSchedule,
+  type GameChangeDraft,
   resultingSchedule,
+  statusDraft,
   toGameChangeRecords,
 } from './game-changes';
 import { findGameRuleViolation, gameConflictWindow, type GameRuleViolation } from './game-rules';
 import { GamesRepository } from './games.repository';
 import type {
+  ChangeGameStatusInput,
   CreateGameData,
   CreateGameInput,
   GameConflict,
   GameListFilter,
   GameRecord,
+  GameSchedule,
+  GameUpdateData,
   GameView,
   UpdateGameInput,
 } from './games.types';
@@ -114,6 +123,25 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    the new values, one `changeHistory` item per changed field (same instant, the caller as `actorId`,
  *    the reason) and the next revision. A duplicate key of the venue index → 409 GAME_VENUE_BUSY. Then
  *    `game.updated` with the changed field names only, never values or the reason text.
+ *
+ * Status changes (`changeStatus`), along `GAME_STATUS_TRANSITIONS`, in this order:
+ *
+ * 1. The DTO (400 VALIDATION_FAILED): a reschedule (`scheduled`) needs `startDate` and `startTime`; any
+ *    other target rejects them and `venueId`. Then the start date exists, before the transaction.
+ * 2. to 4. As when editing: the league, `lockOpenTournament`, the game (404 GAME_NOT_FOUND), the revision
+ *    (409 GAME_REVISION_CONFLICT) before the transition, for the same reason.
+ * 5. The transition (409 GAME_STATUS_TRANSITION_INVALID): the same status, anything from `cancelled`, or
+ *    `scheduled` → `scheduled`.
+ * 6. The reason, required for every change → 400 GAME_REASON_REQUIRED.
+ * 7. Postpone (`scheduled` → `postponed`) and cancel: nothing else; the start stays, and a postponed or
+ *    cancelled game holds no slot (the partial unique index ignores it).
+ *    Reschedule (`postponed` → `scheduled`): every rule of scheduling on the new start and venue (absent
+ *    venue → the game's): 400 GAME_DATE_OUTSIDE_TOURNAMENT, the entries, `lockActiveVenue` (409
+ *    VENUE_INACTIVE), both double booking rules without the game itself (409 GAME_TEAM_BUSY,
+ *    GAME_VENUE_BUSY).
+ * 8. The update as when editing, with the new status: a `status` history item first, then `startsAt` and
+ *    `venueId` items when a reschedule changes them, all with the same instant and reason. Then
+ *    `game.statusChanged` with the field names and the target status as its `reason` code.
  */
 @Injectable()
 export class GamesService {
@@ -189,16 +217,10 @@ export class GamesService {
     input: UpdateGameInput,
     context: AuditContext,
   ): Promise<GameView> {
-    const { actor } = context;
-    // The history names a person; only the HTTP route (a signed-in user) edits games.
-    if (actor.type !== 'user') throw new Error('A game change needs a user actor');
+    const actorId = userActorId(context);
     const startsAt = input.start === undefined ? undefined : instantOf(input.start.date, input.start.time);
     return this.transactions.run(async (session) => {
-      await this.leagueContext.assertLeagueExists(leagueId, session);
-      const tournament = await this.tournaments.lockOpenTournament(leagueId, tournamentId, session);
-      const current = await this.repository.findById(leagueId, tournament.id, gameId, session);
-      if (current === null) throw gameNotFound();
-      if (current.revision !== input.revision) throw revisionConflict();
+      const { tournament, current } = await this.openChange(leagueId, tournamentId, gameId, input.revision, session);
       if (current.status === GAME_STATUSES.CANCELLED) {
         throw new AppError(BASEBALL_ERRORS.GAME_CANCELLED, HttpStatus.CONFLICT);
       }
@@ -210,30 +232,11 @@ export class GamesService {
       });
       const drafts = diffGameSchedule(current, next);
       if (drafts.length === 0) return this.viewOne(leagueId, tournament.id, current);
-      const { reason } = input;
-      if (reason === undefined) throw new AppError(BASEBALL_ERRORS.GAME_REASON_REQUIRED, HttpStatus.BAD_REQUEST);
-      const violation = findGameRuleViolation(
-        {
-          homeEntryId: next.homeEntryId,
-          awayEntryId: next.awayEntryId,
-          startDate: leagueDateTimeOf(next.startsAt).date,
-        },
-        tournament,
-      );
+      const reason = requiredReason(input.reason);
       // The date rule applies to what moves: a game left outside a shortened tournament keeps its date
       // while only its venue or teams change.
-      if (violation !== null && (violation !== 'dateOutsideTournament' || changesStart(drafts))) {
-        throw ruleError(violation);
-      }
-      const sides = await this.entries.findViews(
-        leagueId,
-        tournament.id,
-        [next.homeEntryId, next.awayEntryId],
-        session,
-      );
-      const home = sides.find(({ id }) => id === next.homeEntryId);
-      const away = sides.find(({ id }) => id === next.awayEntryId);
-      if (home === undefined || away === undefined) throw teamEntryNotFound();
+      assertScheduleRules(next, tournament, { date: changesStart(drafts) });
+      const { home, away } = await this.sidesOf(leagueId, tournament.id, next, session);
       const takesSlot = changesStart(drafts) || changesVenue(drafts);
       const lockedVenue = takesSlot ? await this.venues.lockActiveVenue(leagueId, next.venueId, session) : undefined;
       if (current.status === GAME_STATUSES.SCHEDULED) {
@@ -244,26 +247,144 @@ export class GamesService {
           current.id,
         );
       }
-      const changes = toGameChangeRecords(drafts, this.clock.now(), actor.id, reason);
-      const updated = await this.repository
-        .update(leagueId, tournament.id, current.id, current.revision, next, changes, session)
-        .catch(toVenueBusy);
-      // It was there a moment ago and games are never deleted: someone else changed it in between.
-      if (updated === null) throw revisionConflict();
-      await this.auditLog.record(
-        {
-          action: BASEBALL_AUDIT_ACTIONS.GAME_UPDATED,
-          ...auditContextFields(context),
-          organizationId: leagueId,
-          entityType: GAME_ENTITY_TYPE,
-          entityId: updated.id,
-          changedFields: drafts.map(({ field }) => field),
-        },
+      return this.commitChange({
+        current,
+        write: next,
+        drafts,
+        reason,
+        actorId,
+        context,
         session,
-      );
-      const venue = lockedVenue ?? (await this.venues.findByIds(leagueId, [updated.venueId]))[0];
-      return viewOf(updated, home, away, venue);
+        sides: { home, away, lockedVenue },
+        audit: { action: BASEBALL_AUDIT_ACTIONS.GAME_UPDATED },
+      });
     });
+  }
+
+  /**
+   * Moves a game along `GAME_STATUS_TRANSITIONS`: postpones a `scheduled` game (its date stays), puts a
+   * `postponed` one back on the schedule at a new start (and optionally a new venue), or cancels either
+   * (final). Keeps a `status` history item, plus `startsAt` and `venueId` items when a reschedule changes
+   * them, and records `game.statusChanged` (see the class comment for the order of the checks).
+   */
+  async changeStatus(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    input: ChangeGameStatusInput,
+    context: AuditContext,
+  ): Promise<GameView> {
+    const actorId = userActorId(context);
+    const startsAt = input.start === undefined ? undefined : instantOf(input.start.date, input.start.time);
+    return this.transactions.run(async (session) => {
+      const { tournament, current } = await this.openChange(leagueId, tournamentId, gameId, input.revision, session);
+      if (!canTransition(GAME_STATUS_TRANSITIONS, current.status, input.status)) {
+        throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+      }
+      const reason = requiredReason(input.reason);
+      const status = statusDraft(current.status, input.status);
+      if (input.status !== GAME_STATUSES.SCHEDULED) {
+        // Postponing keeps the start (the date is to be defined again); cancelling is final. Neither
+        // takes a slot, so nothing else is checked.
+        const { home, away } = await this.sidesOf(leagueId, tournament.id, current, session);
+        return this.commitChange({
+          current,
+          write: { ...current, status: input.status },
+          drafts: [status],
+          reason,
+          actorId,
+          context,
+          session,
+          sides: { home, away },
+          audit: { action: BASEBALL_AUDIT_ACTIONS.GAME_STATUS_CHANGED, reason: input.status },
+        });
+      }
+      // A reschedule takes a slot again: every rule of scheduling runs on the new start and venue.
+      const next = resultingSchedule(current, { startsAt, venueId: input.venueId });
+      assertScheduleRules(next, tournament, { date: true });
+      const { home, away } = await this.sidesOf(leagueId, tournament.id, next, session);
+      const lockedVenue = await this.venues.lockActiveVenue(leagueId, next.venueId, session);
+      await this.assertNoConflict(
+        { leagueId, tournamentId: tournament.id, ...next },
+        session,
+        ALL_CONFLICTS,
+        current.id,
+      );
+      return this.commitChange({
+        current,
+        write: { ...next, status: input.status },
+        drafts: [status, ...diffGameSchedule(current, next)],
+        reason,
+        actorId,
+        context,
+        session,
+        sides: { home, away, lockedVenue },
+        audit: { action: BASEBALL_AUDIT_ACTIONS.GAME_STATUS_CHANGED, reason: input.status },
+      });
+    });
+  }
+
+  /**
+   * Steps 2 to 4 of a change: the league, the tournament lock, the game and its revision. Returns the
+   * locked tournament and the game as stored.
+   */
+  private async openChange(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    revision: number,
+    session: ClientSession,
+  ): Promise<{ readonly tournament: TournamentRecord; readonly current: GameRecord }> {
+    await this.leagueContext.assertLeagueExists(leagueId, session);
+    const tournament = await this.tournaments.lockOpenTournament(leagueId, tournamentId, session);
+    const current = await this.repository.findById(leagueId, tournament.id, gameId, session);
+    if (current === null) throw gameNotFound();
+    if (current.revision !== revision) throw revisionConflict();
+    return { tournament, current };
+  }
+
+  /** Both entries of `game` in the tournament, with their teams; a missing one → 404 TEAM_ENTRY_NOT_FOUND. */
+  private async sidesOf(
+    leagueId: string,
+    tournamentId: string,
+    game: Pick<GameSchedule, 'homeEntryId' | 'awayEntryId'>,
+    session: ClientSession,
+  ): Promise<{ readonly home: TeamEntryView; readonly away: TeamEntryView }> {
+    const sides = await this.entries.findViews(leagueId, tournamentId, [game.homeEntryId, game.awayEntryId], session);
+    const home = sides.find(({ id }) => id === game.homeEntryId);
+    const away = sides.find(({ id }) => id === game.awayEntryId);
+    if (home === undefined || away === undefined) throw teamEntryNotFound();
+    return { home, away };
+  }
+
+  /**
+   * The last step of a change: the conditional update with its history items (one instant, the caller,
+   * the reason), 409 GAME_REVISION_CONFLICT when someone changed the game in between, 409 GAME_VENUE_BUSY
+   * for a duplicate key of the venue index, then the audit entry with the field names only.
+   */
+  private async commitChange(change: PendingChange): Promise<GameView> {
+    const { current, session } = change;
+    const history = toGameChangeRecords(change.drafts, this.clock.now(), change.actorId, change.reason);
+    const updated = await this.repository
+      .update(current.leagueId, current.tournamentId, current.id, current.revision, change.write, history, session)
+      .catch(toVenueBusy);
+    // It was there a moment ago and games are never deleted: someone else changed it in between.
+    if (updated === null) throw revisionConflict();
+    await this.auditLog.record(
+      {
+        action: change.audit.action,
+        ...auditContextFields(change.context),
+        organizationId: current.leagueId,
+        entityType: GAME_ENTITY_TYPE,
+        entityId: updated.id,
+        changedFields: change.drafts.map(({ field }) => field),
+        ...(change.audit.reason === undefined ? {} : { reason: change.audit.reason }),
+      },
+      session,
+    );
+    const { home, away, lockedVenue } = change.sides;
+    const venue = lockedVenue ?? (await this.venues.findByIds(current.leagueId, [updated.venueId]))[0];
+    return viewOf(updated, home, away, venue);
   }
 
   /**
@@ -375,6 +496,50 @@ function viewOf(
     away: { entryId: away.id, team: away.team },
     venue: { id: venue.id, name: venue.name },
   };
+}
+
+/** What `commitChange` writes and records for one change of a game. */
+interface PendingChange {
+  readonly current: GameRecord;
+  readonly write: GameUpdateData;
+  readonly drafts: readonly GameChangeDraft[];
+  readonly reason: string;
+  readonly actorId: string;
+  readonly context: AuditContext;
+  readonly session: ClientSession;
+  /** The entries of the result and, when the change locked it, its venue (otherwise it is read). */
+  readonly sides: { readonly home: TeamEntryView; readonly away: TeamEntryView; readonly lockedVenue?: VenueRecord };
+  /** The audit action and its `reason` code (the target status of a status change), never free text. */
+  readonly audit: { readonly action: DomainAuditAction; readonly reason?: string };
+}
+
+/** The id of the signed-in caller: the history names a person, so only the HTTP routes change games. */
+function userActorId(context: AuditContext): string {
+  const { actor } = context;
+  if (actor.type !== 'user') throw new Error('A game change needs a user actor');
+  return actor.id;
+}
+
+/** The trimmed reason of a change; absent (or only spaces, which the DTO trims away) → 400 GAME_REASON_REQUIRED. */
+function requiredReason(reason: string | undefined): string {
+  if (reason === undefined) throw new AppError(BASEBALL_ERRORS.GAME_REASON_REQUIRED, HttpStatus.BAD_REQUEST);
+  return reason;
+}
+
+/**
+ * The pure rules of scheduling on the resulting game: 400 GAME_TEAMS_SAME always, 400
+ * GAME_DATE_OUTSIDE_TOURNAMENT only when `checks.date` (the start moves).
+ */
+function assertScheduleRules(
+  next: GameSchedule,
+  tournament: Pick<TournamentRecord, 'startsOn' | 'endsOn'>,
+  checks: { readonly date: boolean },
+): void {
+  const violation = findGameRuleViolation(
+    { homeEntryId: next.homeEntryId, awayEntryId: next.awayEntryId, startDate: leagueDateTimeOf(next.startsAt).date },
+    tournament,
+  );
+  if (violation !== null && (violation !== 'dateOutsideTournament' || checks.date)) throw ruleError(violation);
 }
 
 /** Which double booking rules a write checks. */
