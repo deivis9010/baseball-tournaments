@@ -1,5 +1,5 @@
 import type { GameResponse } from '@baseball-tournaments/contracts/baseball';
-import { type PaginatedResponse, PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
+import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { OrganizationAdmin, OrganizationMember } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
+import { isOrganizationAdmin } from '../../core/organizations/organization-access';
 import { OrganizationRoles } from '../../core/organizations/organization-roles';
 import { ChangeGameStatusDto, toChangeGameStatusInput } from './dto/change-game-status.dto';
 import { CreateGameDto, toCreateGameInput } from './dto/create-game.dto';
@@ -61,12 +62,7 @@ export class GamesController {
 
   /** Whether `user` sees the scorer: the same test as `@OrganizationAdmin()` on this league. */
   private audienceOf(user: AuthenticatedUser, organizationId: string): GameResponseAudience {
-    const seesScorer =
-      user.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN) ||
-      user.memberships.some(
-        ({ organizationId: memberOf, role }) => memberOf === organizationId && this.roles.isAdminRole(role),
-      );
-    return { seesScorer };
+    return { seesScorer: isOrganizationAdmin(user, organizationId, this.roles) };
   }
 
   @Post()

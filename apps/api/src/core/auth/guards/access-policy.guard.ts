@@ -1,8 +1,9 @@
-import { ERROR_CODES, PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
+import { ERROR_CODES } from '@baseball-tournaments/contracts/core';
 import { type CanActivate, type ExecutionContext, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator';
 import { AppError } from '../../../common/errors/app-error';
+import { holdsOrganizationRole, isOrganizationAdmin } from '../../organizations/organization-access';
 import { OrganizationRoles } from '../../organizations/organization-roles';
 import { type AuthenticatedUser, getAuthenticatedUser } from '../authenticated-user';
 import { ACCESS_POLICY_KEY, type AccessPolicy } from '../decorators/access-policy.decorators';
@@ -92,25 +93,13 @@ export class AccessPolicyGuard implements CanActivate {
         return true;
       case 'platformRoles':
         return user.platformRoles.some((role) => policy.roles.includes(role));
+      // Each reads the route's organization first: an invalid id is a 400 before any role check.
       case 'organizationMember':
-        return this.allowsInOrganization(user, request, () => true);
+        return holdsOrganizationRole(user, readOrganizationIdParam(request), () => true);
       case 'organizationAdmin':
-        return this.allowsInOrganization(user, request, (role) => this.roles.isAdminRole(role));
+        return isOrganizationAdmin(user, readOrganizationIdParam(request), this.roles);
       case 'organizationRoles':
-        return this.allowsInOrganization(user, request, (role) => policy.roles.includes(role));
+        return holdsOrganizationRole(user, readOrganizationIdParam(request), (role) => policy.roles.includes(role));
     }
-  }
-
-  /** The route's organization is valid and the user is a super admin or holds a matching role in it. */
-  private allowsInOrganization(
-    user: AuthenticatedUser,
-    request: RequestWithParams,
-    roleMatches: (role: string) => boolean,
-  ): boolean {
-    const organizationId = readOrganizationIdParam(request);
-    if (user.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN)) return true;
-    return user.memberships.some(
-      (membership) => membership.organizationId === organizationId && roleMatches(membership.role),
-    );
   }
 }

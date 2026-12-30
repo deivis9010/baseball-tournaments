@@ -177,8 +177,6 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
-- Cleanup after B3: a core helper `isOrganizationAdmin(user, organizationId)`, so the games controller's
-  `audienceOf` (who sees the scorer) stops repeating the condition of the `@OrganizationAdmin()` guard.
 - Deferred in the games screen: a "Ver partido" link in the reschedule dialog when it answers a double
   booking (the form has it; the dialog shows only the text). Move `.choice-check` (league roles) and
   `.game-umpire-check` (games), which are the same checkbox row, into `core/ui`.

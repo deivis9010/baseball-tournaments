@@ -2266,6 +2266,21 @@ describe('Games (e2e)', () => {
         expect(edited.body).toMatchObject({ scorer: { userId: fresh.id } });
       });
 
+      it.each([
+        ['the board', (): string => boardToken],
+        ['a super admin', (): string => superAdminToken],
+      ])('shows the scorer to %s in the answer of a status change', async (_who, token) => {
+        const scorer = await scorerAccount();
+        const gameId = await scheduled(gameBody({ scorerId: scorer.id }));
+
+        const changed = await client(token())
+          .patch(`${route}/${gameId}/status`)
+          .send({ revision: 1, status: 'postponed', reason: 'Fake reason: rain' });
+
+        expect(changed.status).toBe(200);
+        expect(changed.body).toMatchObject({ status: 'postponed', scorer: { userId: scorer.id } });
+      });
+
       it('lists umpires and scorerId in game.created, and keeps their ids and the email out of the audit log and the request logs', async () => {
         const scorer = await scorerAccount(organizationA, { email: 'scorer.cuatro@example.test' });
         const umpireId = await createIn(organizationA, boardToken, 'umpires', buildUmpireInput());
