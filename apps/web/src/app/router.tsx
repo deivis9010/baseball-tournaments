@@ -27,6 +27,9 @@ import { LeagueRoute } from '../features/leagues/pages/LeagueRoute';
 import { RequireLeagueManager } from '../features/leagues/pages/RequireLeagueManager';
 import { RequireSuperAdmin } from '../features/leagues/pages/RequireSuperAdmin';
 import { useLeagueId } from '../features/leagues/use-league-id';
+import { MY_GAMES_SEGMENT } from '../features/my-games/my-games-paths';
+import { MyGamesPage } from '../features/my-games/pages/MyGamesPage';
+import { RequireLeagueScorer } from '../features/my-games/pages/RequireLeagueScorer';
 import { CurpSearchPage } from '../features/players/pages/CurpSearchPage';
 import { PlayerPage } from '../features/players/pages/PlayerPage';
 import { PlayersPage } from '../features/players/pages/PlayersPage';
@@ -248,6 +251,11 @@ export const routes: RouteObject[] = [
                           { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
                           { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
                         ],
+                      },
+                      {
+                        // A scorer of the league only: their own games; anyone else sees the 403.
+                        element: <RequireLeagueScorer />,
+                        children: [{ path: MY_GAMES_SEGMENT, element: <MyGamesPage /> }],
                       },
                       {
                         // Super admin only (the list carries account emails); the board sees the 403.

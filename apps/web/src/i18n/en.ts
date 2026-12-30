@@ -5,6 +5,7 @@ import { categoriesEn } from '../features/categories/i18n/en';
 import { gamesEn } from '../features/games/i18n/en';
 import { leagueRolesEn } from '../features/league-roles/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
+import { myGamesEn } from '../features/my-games/i18n/en';
 import { playersEn } from '../features/players/i18n/en';
 import { rostersEn } from '../features/rosters/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
@@ -60,6 +61,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   teams: teamsEn,
   teamEntries: teamEntriesEn,
   games: gamesEn,
+  myGames: myGamesEn,
   teamManagers: teamManagersEn,
   players: playersEn,
   rosters: rostersEn,

@@ -144,3 +144,14 @@ GameSchema.index(
   { leagueId: 1, umpires: 1, startsAt: 1 },
   { partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
 );
+
+/**
+ * "My games" of a scorer (`docs/domain/rules.md`, my games): the games of the league assigned to one
+ * scorer, in start order, across every tournament. Partial on `scorerId` existing, so a game without a
+ * scorer adds no key, and not unique (a scorer has many games). The status filter runs on the documents
+ * of the range: a scorer has few games, and the statuses asked change with the filter.
+ */
+GameSchema.index(
+  { leagueId: 1, scorerId: 1, startsAt: 1, _id: 1 },
+  { partialFilterExpression: { scorerId: { $exists: true } } },
+);

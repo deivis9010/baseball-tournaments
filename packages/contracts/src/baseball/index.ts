@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, umpires, games and their result reports, teams, team entries, team managers, players and their identity, roster entries, plus
+ * categories, seasons, tournaments (with their settings), venues, umpires, games (with the scorer's "my games") and their result reports, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -88,6 +88,8 @@ export {
   TIME_OF_DAY_PATTERN,
 } from './league-calendar.js';
 export type { LeagueDateTime } from './league-calendar.js';
+export { MY_GAME_DEFAULT_STATUSES, MY_GAME_STATUSES } from './my-games.js';
+export type { ListMyGamesQuery, MyGameResponse, MyGameStatus, MyGameTournament } from './my-games.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
 export { CURP_ADULT_AGE, isCurpOfMinor } from './player-identity.js';
 export type {

@@ -168,6 +168,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   its schedule locked (`409 GAME_RESULT_LOCKED`) and no longer blocks a slot. The report shapes
   (`GameResult`, `GameParticipant`, `GameReportResponse`) are in the contracts, not used by an endpoint
   yet. Browser steps in [manual testing](guides/manual-testing.md) 4.26 (through MongoDB until task 5).
+  Task 3 done: N1 "Mis partidos" for the scorer. `GET /api/organizations/:organizationId/my-games`
+  (scorer role, `no-store`, paged) lists the caller's games of every tournament of the league,
+  `scheduled`, `returned` and `submitted` by default (`?status=` also takes `published`); the service
+  checks the scorer membership again (empty page without it). The league home shows a "Mis partidos"
+  card only to scorers; the page groups "Por capturar", "Devueltos" and "Enviados". New index
+  `games {leagueId, scorerId, startsAt, _id}` (partial on `scorerId`, not unique). Browser steps in
+  [manual testing](guides/manual-testing.md) 4.27.
 
 ## Pending (deferred on purpose)
 
@@ -180,6 +187,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `games {leagueId, tournamentId, startsAt, _id}` and `games {leagueId, venueId, startsAt}` (unique,
   partial). PR3, after its merge: `games {leagueId, umpires, startsAt}` (multikey, partial, not unique);
   without it the "umpire busy" check scans the league's games.
+- **Production indexes for B4 (after its merge):** run `sync-indexes` (diff, `--apply`, diff) as in
+  [deploy guide](guides/deploy.md) 4.5 for `games {leagueId, scorerId, startsAt, _id}` (partial on
+  `scorerId` existing, not unique); without it "my games" scans the league's games.
 - **Browser checks of B3 not done yet:** manual testing 4.18–4.25, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in

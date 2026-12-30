@@ -234,6 +234,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | No two games at a venue at once | `games {leagueId, venueId, startsAt}`, partial `status: scheduled`          |
 | Umpire not booked twice (read)  | `games {leagueId, umpires, startsAt}`, multikey, partial, **not unique**    |
 | Games of a tournament (read)    | `games {leagueId, tournamentId, startsAt, _id}`, **not unique**             |
+| Games of a scorer (read)        | `games {leagueId, scorerId, startsAt, _id}`, partial, **not unique**        |
 
 Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
 in start order; it also serves the "team busy" check (a range on `startsAt`, the entries filtered on it).
@@ -243,6 +244,9 @@ It only rejects the exact same start; the 120-minute gap is checked by the servi
 A non-unique multikey `{leagueId, umpires, startsAt}` index, partial on `status: scheduled`, serves the
 "umpire busy" check (one index range per umpire); the gap is checked by the service under the umpire
 locks ([rules](rules.md#umpire-assignment-d)).
+A non-unique `{leagueId, scorerId, startsAt, _id}` index, partial on `scorerId` existing (a game
+without a scorer adds no key), serves the scorer's "my games" across the league's tournaments in start
+order; the status filter runs on the scorer's few games ([rules](rules.md#my-games-scorer)).
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

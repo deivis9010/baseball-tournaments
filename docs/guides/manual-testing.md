@@ -788,6 +788,30 @@ Prerequisite: section 4.20 done, with a `scheduled` game at 10:00.
 | Switch to English                                                                                   | "Submitted", "Returned", "Published"                                              |
 | Set the game back to `status: "scheduled"` in MongoDB (or delete it) when done                      | The game shows "Programado" and its actions again                                 |
 
+### 4.27 My games of the scorer (B4, task 3)
+
+Prerequisite: section 4.20 done, with two tournaments of the league, each with two registered teams.
+As the super admin, in "Cuentas" create an account named "Fake Scorer Uno" with an invented
+`scorer.uno@example.test` email and another named "Fake Scorer Dos" with `scorer.dos@example.test`, set
+their passwords (as in 4.16), then in "Roles de la liga" give both "Anotador" (as in 4.17). Use only
+invented data.
+
+| Step                                                                                                                    | Expected                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in as `board@example.com`, "Partidos de …" of the first tournament → "Nuevo partido" with "Fake Scorer Uno"        | The game shows "Anotador: Fake Scorer Uno"                                                                                                                                                                             |
+| Schedule another game in the second tournament with "Fake Scorer Uno", and one more with "Fake Scorer Dos"              | Three games saved                                                                                                                                                                                                      |
+| League home as the board                                                                                                | No "Mis partidos" card                                                                                                                                                                                                 |
+| Open `/admin/leagues/<id>/my-games` by hand as the board                                                                | "Sin acceso", with a way back to the league                                                                                                                                                                            |
+| Sign in as "Fake Scorer Uno", open the league                                                                           | A "Mis partidos" card above the sections                                                                                                                                                                               |
+| "Mis partidos"                                                                                                          | "Por capturar" lists both games of "Fake Scorer Uno" by date, each with its date and time, teams, venue and "Torneo: …"; "Devueltos" and "Enviados" show their empty state; the game of "Fake Scorer Dos" is not there |
+| In MongoDB, set `status: "returned"` on one of the games, then `"submitted"` on the other; reload                       | The game moves to "Devueltos", then to "Enviados"; "Por capturar" shows its empty state                                                                                                                                |
+| Set `status: "published"` on a game and reload                                                                          | It is no longer listed (published games are not shown yet)                                                                                                                                                             |
+| DevTools, Network: `GET …/my-games`                                                                                     | `Cache-Control: no-store`; each item only `id`, `tournament`, `status`, `revision`, start, `venue`, `home`, `away`, no emails                                                                                          |
+| As the super admin, "Roles de la liga" → "Quitar" the "Anotador" role of "Fake Scorer Uno"; reload as "Fake Scorer Uno" | No "Mis partidos" card; the address answers "Sin acceso"                                                                                                                                                               |
+| Phone view (360 px), keyboard only                                                                                      | The card is a full-width 44 px target; Tab reaches "Volver a la liga" and the card; each group has its heading; focus visible                                                                                          |
+| Switch to English                                                                                                       | "My games", "To capture", "Returned", "Submitted", "Tournament: …"                                                                                                                                                     |
+| Set the games back to `status: "scheduled"` in MongoDB (or delete them) when done                                       | They show in "Por capturar" again                                                                                                                                                                                      |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

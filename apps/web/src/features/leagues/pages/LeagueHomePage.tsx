@@ -8,6 +8,7 @@ import { ActionIcon } from '../../../core/ui/ActionIcon';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import { useDocumentTitle } from '../../../core/routing/use-document-title';
 import { LeagueRolesCard } from '../../league-roles/components/LeagueRolesCard';
+import { MyGamesCard } from '../../my-games/components/MyGamesCard';
 import { MyTeamsCard } from '../components/MyTeamsCard';
 import { useLeague } from '../league-context';
 import { LEAGUE_SECTION_LABEL_KEYS, LEAGUE_SECTIONS, type LeagueSection, leaguePath } from '../league-paths';
@@ -24,7 +25,7 @@ const SECTION_ICONS: Readonly<Record<LeagueSection, ActionIconName>> = {
 };
 
 /**
- * Home of a league: its name, "my team" for a manager, the roles of the league for a super admin, and a
+ * Home of a league: its name, "my games" for a scorer, "my team" for a manager, the roles of the league for a super admin, and a
  * card for each of its sections.
  */
 export function LeagueHomePage() {
@@ -37,6 +38,7 @@ export function LeagueHomePage() {
     <Container>
       <h1 className="text-break">{name}</h1>
       <p>{t('leagues.home.description')}</p>
+      <MyGamesCard />
       <MyTeamsCard />
       <LeagueRolesCard />
       <nav aria-label={t('leagues.home.sections')}>

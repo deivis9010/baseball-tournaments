@@ -10,12 +10,15 @@ import { VenuesModule } from '../venues/venues.module';
 import { GamesController } from './games.controller';
 import { GamesRepository } from './games.repository';
 import { GamesService } from './games.service';
+import { MyGamesController } from './my-games.controller';
+import { MyGamesService } from './my-games.service';
 import { Game, GameSchema } from './schemas/game.schema';
 
 /**
  * The games of a tournament. Imports `TournamentsModule` (`lockOpenTournament`), `TeamEntriesModule`
  * (both sides with their teams), `VenuesModule` (`lockActiveVenue` and the venue's name) and
  * `UmpiresModule` (the umpire locks and names); none of them imports this one, so there is no module cycle.
+ * `MyGamesController` serves the scorer's "my games" across the league's tournaments.
  */
 @Module({
   imports: [
@@ -27,7 +30,7 @@ import { Game, GameSchema } from './schemas/game.schema';
     VenuesModule,
     UmpiresModule,
   ],
-  controllers: [GamesController],
-  providers: [GamesRepository, GamesService, TransactionRunner],
+  controllers: [GamesController, MyGamesController],
+  providers: [GamesRepository, GamesService, MyGamesService, TransactionRunner],
 })
 export class GamesModule {}

@@ -440,6 +440,26 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
   game whose result is in review or published reads "Enviado", "Devuelto" or "Publicado", without
   actions.
 
+## My games (scorer)
+
+The scorer assigned to a game finds it in "Mis partidos" (N1), the start of the capture.
+`GET /api/organizations/:organizationId/my-games` (scorer role of the league; `Cache-Control: no-store`)
+lists the games of the league whose `scorerId` is the caller, in every tournament, by start then id,
+paged with `?page&limit` like every list.
+
+- Without `status` it lists `scheduled` (to capture), `returned` (sent back by the board) and
+  `submitted` (waiting for review); `?status=` takes one of those or `published`. Postponed and
+  cancelled games are never listed; any other value → `400 VALIDATION_FAILED`.
+- Each item carries the tournament (id and name), the start (UTC instant plus the league date and
+  time), the status, the `revision`, the venue and both teams. No umpires, history or scorer: nothing of
+  other people.
+- The board, a manager or a scorer of another league → `403 FORBIDDEN`. The service checks again that
+  the caller holds an active `scorer` membership (`hasActiveMembership`); without it the page is empty,
+  not an error. A super admin passes the route in any league, so a super admin without the role, or
+  whose role was removed, gets an empty page even if games still name it ([a stale scorer
+  stays](#scorer-assignment-d)).
+- Index: `games {leagueId, scorerId, startsAt, _id}`, partial on `scorerId` existing, not unique.
+
 ## Schedule generation
 
 **[D]** The system generates the games: at least round robin with a number of rounds, and by groups.
