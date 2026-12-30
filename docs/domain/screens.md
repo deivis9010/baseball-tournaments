@@ -64,6 +64,17 @@ never shows the score sheet photo; the board, the scorer and the game's managers
 | D14 | Audit log               | Who changed what and why, with filters                                                                                                                          |
 | D15 | Categories              | League catalog [D]: list, create and edit, deactivate and reactivate; delete only when no tournament uses it                                                    |
 
+Built so far for D8 and D11 (B3, 2026-12-29). **D11:** the league home has "Estadios" and "Árbitros":
+each catalog lists, creates, renames, deactivates and reactivates (names only for umpires, no contact
+data or position); every member reads them, only the board writes. **D8:** "Partidos de …" (from
+"Torneos") lists a tournament's games by league date with their status, teams, venue, umpires and a
+"Historial de cambios" disclosure, visible to every member; the scorer shows only to the board. The board
+schedules and edits a game in one form (teams, date, time, venue, up to 4 umpires, optional scorer, and a
+reason when the start, the venue or a team changes) and postpones, reschedules or cancels it in a dialog
+that always asks for a reason. A clash in the form names the conflict with "Ver partido", which focuses
+the other game (the reschedule dialog shows the error without the link yet).
+Not built: assigning games in bulk and the D7 generator.
+
 ### Scorer
 
 | #   | Screen       | Content                                                                                                                      |
@@ -92,8 +103,8 @@ never shows the score sheet photo; the board, the scorer and the game's managers
 Built so far for S1 and D12 (admin web, 2026-12-27): the super admin creates accounts and copies their
 invitation link, and gives or removes the board and scorer roles of a league (league home → "League
 roles"). The super admin can rename a league or change its slug through the API
-(`PATCH /api/organizations/:organizationId`); the "Leagues" screen to create and rename them comes
-next. The board assigns managers only to accounts that exist (D4). Creating accounts from the board (D12) is left for later.
+(`PATCH /api/organizations/:organizationId`), and the "Ligas" screen (B3 PR1, 2026-12-28) creates and
+renames them. The board assigns managers only to accounts that exist (D4). Creating accounts from the board (D12) is left for later.
 
 Count: portal 10 in the MVP + 1 later; admin 26.
 

@@ -1,7 +1,8 @@
 # Status
 
-Updated: 2026-12-29. Phase: **B3, umpires and scheduled games**. PR1 (#40) is merged; PR2 (umpires,
-scheduling and double booking) is built, pull request pending.
+Updated: 2026-12-29. Phase: **B3, umpires and scheduled games**. PR1 (#40) and PR2 (#41, umpires,
+scheduling and double booking) are merged; PR3 (tasks 6–10: edit, postpone and cancel, umpires and
+scorer on games, docs) is done, pending merge.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -133,7 +134,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     a league (super admin only, no-op writes nothing, `409 ORGANIZATION_SLUG_TAKEN`, audited with field
     names only) and the web "Ligas" screen creates and renames leagues. A slug with capitals is never
     valid. No index change. Browser steps in [manual testing](guides/manual-testing.md) 4.18.
-  - PR2 (tasks 3–5, built, pull request pending): a per-league umpires catalog (name only, unique with
+  - PR2 (#41, tasks 3–5, merged 2026-12-29): a per-league umpires catalog (name only, unique with
     case ignored, deactivated never deleted, read by every member, written by the board); the board
     schedules a game (home and away entries, league date and time stored as a UTC instant, active venue,
     date inside the tournament) and every member lists a tournament's games; a team within 120 minutes
@@ -143,8 +144,17 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 {leagueId, name}` (unique, name collation), `games {leagueId, tournamentId, startsAt, _id}` and
     `games {leagueId, venueId, startsAt}` (unique, partial `status: scheduled`). Browser steps in
     [manual testing](guides/manual-testing.md) 4.19–4.21.
-  - PR3 (tasks 6–10): edit and reschedule with a reason, postpone and cancel, umpire and scorer
-    assignment, docs.
+  - PR3 (tasks 6–10, done 2026-12-29, PR3 pending merge): the board edits a game (start, venue, teams)
+    with a reason, kept in a `changeHistory` every member sees (who made it is never returned), with a
+    `revision` check (`409 GAME_REVISION_CONFLICT`, "Recargar"); the date rule runs on an edit only when
+    the start changes, and past dates are allowed. The board postpones (no date needed), reschedules and
+    cancels (final) along `GAME_STATUS_TRANSITIONS`, always with a reason. Up to 4 umpires per game, no
+    positions, busy within 120 minutes anywhere in the league (`409 GAME_UMPIRE_BUSY`). An optional scorer
+    per game (`409 GAME_SCORER_INVALID`), picked from `GET …/scorers` and shown only to the board and the
+    super admin; a scorer whose role is removed later stays until the board changes it. Docs closed
+    (task 10). Needs `sync-indexes --apply` in production for `games {leagueId, umpires, startsAt}`
+    (multikey, partial `status: scheduled`, not unique). Browser steps in
+    [manual testing](guides/manual-testing.md) 4.22–4.25.
   - Decided 2026-12-28: the board sees the scorers of its own league with their name and email
     (`GET /api/organizations/:organizationId/scorers`, board and super admin, `no-store`), which partly
     reverses the 2026-12-24 rule that only the super admin sees the accounts behind memberships. Reason:
@@ -158,6 +168,22 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   become a tournament setting). A game left `scheduled` in a finished tournament still holds its venue;
   the board cancels it (task 7). Not enforced yet: the same club in two tournaments at once, scorer
   double booking, same-day warnings.
+- **Production indexes for B3 (PR2 merged, PR3 pending):** run `sync-indexes` (diff, `--apply`, diff) as
+  in [deploy guide](guides/deploy.md) 4.5. PR2: `umpires {leagueId, name}` (unique, name collation),
+  `games {leagueId, tournamentId, startsAt, _id}` and `games {leagueId, venueId, startsAt}` (unique,
+  partial). PR3, after its merge: `games {leagueId, umpires, startsAt}` (multikey, partial, not unique);
+  without it the "umpire busy" check scans the league's games.
+- **Browser checks of B3 not done yet:** manual testing 4.18–4.25, phone view (360 px) and keyboard.
+- Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
+  memberships and truncates silently, so a league with more scorers would not list them all in
+  `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
+- Cleanup after B3: a core helper `isOrganizationAdmin(user, organizationId)`, so the games controller's
+  `audienceOf` (who sees the scorer) stops repeating the condition of the `@OrganizationAdmin()` guard.
+- Deferred in the games screen: a "Ver partido" link in the reschedule dialog when it answers a double
+  booking (the form has it; the dialog shows only the text). Move `.choice-check` (league roles) and
+  `.game-umpire-check` (games), which are the same checkbox row, into `core/ui`.
+- `CategoriesRepository.bumpRevision` does not pass `timestamps: false`, so locking a category bumps its
+  `updatedAt`; venues, umpires and tournaments already skip it.
 - **The board creating accounts (D12):** decided 2026-12-23, only the super admin creates accounts; the
   board assigns roles to accounts that exist. The board creating a manager's account is left for later.
 - **Production indexes for B2 PR2 (merged, not applied yet):** run `sync-indexes` (diff, `--apply`, diff) against
@@ -257,9 +283,9 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                               |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| B3        | Merge PR2 and apply its indexes. Then PR3: edit and reschedule, postpone and cancel, umpires and scorer (tasks 6–10). |
+| Milestone | Content                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| B3        | Merge PR3 and apply the B3 indexes in production; run the browser checks 4.18–4.25. |
 
 ## Open questions with the league
 

@@ -239,6 +239,53 @@ games behind. Tie-breakers: pending with the league.
   `active` tournament, and only while they are active (`TEAM_INACTIVE`). A team deactivated after it
   joined keeps its entry: the check applies when it joins, not afterwards.
 
+## Scheduling games [D] (built)
+
+Built in B3 (PR2 and PR3). The board schedules a game by hand (`POST …/tournaments/:id/games`), edits it,
+postpones, reschedules or cancels it; every member of the league lists the games of a tournament and sees
+their statuses, umpires and history. The schedule generator comes later ([schedule
+generation](#schedule-generation)).
+
+- **What a game is:** two different team entries of the tournament (home and away), an active venue of
+  the league, and a start given as the league's date and time (`America/Merida`), stored as a UTC instant.
+  Optional: up to 4 umpires ([umpire assignment](#umpire-assignment-d)) and one scorer ([scorer
+  assignment](#scorer-assignment-d)).
+- **Date rule (option A):** the league date of the start must be within the tournament's `startsOn`–`endsOn`
+  (`400 GAME_DATE_OUTSIDE_TOURNAMENT`); past dates are allowed, so a game can be recorded late. On an edit
+  it is checked only when the start changes; a reschedule always checks it.
+- **Open tournament only:** a `finished` or `cancelled` tournament answers `409 TOURNAMENT_CLOSED` to every
+  game write.
+- **Statuses:** a game starts `scheduled` and moves along `GAME_STATUS_TRANSITIONS`: `scheduled` →
+  `postponed` or `cancelled`, `postponed` → `scheduled` (reschedule) or `cancelled`, `cancelled` is final.
+  Postponing needs no date ([game status changes](#game-status-changes-d)).
+- **Reasons and history:** a change of the start, the venue or a team, and every status change, needs a
+  reason (1–300 characters) and adds `changeHistory` items ([editing games](#editing-games-d)). Changes of
+  the umpires or the scorer need no reason and add no history item.
+- **Conflicts:** only `scheduled` games count, with a gap of `GAME_MIN_GAP_MINUTES` (120, exactly 120
+  allowed): teams inside the tournament, venues and umpires across the league; the game itself is left
+  out on an edit ([scheduling conflicts](#scheduling-conflicts-d)).
+- **Concurrency:** the request of an edit or a status change carries the `revision` it read
+  (`409 GAME_REVISION_CONFLICT` otherwise). Every write locks the tournament, and the venue and umpires
+  whose slot it checks (internal `revision` counters), so concurrent writes conflict instead of both
+  committing.
+
+**Validation order** (each step stops at its error):
+
+1. Input shape (`400 VALIDATION_FAILED`, including a date that does not exist) and the umpire list
+   (`400 GAME_UMPIRES_INVALID`), before the transaction.
+2. The league (`404 ORGANIZATION_NOT_FOUND`), the tournament and its lock (`404 TOURNAMENT_NOT_FOUND`,
+   `409 TOURNAMENT_CLOSED`).
+3. On an edit or a status change: the game (`404 GAME_NOT_FOUND`), its revision
+   (`409 GAME_REVISION_CONFLICT`), then its status (`409 GAME_CANCELLED` on an edit,
+   `409 GAME_STATUS_TRANSITION_INVALID` on a status change) and the reason (`400 GAME_REASON_REQUIRED`, on
+   an edit only when the start, the venue or a team really changes).
+4. The pure rules: `400 GAME_TEAMS_SAME`, then `400 GAME_DATE_OUTSIDE_TOURNAMENT`.
+5. Both entries (`404 TEAM_ENTRY_NOT_FOUND`), the venue (`404 VENUE_NOT_FOUND`, `409 VENUE_INACTIVE`),
+   the umpires (`404 UMPIRE_NOT_FOUND`, `409 UMPIRE_INACTIVE`), the scorer (`409 GAME_SCORER_INVALID`).
+6. Double booking: `409 GAME_TEAM_BUSY`, then `409 GAME_VENUE_BUSY`, then `409 GAME_UMPIRE_BUSY`.
+7. The write and its audit entry (`game.created`, `game.updated` or `game.statusChanged`, field names
+   only).
+
 ## Scheduling conflicts [D]
 
 A new game is checked against the `scheduled` games only: a `postponed` or `cancelled` game never

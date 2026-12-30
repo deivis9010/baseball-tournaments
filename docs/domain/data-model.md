@@ -163,7 +163,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | Collection      | Main fields                                                                                                                                                                                                            |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `venues`        | name, address, location, active, revision (internal)                                                                                                                                                                   |
-| `umpires`       | name, active                                                                                                                                                                                                           |
+| `umpires`       | name, active, revision (internal)                                                                                                                                                                                      |
 | `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[umpireId], scorerId, status, revision, changeHistory, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
 | `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                                          |
 | `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
@@ -174,9 +174,10 @@ extraInningsThenCoin, maxExtraInnings}.
 
 - `venues.active`: a venue is deactivated, never deleted. An internal `revision` (never returned) locks a venue while a game is scheduled at it, so a concurrent deactivation conflicts instead of both committing.
 - `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
-- `games` (built in B3: `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`, `startsAt`,
-  `umpires`, `scorerId`, `status`, `revision`, `changeHistory`; the rest comes with the generator and the
-  capture). `scorerId` is optional: the account of an active `scorer` membership when assigned (a removed
+- `games` **[D] built in B3:** `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`,
+  `startsAt`, `umpires`, `scorerId`, `status`, `revision`, `changeHistory`. **Planned, left out of B3:**
+  `scheduleId`, `group`, `round` and `matchday` (with the schedule generator), `result`, `rosterDeadlineAt`,
+  `rosterReview` and `replaysGameId` (with the capture and the game decisions). `scorerId` is optional: the account of an active `scorer` membership when assigned (a removed
   membership leaves it in place, see [scorer assignment](rules.md#scorer-assignment-d)), returned as
   `scorer` only to the board and the super admin.
   `startsAt` is a UTC instant; the API returns it with `startDate`/`startTime` on the league's wall clock
@@ -185,10 +186,11 @@ extraInningsThenCoin, maxExtraInnings}.
   `startsOn`–`endsOn` (both required on a tournament); past dates are allowed. New: `revision` (starts at 1,
   returned, optimistic concurrency like `players.revision`) and `changeHistory`.
 - `games.changeHistory[]`: `{at, actorId, field, from, to, reason}`, one item per changed field of an
-  edit ([editing games](rules.md#editing-games-d)). `field` is `startsAt`, `venueId`, `homeEntryId` or
-  `awayEntryId`; `from` and `to` are strings: an ISO 8601 instant in UTC for `startsAt`, an id for the
-  others. All items of one request share `at` and `reason` (1–300 characters). `actorId` is stored and
-  never returned; the audit log entry (`game.updated`) only names the fields.
+  edit or status change ([editing games](rules.md#editing-games-d), [game status
+  changes](rules.md#game-status-changes-d)). `field` is `startsAt`, `venueId`, `homeEntryId`, `awayEntryId`
+  or `status`; `from` and `to` are strings: an ISO 8601 instant in UTC for `startsAt`, a game status for
+  `status`, an id for the others. All items of one request share `at` and `reason` (1–300 characters). `actorId` is stored and
+  never returned; the audit log entries (`game.updated`, `game.statusChanged`) only name the fields.
 - `games.umpires`: a plain list of 0 to 4 distinct umpire ids, no position (umpires rotate), in the order
   assigned ([umpire assignment](rules.md#umpire-assignment-d)). The API returns each with its name.
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
@@ -206,7 +208,7 @@ extraInningsThenCoin, maxExtraInnings}.
 
 ## Indexes that protect rules
 
-| Rule                            | Unique index                                                                |
+| Rule                            | Index (unique unless marked)                                                |
 | ------------------------------- | --------------------------------------------------------------------------- |
 | CURP unique in the league       | `playerIdentities {leagueId, curpHash}`, partial when `curpHash` exists     |
 | One team per tournament [D]     | `rosterEntries {leagueId, tournamentId, playerId}`, partial `active: true`  |
@@ -227,6 +229,8 @@ extraInningsThenCoin, maxExtraInnings}.
 | One season per year [D]         | `seasons {leagueId, year}`                                                  |
 | One identity per player         | `playerIdentities {playerId}`                                               |
 | No two games at a venue at once | `games {leagueId, venueId, startsAt}`, partial `status: scheduled`          |
+| Umpire not booked twice (read)  | `games {leagueId, umpires, startsAt}`, multikey, partial, **not unique**    |
+| Games of a tournament (read)    | `games {leagueId, tournamentId, startsAt, _id}`, **not unique**             |
 
 Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
 in start order; it also serves the "team busy" check (a range on `startsAt`, the entries filtered on it).
