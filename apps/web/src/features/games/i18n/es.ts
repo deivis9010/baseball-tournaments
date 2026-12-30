@@ -16,6 +16,7 @@ export const gamesEs = {
   away: 'Visitante',
   venue: 'Estadio: {name}',
   umpires: 'Árbitros: {names}',
+  scorer: 'Anotador: {name}',
   edit: 'Editar',
   editLabel: 'Editar {home} vs. {away}',
   badge: {
@@ -51,6 +52,12 @@ export const gamesEs = {
       'Opcional: hasta {max}, sin posiciones (se rotan). Solo aparecen los árbitros activos. Elegidos: {count} de {max}.',
     umpireInactive: 'Desactivado: puede quedarse en este partido',
     noUmpires: 'No hay árbitros activos. Crea o reactiva uno en Árbitros para asignarlo.',
+    scorer: 'Anotador',
+    noScorer: 'Sin anotador',
+    scorerOption: '{name} ({email})',
+    scorerStale: '{label}, ya no es anotador de la liga',
+    scorerHelp:
+      'Opcional: la cuenta que capturará el partido. Solo aparecen los anotadores activos de la liga; solo la directiva ve quién es.',
     notEnoughTeams: 'Hacen falta al menos dos equipos inscritos para programar un partido. Inscríbelos en Equipos.',
     noVenues: 'No hay estadios activos. Crea o reactiva uno en Estadios para programar un partido.',
     problems: {

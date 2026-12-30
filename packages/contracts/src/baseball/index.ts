@@ -168,6 +168,7 @@ export type {
 } from './tournaments.js';
 export { canTransition } from './transitions.js';
 export type { StatusTransitions, UpdateStatusRequest } from './transitions.js';
+export type { ScorerResponse } from './scorers.js';
 export { UMPIRE_LIMITS } from './umpires.js';
 export type { CreateUmpireRequest, UmpireResponse, UpdateUmpireRequest } from './umpires.js';
 export { VENUE_LIMITS } from './venues.js';

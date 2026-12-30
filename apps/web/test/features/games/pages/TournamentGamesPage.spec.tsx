@@ -2,6 +2,7 @@ import type {
   ChangeGameStatusRequest,
   CreateGameRequest,
   GameResponse,
+  ScorerResponse,
   UpdateGameRequest,
   TeamEntryResponse,
   TournamentResponse,
@@ -69,12 +70,17 @@ const umpiresApi = vi.hoisted(() => ({
     vi.fn<(client: unknown, leagueId: string, query: UmpirePageQuery) => Promise<PaginatedResponse<UmpireResponse>>>(),
 }));
 
+const scorersApi = vi.hoisted(() => ({
+  fetchScorers: vi.fn<(client: unknown, leagueId: string, signal?: AbortSignal) => Promise<ScorerResponse[]>>(),
+}));
+
 // The real routes and page, with the API calls replaced: no network.
 vi.mock('../../../../src/features/games/services/games-api', () => gamesApi);
 vi.mock('../../../../src/features/tournaments/services/tournaments-api', () => tournamentsApi);
 vi.mock('../../../../src/features/team-entries/services/team-entries-api', () => entriesApi);
 vi.mock('../../../../src/features/venues/services/venues-api', () => venuesApi);
 vi.mock('../../../../src/features/umpires/services/umpires-api', () => umpiresApi);
+vi.mock('../../../../src/features/scorers/services/scorers-api', () => scorersApi);
 
 const PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games`;
 
@@ -89,6 +95,13 @@ const BEARS = buildTeamEntry({
 const BALLPARK = buildVenue({ id: 'venue-1', name: 'Fake Ballpark' });
 const UMPIRE_UNO = buildUmpire({ id: 'umpire-1', name: 'Fake Umpire Uno' });
 const UMPIRE_DOS = buildUmpire({ id: 'umpire-2', name: 'Fake Umpire Dos' });
+const SCORER_UNO: ScorerResponse = {
+  userId: '665f1c2a9b1e8a00cccc0001',
+  displayName: 'Fake Scorer Uno',
+  email: 'scorer.uno@example.test',
+};
+/** A scorer without a display name: the select shows the email. */
+const SCORER_DOS: ScorerResponse = { userId: '665f1c2a9b1e8a00cccc0002', email: 'scorer.dos@example.test' };
 
 /** The active umpires the API lists (only active ones: the page asks for `filter: 'active'`). */
 let activeUmpires: UmpireResponse[];
@@ -106,6 +119,7 @@ function serve() {
   umpiresApi.fetchUmpirePage.mockImplementation((_client, _leagueId, { page }) =>
     Promise.resolve({ items: page === 1 ? [...activeUmpires] : [], total: activeUmpires.length, page, limit: 100 }),
   );
+  scorersApi.fetchScorers.mockResolvedValue([SCORER_UNO, SCORER_DOS]);
   gamesApi.createGame.mockImplementation((_client, _leagueId, _tournamentId, body) =>
     Promise.resolve(
       buildGame({
@@ -609,6 +623,157 @@ describe('tournament games page', () => {
       renderAppRoute(PATH, 'en', signedInAs('board'));
 
       expect(await screen.findByText('Umpires: Fake Umpire Uno')).toBeInTheDocument();
+    });
+  });
+
+  describe('scorers', () => {
+    function boardGame(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        venue: { id: BALLPARK.id, name: BALLPARK.name },
+        ...overrides,
+      });
+    }
+
+    async function openEdit(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: 'Editar Fake Lions vs. Fake Bears' }));
+      return screen.findByRole('heading', { level: 2, name: 'Editar partido' });
+    }
+
+    it.each(['scorer', 'manager'] as const)('never asks for the scorers as a %s', async (role) => {
+      games = [boardGame()];
+      renderAppRoute(PATH, 'es', signedInAs(role));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(scorersApi.fetchScorers).not.toHaveBeenCalled();
+      expect(screen.queryByText(/Anotador/)).not.toBeInTheDocument();
+    });
+
+    it('offers the board the league scorers by name and email, with "Sin anotador" chosen', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+
+      const select = screen.getByRole('combobox', { name: 'Anotador' });
+
+      expect(scorersApi.fetchScorers).toHaveBeenCalledWith(expect.anything(), FAKE_ORGANIZATION_ID, expect.anything());
+      expect(select).toHaveValue('');
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Sin anotador', 'Fake Scorer Uno (scorer.uno@example.test)', 'scorer.dos@example.test']);
+      expect(select).toHaveAccessibleDescription(/Solo aparecen los anotadores activos de la liga/);
+    });
+
+    it('sends the chosen scorer with the new game and shows it in the list', async () => {
+      gamesApi.createGame.mockImplementation(() => Promise.resolve(boardGame({ id: 'game-new', scorer: SCORER_UNO })));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      await screen.findByText('Se programó el partido Fake Lions vs. Fake Bears.');
+      expect(gamesApi.createGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        expect.objectContaining({ scorerId: SCORER_UNO.userId }),
+      );
+      expect(screen.getByText('Anotador: Fake Scorer Uno')).toBeInTheDocument();
+    });
+
+    it('sends no scorer with a new game left without one', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      await screen.findByText('Se programó el partido Fake Lions vs. Fake Bears.');
+      expect(gamesApi.createGame.mock.calls[0]?.[3]).not.toHaveProperty('scorerId');
+    });
+
+    it('removes the scorer of a game with a null and no reason', async () => {
+      games = [boardGame({ scorer: SCORER_UNO })];
+      gamesApi.updateGame.mockImplementation(() => Promise.resolve(boardGame({ revision: 2 })));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Anotador' }), 'Sin anotador');
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await screen.findByText('Se guardaron los cambios del partido Fake Lions vs. Fake Bears.');
+      expect(gamesApi.updateGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 1, scorerId: null },
+      );
+      expect(screen.queryByText(/Anotador: /)).not.toBeInTheDocument();
+    });
+
+    it('keeps a game scorer who is no longer a scorer, marked, among the options', async () => {
+      const former = {
+        userId: '665f1c2a9b1e8a00cccc0009',
+        displayName: 'Fake Scorer Viejo',
+        email: 'viejo@example.test',
+      };
+      games = [boardGame({ scorer: former })];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+
+      const select = screen.getByRole('combobox', { name: 'Anotador' });
+
+      expect(select).toHaveValue(former.userId);
+      expect(
+        within(select).getByRole('option', {
+          name: 'Fake Scorer Viejo (viejo@example.test), ya no es anotador de la liga',
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it('shows a scorer only when the API sends it, as it does for the board', async () => {
+      games = [boardGame({ scorer: SCORER_UNO })];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      const item = within(await screen.findByRole('list', { name: '7 de marzo de 2027' })).getByRole('listitem');
+
+      expect(item).toHaveTextContent('Anotador: Fake Scorer Uno');
+    });
+
+    it('shows the text of GAME_SCORER_INVALID and keeps the form open', async () => {
+      gamesApi.createGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_SCORER_INVALID' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/no es anotadora activa de la liga/);
+      expect(screen.getByRole('button', { name: 'Programar partido' })).toBeEnabled();
+    });
+
+    it('shows the scorer field in English', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'en', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'New game' }));
+
+      const select = screen.getByRole('combobox', { name: 'Scorer' });
+
+      expect(within(select).getByRole('option', { name: 'No scorer' })).toBeInTheDocument();
     });
   });
 

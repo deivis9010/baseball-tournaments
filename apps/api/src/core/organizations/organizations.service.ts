@@ -28,8 +28,11 @@ import type {
   DelegatedMembershipInput,
   DelegatedMembershipRecord,
   MembershipRecord,
+  MembershipAccountRecord,
   MembershipWithAccountRecord,
   OrganizationRecord,
+  PublicAccountRecord,
+  RoleMemberRecord,
   UpdateOrganizationInput,
 } from './organizations.types';
 
@@ -38,6 +41,12 @@ export const MEMBERSHIP_ROLE_FIELD = 'role';
 
 /** Fields a PATCH may change, in the order `changedFields` lists them. */
 const UPDATABLE_ORGANIZATION_FIELDS = ['name', 'slug'] as const satisfies readonly (keyof UpdateOrganizationInput)[];
+
+/**
+ * The most memberships of one role `listMembershipsOfRole` reads: a bound on an unpaged list. A league has
+ * a handful of scorers; a role with more members needs a paged list instead.
+ */
+export const ROLE_MEMBERS_LIMIT = 500;
 
 /** `entityType` of the audit log entries this service writes. */
 export const ORGANIZATION_ENTITY_TYPE = 'organization';
@@ -368,6 +377,52 @@ export class OrganizationsService {
   }
 
   /**
+   * Whether `userId` holds a membership of `role` (any scope) in `organizationId` and its account is
+   * active, for a domain write that names a member (for example the scorer of a game), inside the
+   * caller's transaction. The role is opaque. A missing or deactivated account, or a membership of
+   * another organization or role, is `false`; the caller decides the error.
+   */
+  async hasActiveMembership(
+    organizationId: string,
+    userId: string,
+    role: string,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    if (!(await this.memberships.existsWithRole(organizationId, userId, role, session))) return false;
+    const user = await this.users.findById(userId, session);
+    return user?.status === USER_STATUSES.ACTIVE;
+  }
+
+  /**
+   * The active accounts holding a membership of `role` (any scope) in `organizationId`, each once, sorted
+   * by display name (accounts without one after the others), then by email, so the order is stable. At
+   * most `ROLE_MEMBERS_LIMIT` memberships are read. Two queries; the domain checks that the organization
+   * exists first. Only the public fields of each account (`withAccount`'s), never the membership itself.
+   */
+  async listMembershipsOfRole(organizationId: string, role: string): Promise<RoleMemberRecord[]> {
+    const memberships = await this.memberships.findByOrganizationAndRole(organizationId, role, ROLE_MEMBERS_LIMIT);
+    const accounts = await this.findAccounts([...new Set(memberships.map(({ userId }) => userId))]);
+    return accounts
+      .filter(({ active }) => active)
+      .map(({ id, email, displayName }) => ({
+        userId: id,
+        email,
+        ...(displayName === undefined ? {} : { displayName }),
+      }))
+      .sort(byNameThenEmail);
+  }
+
+  /**
+   * The public fields (email, display name, active) of the accounts among `userIds`, in no particular
+   * order; an unknown id is left out. For a domain document that references an account (the scorer of
+   * a game), so the domain never reads the users collection itself.
+   */
+  async findAccounts(userIds: readonly string[], session?: ClientSession): Promise<PublicAccountRecord[]> {
+    const users = await this.users.findByIds(userIds, session);
+    return users.map((user) => ({ id: user.id, ...publicAccountOf(user) }));
+  }
+
+  /**
    * A page of memberships with their accounts, read in one more query by the page's account ids. A
    * membership whose account is missing fails the whole page (see `withAccount`): skipping it would
    * make the items disagree with `total`.
@@ -419,14 +474,27 @@ function userNotFound(): AppError {
  */
 function withAccount(membership: MembershipRecord, user: UserRecord | undefined): MembershipWithAccountRecord {
   if (user === undefined) throw new Error('A membership points to a missing account');
+  return { ...membership, account: publicAccountOf(user) };
+}
+
+/** The fields of an account a membership list may show: email, display name, active. */
+function publicAccountOf(user: UserRecord): MembershipAccountRecord {
   return {
-    ...membership,
-    account: {
-      email: user.email,
-      ...(user.displayName === undefined ? {} : { displayName: user.displayName }),
-      active: user.status === USER_STATUSES.ACTIVE,
-    },
+    email: user.email,
+    ...(user.displayName === undefined ? {} : { displayName: user.displayName }),
+    active: user.status === USER_STATUSES.ACTIVE,
   };
+}
+
+/** By display name (accounts without one last), then by email; base letters, case ignored. */
+function byNameThenEmail(a: RoleMemberRecord, b: RoleMemberRecord): number {
+  if (a.displayName !== b.displayName) {
+    if (a.displayName === undefined) return 1;
+    if (b.displayName === undefined) return -1;
+    const byName = a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' });
+    if (byName !== 0) return byName;
+  }
+  return a.email.localeCompare(b.email);
 }
 
 /**

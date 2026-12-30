@@ -18,6 +18,7 @@ export const gamesEn: GamesMessages = {
   away: 'Away',
   venue: 'Venue: {name}',
   umpires: 'Umpires: {names}',
+  scorer: 'Scorer: {name}',
   edit: 'Edit',
   editLabel: 'Edit {home} vs. {away}',
   badge: {
@@ -53,6 +54,12 @@ export const gamesEn: GamesMessages = {
       'Optional: up to {max}, without positions (they rotate). Only active umpires appear. Chosen: {count} of {max}.',
     umpireInactive: 'Deactivated: may stay on this game',
     noUmpires: 'There are no active umpires. Create or reactivate one in Umpires to assign it.',
+    scorer: 'Scorer',
+    noScorer: 'No scorer',
+    scorerOption: '{name} ({email})',
+    scorerStale: '{label}, no longer a scorer of the league',
+    scorerHelp:
+      'Optional: the account that will record the game. Only active scorers of the league appear; only the board sees who it is.',
     notEnoughTeams: 'At least two registered teams are needed to schedule a game. Register them in Teams.',
     noVenues: 'There are no active venues. Create or reactivate one in Venues to schedule a game.',
     problems: {

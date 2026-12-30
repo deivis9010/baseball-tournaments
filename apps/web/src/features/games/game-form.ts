@@ -19,8 +19,8 @@ import type { Locale, TranslateFunction } from '../../core/i18n/types';
 
 /**
  * Values of the game form, as typed: ids from the selects, `YYYY-MM-DD` and `HH:mm` from the inputs, the
- * chosen umpires in the order they were chosen (no position: umpires rotate), and the reason of an edit
- * (the new game form has no reason field and leaves it empty).
+ * chosen umpires in the order they were chosen (no position: umpires rotate), the scorer's account id
+ * (empty for none) and the reason of an edit (the new game form has no reason field and leaves it empty).
  */
 export interface GameFormValues {
   readonly homeEntryId: string;
@@ -29,6 +29,7 @@ export interface GameFormValues {
   readonly startTime: string;
   readonly venueId: string;
   readonly umpireIds: readonly string[];
+  readonly scorerId: string;
   readonly reason: string;
 }
 
@@ -39,6 +40,7 @@ export const EMPTY_GAME_FORM: GameFormValues = {
   startTime: '',
   venueId: '',
   umpireIds: [],
+  scorerId: '',
   reason: '',
 };
 
@@ -61,6 +63,11 @@ export function gameUmpiresChanged(game: GameResponse, values: GameFormValues): 
   return values.umpireIds.length !== stored.size || values.umpireIds.some((id) => !stored.has(id));
 }
 
+/** Whether the scorer of the values differs from the game's (none on both sides is no change). */
+export function gameScorerChanged(game: GameResponse, values: GameFormValues): boolean {
+  return values.scorerId !== (game.scorer?.userId ?? '');
+}
+
 /** The edit form of `game`, prefilled with its values and an empty reason. */
 export function gameFormValuesOf(game: GameResponse): GameFormValues {
   return {
@@ -70,6 +77,7 @@ export function gameFormValuesOf(game: GameResponse): GameFormValues {
     startTime: game.startTime,
     venueId: game.venue.id,
     umpireIds: game.umpires.map(({ id }) => id),
+    scorerId: game.scorer?.userId ?? '',
     reason: '',
   };
 }
@@ -81,7 +89,7 @@ function startChanged(game: GameResponse, values: GameFormValues): boolean {
 
 /**
  * Whether the values change a field whose change needs a reason: the start, the venue or a team (not
- * the umpires). The API decides the same on its side (and is the authority).
+ * the umpires or the scorer). The API decides the same on its side (and is the authority).
  */
 export function gameScheduleChanged(game: GameResponse, values: GameFormValues): boolean {
   return (
@@ -92,8 +100,11 @@ export function gameScheduleChanged(game: GameResponse, values: GameFormValues):
   );
 }
 
-/** The fields that can have a problem: the umpire picker cannot (it never allows a repeat or a fifth one). */
-export type GameFormField = Exclude<keyof GameFormValues, 'umpireIds'>;
+/**
+ * The fields that can have a problem: the umpire picker cannot (it never allows a repeat or a fifth one),
+ * nor the optional scorer select (it only offers the league's scorers, or none).
+ */
+export type GameFormField = Exclude<keyof GameFormValues, 'umpireIds' | 'scorerId'>;
 
 /** What is wrong with each field, as the form shows it next to the field. */
 export interface GameFormProblems {
@@ -165,7 +176,7 @@ export function hasGameProblems(problems: GameFormProblems): boolean {
 
 /**
  * Body of the create request: the values as they are (the selects and inputs give the API's formats),
- * and the umpires only when some were chosen.
+ * the umpires only when some were chosen and the scorer only when one was chosen.
  */
 export function toCreateGameRequest(values: GameFormValues): CreateGameRequest {
   return {
@@ -175,19 +186,21 @@ export function toCreateGameRequest(values: GameFormValues): CreateGameRequest {
     startTime: values.startTime,
     venueId: values.venueId,
     ...(values.umpireIds.length === 0 ? {} : { umpireIds: values.umpireIds }),
+    ...(values.scorerId === '' ? {} : { scorerId: values.scorerId }),
   };
 }
 
 /**
  * Body of the edit request of `game`: its revision, only the fields that change (the date and the time
- * together when either changes, as the API requires; the whole umpire list when the umpires change) and,
- * when the schedule changes, the trimmed reason. `undefined` when nothing changes: there is nothing to
+ * together when either changes, as the API requires; the whole umpire list when the umpires change; the
+ * scorer when it changes, `null` to remove it) and, when the schedule changes, the trimmed reason. `undefined` when nothing changes: there is nothing to
  * send.
  */
 export function toUpdateGameRequest(game: GameResponse, values: GameFormValues): UpdateGameRequest | undefined {
   const scheduleChanged = gameScheduleChanged(game, values);
   const umpiresChanged = gameUmpiresChanged(game, values);
-  if (!scheduleChanged && !umpiresChanged) return undefined;
+  const scorerChanged = gameScorerChanged(game, values);
+  if (!scheduleChanged && !umpiresChanged && !scorerChanged) return undefined;
   return {
     revision: game.revision,
     ...(startChanged(game, values) ? { startDate: values.startDate, startTime: values.startTime } : {}),
@@ -195,6 +208,7 @@ export function toUpdateGameRequest(game: GameResponse, values: GameFormValues):
     ...(values.homeEntryId === game.home.entryId ? {} : { homeEntryId: values.homeEntryId }),
     ...(values.awayEntryId === game.away.entryId ? {} : { awayEntryId: values.awayEntryId }),
     ...(umpiresChanged ? { umpireIds: values.umpireIds } : {}),
+    ...(scorerChanged ? { scorerId: values.scorerId === '' ? null : values.scorerId } : {}),
     ...(scheduleChanged ? { reason: values.reason.trim() } : {}),
   };
 }

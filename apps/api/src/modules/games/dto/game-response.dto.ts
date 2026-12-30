@@ -9,8 +9,9 @@ import {
   type GameUmpire,
   type GameVenue,
   leagueDateTimeOf,
+  type ScorerResponse,
 } from '@baseball-tournaments/contracts/baseball';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TeamEntryTeamDto } from '../../team-entries/dto/team-entry-response.dto';
 import type { GameChangeRecord, GameSideView, GameView } from '../games.types';
 
@@ -51,6 +52,18 @@ export class GameUmpireDto implements GameUmpire {
 
   @ApiProperty({ example: 'Fake Umpire Uno' })
   readonly name!: string;
+}
+
+/** OpenAPI description of `ScorerResponse`: the account of a scorer, for the board only. */
+export class ScorerDto implements ScorerResponse {
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a83' })
+  readonly userId!: string;
+
+  @ApiPropertyOptional({ example: 'Fake Scorer Uno' })
+  readonly displayName?: string;
+
+  @ApiProperty({ example: 'fake.scorer@example.test' })
+  readonly email!: string;
 }
 
 /** OpenAPI description of `GameSide`: the team entry and its team. */
@@ -103,6 +116,14 @@ export class GameResponseDto implements GameResponse {
   })
   readonly umpires!: GameUmpireDto[];
 
+  @ApiPropertyOptional({
+    type: ScorerDto,
+    description:
+      'The assigned scorer, only for the board and a super admin; absent for other members and when none ' +
+      'is assigned. A scorer whose membership was removed later stays until the board changes it.',
+  })
+  readonly scorer?: ScorerDto;
+
   @ApiProperty({
     type: [GameChangeDto],
     description: 'Changes of the start, venue and teams, oldest first; the items of one edit share `at`.',
@@ -143,8 +164,16 @@ function toGameChange(change: GameChangeRecord): GameChange {
   };
 }
 
-/** Builds the response field by field, so a field added to the view is not exposed by accident. */
-export function toGameResponse(view: GameView): GameResponse {
+/** Who reads the response: only the board (organization admin) and a super admin see the scorer. */
+export interface GameResponseAudience {
+  readonly seesScorer: boolean;
+}
+
+/**
+ * Builds the response field by field, so a field added to the view is not exposed by accident. The
+ * scorer (an account with its email) is only in the response of an audience that `seesScorer`.
+ */
+export function toGameResponse(view: GameView, audience: GameResponseAudience): GameResponse {
   const { date, time } = leagueDateTimeOf(view.startsAt);
   return {
     id: view.id,
@@ -159,6 +188,15 @@ export function toGameResponse(view: GameView): GameResponse {
     home: toGameSide(view.home),
     away: toGameSide(view.away),
     umpires: view.umpires.map((umpire) => ({ id: umpire.id, name: umpire.name })),
+    ...(audience.seesScorer && view.scorer !== undefined
+      ? {
+          scorer: {
+            userId: view.scorer.userId,
+            ...(view.scorer.displayName === undefined ? {} : { displayName: view.scorer.displayName }),
+            email: view.scorer.email,
+          },
+        }
+      : {}),
     changeHistory: view.changeHistory.map(toGameChange),
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),

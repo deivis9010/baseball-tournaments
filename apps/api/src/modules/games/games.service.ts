@@ -3,6 +3,7 @@ import {
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
+  LEAGUE_ROLES,
   type GameUmpireConflictDetails,
   isValidGameUmpireList,
   leagueDateTimeOf,
@@ -20,6 +21,8 @@ import type { DomainAuditAction } from '../../core/audit-log/audit-actions';
 import { type AuditContext, auditContextFields } from '../../core/audit-log/audit-actor';
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
 import { TransactionRunner } from '../../core/database/transaction-runner';
+import { OrganizationsService } from '../../core/organizations/organizations.service';
+import type { PublicAccountRecord } from '../../core/organizations/organizations.types';
 import { BASEBALL_AUDIT_ACTIONS } from '../league/baseball-audit-actions';
 import { BASEBALL_ERRORS } from '../league/baseball-errors';
 import { LeagueContextService } from '../league/league-context.service';
@@ -53,6 +56,7 @@ import type {
   GameListFilter,
   GameRecord,
   GameSchedule,
+  GameScorerView,
   GameUmpireConflict,
   GameUpdateData,
   GameView,
@@ -62,8 +66,12 @@ import type {
 /** `entityType` of the audit log entries this service writes. */
 export const GAME_ENTITY_TYPE = 'game';
 
-/** The `changedFields` name of an edit of the umpires (the stored field), after the schedule fields. */
+/**
+ * The `changedFields` names of the edits kept out of the history (the stored fields), listed after the
+ * schedule fields in this order.
+ */
 const UMPIRES_FIELD = 'umpires';
+const SCORER_FIELD = 'scorerId';
 
 /** Fields a new game stores, in the order `changedFields` lists them. */
 const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId', 'startsAt', 'status'] as const;
@@ -95,7 +103,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    `lockActiveUmpire` on each umpire, in id order (every writer takes the locks in the same order):
  *    404 UMPIRE_NOT_FOUND (also another league's), 409 UMPIRE_INACTIVE. The umpire's `revision` grows,
  *    so two writes that put the same umpire in overlapping games of any tournament conflict instead of
- *    both committing (the write skew the window query alone cannot stop).
+ *    both committing (the write skew the window query alone cannot stop). Then the scorer, when one is
+ *    sent: an active account with a `scorer` membership of the league (`hasActiveMembership`), otherwise
+ *    409 GAME_SCORER_INVALID. Not locked (see `assertScorer`).
  * 6. Double booking (`docs/domain/rules.md`, scheduling conflicts), only against `scheduled` games and
  *    within `GAME_MIN_GAP_MINUTES` of the start (`gameConflictWindow`): first the teams, then the venue,
  *    because a team clash is inside the tournament the board is editing (the more direct fix), and a venue
@@ -105,7 +115,8 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    clashing `gameId` and its `tournamentId`. Then 409 GAME_UMPIRE_BUSY: one of the umpires has a
  *    `scheduled` game of the league, in any tournament (serialized by the umpire locks), with the
  *    clashing game, its tournament and the `umpireId`.
- * 7. Insert, then `game.created` with field names only. The partial unique `{leagueId, venueId, startsAt}`
+ * 7. Insert, then `game.created` with field names only (`umpires` and then `scorerId` after the stored
+ *    fields when the game has them). The partial unique `{leagueId, venueId, startsAt}`
  *    index is the last barrier of the venue rule: its duplicate key → 409 GAME_VENUE_BUSY without
  *    `details` (the failed write aborts the transaction, so the clashing game cannot be read in it).
  *
@@ -138,6 +149,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    Then the umpire locks, in id order: `lockActiveUmpire` on each newly added umpire (404
  *    UMPIRE_NOT_FOUND, 409 UMPIRE_INACTIVE), and, on a `scheduled` game whose start moves, `lockUmpire`
  *    on each kept one (no `active` check: an umpire deactivated after it was assigned may stay).
+ *    Then a new or changed scorer (409 GAME_SCORER_INVALID); `null` removes it, an unchanged one is not
+ *    checked again. Like the umpires it needs no reason and adds no history item; `scorerId` joins
+ *    `changedFields` after `umpires`.
  * 10. Double booking of the resulting game, without the game itself, only when it is `scheduled` (a
  *    postponed game holds no slot): the teams when a team or the start changes (409 GAME_TEAM_BUSY), then
  *    the venue when the venue or the start changes (409 GAME_VENUE_BUSY), then the umpires (409
@@ -178,6 +192,7 @@ export class GamesService {
     private readonly entries: TeamEntriesService,
     private readonly venues: VenuesService,
     private readonly umpires: UmpiresService,
+    private readonly organizations: OrganizationsService,
     private readonly auditLog: AuditLogService,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock,
@@ -208,6 +223,8 @@ export class GamesService {
       if (home === undefined || away === undefined) throw teamEntryNotFound();
       const venue = await this.venues.lockActiveVenue(leagueId, input.venueId, session);
       const umpires = await this.lockUmpires(leagueId, { added: umpireIds, kept: [] }, session);
+      const scorerId = input.scorerId ?? undefined;
+      if (scorerId !== undefined) await this.assertScorer(leagueId, scorerId, session);
       // The stored ids (lowercase), not the body's spelling.
       const data: CreateGameData = {
         leagueId,
@@ -217,6 +234,7 @@ export class GamesService {
         venueId: venue.id,
         startsAt,
         umpireIds,
+        ...(scorerId === undefined ? {} : { scorerId }),
       };
       await this.assertNoConflict(data, session, allConflicts(umpireIds));
       const created = await this.repository.create(data, session).catch(toVenueBusy);
@@ -227,11 +245,15 @@ export class GamesService {
           organizationId: leagueId,
           entityType: GAME_ENTITY_TYPE,
           entityId: created.id,
-          changedFields: CREATED_FIELDS,
+          changedFields: [
+            ...CREATED_FIELDS,
+            ...(umpireIds.length > 0 ? [UMPIRES_FIELD] : []),
+            ...(scorerId === undefined ? [] : [SCORER_FIELD]),
+          ],
         },
         session,
       );
-      return viewOf(created, home, away, venue, umpires);
+      return viewOf(created, home, away, venue, umpires, await this.accountsOf([scorerId], session));
     });
   }
 
@@ -263,8 +285,13 @@ export class GamesService {
       });
       const drafts = diffGameSchedule(current, next);
       const umpires = diffGameUmpires(current.umpireIds, umpireIds ?? current.umpireIds);
-      if (drafts.length === 0 && !umpires.changed) return this.viewOne(leagueId, tournament.id, current);
-      // Only the schedule needs a reason; a change of the umpires alone is audited, not kept in the history.
+      const nextScorerId = input.scorerId === undefined ? current.scorerId : (input.scorerId ?? undefined);
+      const scorerChanged = nextScorerId !== current.scorerId;
+      if (drafts.length === 0 && !umpires.changed && !scorerChanged) {
+        return this.viewOne(leagueId, tournament.id, current);
+      }
+      // Only the schedule needs a reason; a change of the umpires or the scorer alone is audited, not kept
+      // in the history.
       const reason = drafts.length === 0 ? undefined : requiredReason(input.reason);
       // The date rule applies to what moves: a game left outside a shortened tournament keeps its date
       // while only its venue or teams change.
@@ -277,6 +304,9 @@ export class GamesService {
       const checksAllUmpires = scheduled && changesStart(drafts);
       await this.lockUmpires(leagueId, { added: umpires.added, kept: checksAllUmpires ? umpires.kept : [] }, session);
       const nextUmpireIds = storedOrder(current.umpireIds, umpires);
+      // A rule applies to what changes: only a new scorer is checked; an unchanged one stays even if its
+      // membership was removed since.
+      if (scorerChanged && nextScorerId !== undefined) await this.assertScorer(leagueId, nextScorerId, session);
       if (scheduled) {
         await this.assertNoConflict(
           { leagueId, tournamentId: tournament.id, ...next, umpireIds: nextUmpireIds },
@@ -291,9 +321,13 @@ export class GamesService {
       }
       return this.commitChange({
         current,
-        write: umpires.changed ? { ...next, umpireIds: nextUmpireIds } : next,
+        write: {
+          ...next,
+          ...(umpires.changed ? { umpireIds: nextUmpireIds } : {}),
+          ...(scorerChanged ? { scorerId: nextScorerId ?? null } : {}),
+        },
         drafts,
-        umpiresChanged: umpires.changed,
+        otherFields: [...(umpires.changed ? [UMPIRES_FIELD] : []), ...(scorerChanged ? [SCORER_FIELD] : [])],
         reason,
         actorId,
         context,
@@ -334,7 +368,7 @@ export class GamesService {
           current,
           write: { ...current, status: input.status },
           drafts: [status],
-          umpiresChanged: false,
+          otherFields: [],
           reason,
           actorId,
           context,
@@ -360,7 +394,7 @@ export class GamesService {
         current,
         write: { ...next, status: input.status },
         drafts: [status, ...diffGameSchedule(current, next)],
-        umpiresChanged: false,
+        otherFields: [],
         reason,
         actorId,
         context,
@@ -450,14 +484,18 @@ export class GamesService {
         organizationId: current.leagueId,
         entityType: GAME_ENTITY_TYPE,
         entityId: updated.id,
-        changedFields: [...change.drafts.map(({ field }) => field), ...(change.umpiresChanged ? [UMPIRES_FIELD] : [])],
+        changedFields: [...change.drafts.map(({ field }) => field), ...change.otherFields],
         ...(change.audit.reason === undefined ? {} : { reason: change.audit.reason }),
       },
       session,
     );
     const { home, away, lockedVenue } = change.sides;
     const venue = lockedVenue ?? (await this.venues.findByIds(current.leagueId, [updated.venueId]))[0];
-    return viewOf(updated, home, away, venue, await this.umpiresOf(current.leagueId, updated.umpireIds, session));
+    const [umpires, accounts] = await Promise.all([
+      this.umpiresOf(current.leagueId, updated.umpireIds, session),
+      this.accountsOf([updated.scorerId], session),
+    ]);
+    return viewOf(updated, home, away, venue, umpires, accounts);
   }
 
   /**
@@ -539,6 +577,27 @@ export class GamesService {
     }
   }
 
+  /**
+   * The scorer must be an active account with a `scorer` membership of the league (any other member, an
+   * account of another league, a removed membership, a deactivated or unknown account) → 409
+   * GAME_SCORER_INVALID. Not locked: a membership removed right after the check leaves a stale scorer,
+   * which the rules already tolerate (it stays until the board changes it; the capture checks again).
+   */
+  private async assertScorer(leagueId: string, scorerId: string, session: ClientSession): Promise<void> {
+    if (!(await this.organizations.hasActiveMembership(leagueId, scorerId, LEAGUE_ROLES.SCORER, session))) {
+      throw new AppError(BASEBALL_ERRORS.GAME_SCORER_INVALID, HttpStatus.CONFLICT);
+    }
+  }
+
+  /** The accounts of the scorers among `ids` (absent ones skipped), active or not; no query for none. */
+  private async accountsOf(
+    ids: readonly (string | undefined)[],
+    session?: ClientSession,
+  ): Promise<PublicAccountRecord[]> {
+    const present = [...new Set(ids.filter((id): id is string => id !== undefined))];
+    return present.length === 0 ? [] : this.organizations.findAccounts(present, session);
+  }
+
   /** The umpires of the league among `ids`, active or not; no query for none. */
   private async umpiresOf(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<UmpireRecord[]> {
     return ids.length === 0 ? [] : this.umpires.findByIds(leagueId, ids, session);
@@ -550,7 +609,7 @@ export class GamesService {
     games: readonly GameRecord[],
   ): Promise<GameView[]> {
     if (games.length === 0) return [];
-    const [sides, venues, umpires] = await Promise.all([
+    const [sides, venues, umpires, accounts] = await Promise.all([
       this.entries.findViews(
         leagueId,
         tournamentId,
@@ -558,6 +617,7 @@ export class GamesService {
       ),
       this.venues.findByIds(leagueId, [...new Set(games.map(({ venueId }) => venueId))]),
       this.umpiresOf(leagueId, [...new Set(games.flatMap(({ umpireIds }) => umpireIds))]),
+      this.accountsOf(games.map(({ scorerId }) => scorerId)),
     ]);
     const sideById = new Map(sides.map((side) => [side.id, side]));
     const venueById = new Map(venues.map((venue) => [venue.id, venue]));
@@ -568,14 +628,16 @@ export class GamesService {
         sideById.get(game.awayEntryId),
         venueById.get(game.venueId),
         umpires,
+        accounts,
       ),
     );
   }
 }
 
 /**
- * The game with its teams, venue and umpires (in the stored order, looked up in `umpires`, which may
- * hold more). Entries, venues and umpires are never deleted and the game was written with ones of the
+ * The game with its teams, venue, umpires (in the stored order, looked up in `umpires`, which may hold
+ * more) and the account of its scorer (looked up in `accounts`). Entries, venues, umpires and accounts
+ * are never deleted and the game was written with ones of the
  * same league and tournament, so a missing one is a broken invariant (500), not a client error.
  */
 function viewOf(
@@ -584,6 +646,7 @@ function viewOf(
   away: TeamEntryView | undefined,
   venue: VenueRecord | undefined,
   umpires: readonly UmpireRecord[],
+  accounts: readonly PublicAccountRecord[],
 ): GameView {
   if (home === undefined || away === undefined) throw new Error('A game points to a missing team entry');
   if (venue === undefined) throw new Error('A game points to a missing venue');
@@ -598,6 +661,18 @@ function viewOf(
       if (umpire === undefined) throw new Error('A game points to a missing umpire');
       return { id: umpire.id, name: umpire.name };
     }),
+    ...(game.scorerId === undefined ? {} : { scorer: scorerOf(game.scorerId, accounts) }),
+  };
+}
+
+/** The scorer's account among `accounts`; a missing one is a broken invariant (accounts are never deleted). */
+function scorerOf(scorerId: string, accounts: readonly PublicAccountRecord[]): GameScorerView {
+  const account = accounts.find(({ id }) => id === scorerId);
+  if (account === undefined) throw new Error('A game points to a missing scorer account');
+  return {
+    userId: account.id,
+    email: account.email,
+    ...(account.displayName === undefined ? {} : { displayName: account.displayName }),
   };
 }
 
@@ -606,8 +681,8 @@ interface PendingChange {
   readonly current: GameRecord;
   readonly write: GameUpdateData;
   readonly drafts: readonly GameChangeDraft[];
-  /** Whether the umpire list changes: `umpires` joins `changedFields`, with no history item. */
-  readonly umpiresChanged: boolean;
+  /** The fields that change without a history item (`umpires`, `scorerId`), for `changedFields`. */
+  readonly otherFields: readonly string[];
   /** The reason of the history items; absent only when no schedule field changes (`drafts` is empty). */
   readonly reason: string | undefined;
   readonly actorId: string;

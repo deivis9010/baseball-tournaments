@@ -1,5 +1,5 @@
 import type { GameResponse } from '@baseball-tournaments/contracts/baseball';
-import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
+import { type PaginatedResponse, PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
 import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,9 +19,10 @@ import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { OrganizationAdmin, OrganizationMember } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
+import { OrganizationRoles } from '../../core/organizations/organization-roles';
 import { ChangeGameStatusDto, toChangeGameStatusInput } from './dto/change-game-status.dto';
 import { CreateGameDto, toCreateGameInput } from './dto/create-game.dto';
-import { GameResponseDto, toGameResponse } from './dto/game-response.dto';
+import { type GameResponseAudience, GameResponseDto, toGameResponse } from './dto/game-response.dto';
 import { ListGamesQueryDto, toGameListFilter } from './dto/list-games-query.dto';
 import { toUpdateGameInput, UpdateGameDto } from './dto/update-game.dto';
 import { GamesService } from './games.service';
@@ -41,6 +42,10 @@ const WRITE_FORBIDDEN = 'FORBIDDEN: no admin role in this organization. PASSWORD
  * HTTP only: it maps the DTO to the service input, passes the caller as the audit actor and maps views
  * to responses. Members read (`@OrganizationMember()`), including the history of changes; the board
  * schedules and edits (`@OrganizationAdmin()`); a super admin passes both. The service filters every query by the route's organization and tournament.
+ *
+ * Redaction: the scorer of a game (an account with its email) is only in the responses of a caller who
+ * passes `@OrganizationAdmin()` for this league (an admin role here, or a super admin), on every route,
+ * reads included; any other member, the scorer included, gets the game without it.
  */
 @ApiTags('games')
 @ApiBearerAuth()
@@ -49,7 +54,20 @@ const WRITE_FORBIDDEN = 'FORBIDDEN: no admin role in this organization. PASSWORD
 @ApiUnauthorizedResponse({ description: UNAUTHENTICATED })
 @Controller(GAMES_ROUTE)
 export class GamesController {
-  constructor(private readonly games: GamesService) {}
+  constructor(
+    private readonly games: GamesService,
+    private readonly roles: OrganizationRoles,
+  ) {}
+
+  /** Whether `user` sees the scorer: the same test as `@OrganizationAdmin()` on this league. */
+  private audienceOf(user: AuthenticatedUser, organizationId: string): GameResponseAudience {
+    const seesScorer =
+      user.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN) ||
+      user.memberships.some(
+        ({ organizationId: memberOf, role }) => memberOf === organizationId && this.roles.isAdminRole(role),
+      );
+    return { seesScorer };
+  }
 
   @Post()
   @OrganizationAdmin()
@@ -72,7 +90,8 @@ export class GamesController {
       'GAME_TEAM_BUSY: either team plays another scheduled game of the tournament less than ' +
       'GAME_MIN_GAP_MINUTES (120) away. GAME_VENUE_BUSY: the venue has another scheduled game of the league ' +
       'that close. Both send `details.gameId` and `details.tournamentId` of the clashing game; ' +
-      'GAME_VENUE_BUSY from the unique index of the same venue and start sends no `details`.',
+      'GAME_VENUE_BUSY from the unique index of the same venue and start sends no `details`. ' +
+      'GAME_SCORER_INVALID: `scorerId` is not an active account with a scorer membership of the league.',
   })
   async create(
     @CurrentOrganizationId() organizationId: string,
@@ -87,7 +106,7 @@ export class GamesController {
       toCreateGameInput(dto),
       auditContextOf(user, req),
     );
-    return toGameResponse(created);
+    return toGameResponse(created, this.audienceOf(user, organizationId));
   }
 
   @Get()
@@ -98,6 +117,7 @@ export class GamesController {
   @ApiNotFoundResponse({ description: TOURNAMENT_NOT_FOUND })
   async findPage(
     @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
     @Query() query: ListGamesQueryDto,
   ): Promise<PaginatedResponse<GameResponse>> {
@@ -105,7 +125,8 @@ export class GamesController {
       page: query.page,
       limit: query.limit,
     });
-    return { ...page, items: page.items.map(toGameResponse) };
+    const audience = this.audienceOf(user, organizationId);
+    return { ...page, items: page.items.map((view) => toGameResponse(view, audience)) };
   }
 
   @Get(':id')
@@ -119,10 +140,14 @@ export class GamesController {
   })
   async findById(
     @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
     @Param('id', ParseObjectIdPipe) id: string,
   ): Promise<GameResponse> {
-    return toGameResponse(await this.games.findById(organizationId, tournamentId, id));
+    return toGameResponse(
+      await this.games.findById(organizationId, tournamentId, id),
+      this.audienceOf(user, organizationId),
+    );
   }
 
   @Patch(':id')
@@ -152,7 +177,8 @@ export class GamesController {
       'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_CANCELLED: a cancelled ' +
       'game no longer changes. TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
       'start) is deactivated. GAME_TEAM_BUSY and GAME_VENUE_BUSY, as when scheduling, only for a ' +
-      'scheduled game and never against itself.',
+      'scheduled game and never against itself. GAME_SCORER_INVALID: a new `scorerId` is not an active ' +
+      'account with a scorer membership of the league (an unchanged one is not checked again).',
   })
   async update(
     @CurrentOrganizationId() organizationId: string,
@@ -169,7 +195,7 @@ export class GamesController {
       toUpdateGameInput(dto),
       auditContextOf(user, req),
     );
-    return toGameResponse(updated);
+    return toGameResponse(updated, this.audienceOf(user, organizationId));
   }
 
   @Patch(':id/status')
@@ -215,6 +241,6 @@ export class GamesController {
       toChangeGameStatusInput(dto),
       auditContextOf(user, req),
     );
-    return toGameResponse(changed);
+    return toGameResponse(changed, this.audienceOf(user, organizationId));
   }
 }

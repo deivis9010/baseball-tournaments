@@ -71,6 +71,7 @@ export const BASEBALL_ERROR_TEXTS = {
   GAME_REVISION_CONFLICT: 'baseballErrors.GAME_REVISION_CONFLICT',
   GAME_STATUS_TRANSITION_INVALID: 'baseballErrors.GAME_STATUS_TRANSITION_INVALID',
   GAME_CANCELLED: 'baseballErrors.GAME_CANCELLED',
+  GAME_SCORER_INVALID: 'baseballErrors.GAME_SCORER_INVALID',
 } as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey | ErrorText>>;
 
 const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);

@@ -51,6 +51,7 @@ export class GamesRepository {
         venueId: data.venueId,
         startsAt: data.startsAt,
         umpires: [...data.umpireIds],
+        ...(data.scorerId === undefined ? {} : { scorerId: data.scorerId }),
       }).save({ session });
       return toGameRecord(created.toObject<GameStored>());
     } catch (error) {
@@ -173,7 +174,7 @@ export class GamesRepository {
 
   /**
    * Sets the new schedule (and the new status of a status change, and the new umpire list of an edit
-   * that changes it), appends `changes` to
+   * that changes it, and the new scorer: `null` unsets it), appends `changes` to
    * `changeHistory` and adds one to `revision`, in one update, and returns the updated game. Only when the game of the league and tournament is still at
    * `revision`; otherwise (or when it is missing) it writes nothing and returns `null`. The schema
    * validators run on the history items (the reason's length).
@@ -200,7 +201,9 @@ export class GamesRepository {
               awayEntryId: schedule.awayEntryId,
               ...(schedule.status === undefined ? {} : { status: schedule.status }),
               ...(schedule.umpireIds === undefined ? {} : { umpires: [...schedule.umpireIds] }),
+              ...(typeof schedule.scorerId === 'string' ? { scorerId: schedule.scorerId } : {}),
             },
+            ...(schedule.scorerId === null ? { $unset: { scorerId: 1 } } : {}),
             $push: { changeHistory: { $each: history } },
             $inc: { revision: 1 },
           },
@@ -273,6 +276,7 @@ function toGameRecord(stored: GameStored): GameRecord {
     venueId: stored.venueId.toHexString(),
     startsAt: stored.startsAt,
     umpireIds: stored.umpires.map((umpireId) => umpireId.toHexString()),
+    ...(stored.scorerId === undefined ? {} : { scorerId: stored.scorerId.toHexString() }),
     status: stored.status,
     revision: stored.revision,
     changeHistory: stored.changeHistory.map(toGameChangeRecord),

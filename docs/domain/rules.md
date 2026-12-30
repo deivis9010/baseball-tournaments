@@ -326,6 +326,29 @@ there are no positions: a game has a plain list of distinct umpires, 0 to `GAME_
   lists `umpires` among `changedFields`, never ids or names. If the same edit also changes the start,
   the venue or a team, the reason rule for those still applies.
 
+## Scorer assignment [D]
+
+The board may name one scorer per game when it schedules it (`POST …/games`, `scorerId`) or edits it
+(`PATCH …/games/:id`, `scorerId`; `null` removes it). It is optional. The scorer is an account with an
+active `scorer` membership in the league; B4 will let only that account capture the game.
+
+- The board picks from `GET /api/organizations/:organizationId/scorers` (board and super admin,
+  `Cache-Control: no-store`): `{ userId, displayName?, email }` of every active account with the scorer
+  role in the league, sorted by name (nameless last) then email. Nothing else of the account is sent.
+- **A rule applies to what changes.** Setting or changing the scorer requires an active scorer membership
+  in this league: a board member without the scorer role, a scorer of another league, an unknown account,
+  a deactivated account or a removed membership → `409 GAME_SCORER_INVALID`. A value that is not an id
+  is `400 VALIDATION_FAILED`. Removing the scorer checks nothing.
+- **A stale scorer stays.** If the membership is removed or the account deactivated after the
+  assignment, the game keeps its scorer until the board changes it; the web lists it marked "ya no es
+  anotador de la liga". B4 checks the membership again when the scorer captures the game.
+- Concurrency: no lock. The membership is checked inside the transaction of the game but not locked, so
+  a role removed at the same instant may leave a stale scorer, which the previous rule already tolerates.
+- **Who sees it.** Only the board and the super admin receive `scorer` on a game (lists, single game,
+  edit and status change answers); scorers and managers never see it, because it carries an email.
+- A change of the scorer needs no reason and adds no history item; the audit log (`game.updated`) lists
+  `scorerId` among `changedFields`, never ids or emails. A cancelled game refuses it (`409 GAME_CANCELLED`).
+
 ## Game status changes [D]
 
 The board moves a game along `GAME_STATUS_TRANSITIONS` (`PATCH …/games/:id/status`), always with a

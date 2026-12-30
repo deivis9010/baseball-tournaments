@@ -145,6 +145,12 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     [manual testing](guides/manual-testing.md) 4.19–4.21.
   - PR3 (tasks 6–10): edit and reschedule with a reason, postpone and cancel, umpire and scorer
     assignment, docs.
+  - Decided 2026-12-28: the board sees the scorers of its own league with their name and email
+    (`GET /api/organizations/:organizationId/scorers`, board and super admin, `no-store`), which partly
+    reverses the 2026-12-24 rule that only the super admin sees the accounts behind memberships. Reason:
+    the board must pick a scorer per game, and it already sees the name and email of its team managers.
+    `GET …/members` stays super admin only. The scorer of a game is returned only to the board and the
+    super admin ([scorer assignment](domain/rules.md#scorer-assignment-d)).
 
 ## Pending (deferred on purpose)
 

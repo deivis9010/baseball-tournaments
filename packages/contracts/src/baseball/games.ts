@@ -1,4 +1,5 @@
 import type { ErrorDetails } from '../core/index.js';
+import type { ScorerResponse } from './scorers.js';
 import type { TeamEntryTeam } from './team-entries.js';
 import type { StatusTransitions } from './transitions.js';
 
@@ -110,6 +111,12 @@ export interface GameResponse {
    * positions (umpires rotate). Empty until they are assigned; an umpire deactivated later stays.
    */
   readonly umpires: readonly GameUmpire[];
+  /**
+   * The scorer assigned to the game, only in the responses of the board (organization admin) and a super
+   * admin; absent for every other member and when none is assigned. It may be a scorer whose membership
+   * was removed after the assignment: it stays until the board changes it.
+   */
+  readonly scorer?: ScorerResponse;
   /** Changes of the schedule, oldest first; visible to every member of the league. */
   readonly changeHistory: readonly GameChange[];
   readonly createdAt: string;
@@ -121,7 +128,8 @@ export interface GameResponse {
  * league's wall-clock date (`YYYY-MM-DD`, within the tournament's dates) and time (`HH:mm`), and an
  * active venue of the league. A past date is allowed (a game played before it was entered).
  * `umpireIds`: optional, up to `GAME_LIMITS.umpires.maxItems` distinct active umpires of the league
- * (absent is none).
+ * (absent is none). `scorerId`: optional, the user id of an account with a `scorer` membership of the
+ * league (absent or `null` is none).
  */
 export interface CreateGameRequest {
   readonly homeEntryId: string;
@@ -130,6 +138,7 @@ export interface CreateGameRequest {
   readonly startTime: string;
   readonly venueId: string;
   readonly umpireIds?: readonly string[];
+  readonly scorerId?: string | null;
 }
 
 /**
@@ -172,6 +181,10 @@ export interface GameChange {
  * `umpireIds` replaces the whole umpire list (the same rules as when scheduling; `[]` removes them all;
  * the order does not matter). Changing the umpires needs no reason and adds no history item; only an
  * umpire newly added must be active, so one deactivated after it was assigned may stay.
+ *
+ * `scorerId` sets the scorer (a user id with a `scorer` membership of the league) and `null` removes it;
+ * like the umpires it needs no reason and adds no history item. Only a new scorer is checked, so one
+ * whose membership was removed later stays while the field is not sent or sent unchanged.
  */
 export interface UpdateGameRequest {
   readonly revision: number;
@@ -181,6 +194,7 @@ export interface UpdateGameRequest {
   readonly homeEntryId?: string;
   readonly awayEntryId?: string;
   readonly umpireIds?: readonly string[];
+  readonly scorerId?: string | null;
   readonly reason?: string;
 }
 

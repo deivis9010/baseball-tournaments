@@ -5,7 +5,7 @@ import {
   TIME_OF_DAY_PATTERN,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsMongoId, IsString, Matches } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsMongoId, IsOptional, IsString, Matches } from 'class-validator';
 import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but-not-null.decorator';
 import type { CreateGameInput } from '../games.types';
 
@@ -68,6 +68,20 @@ export class CreateGameDto implements CreateGameRequest {
   @ArrayMaxSize(UMPIRE_IDS_REQUEST_CAP)
   @IsMongoId({ each: true })
   readonly umpireIds?: string[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '665f1c2e8a1b2c3d4e5f6a83',
+    description:
+      'User id of an active account with a scorer membership of the league (409 GAME_SCORER_INVALID ' +
+      'otherwise). Absent or null: no scorer. Only the board sees the scorer of a game.',
+  })
+  // `null` is a value here (no scorer, or remove it on an edit), so `@IsOptional()` and not
+  // `@IsOptionalButNotNull()`.
+  @IsOptional()
+  @IsMongoId()
+  readonly scorerId?: string | null;
 }
 
 /** The service input of a validated body, ids in lowercase (as they are stored). */
@@ -79,7 +93,14 @@ export function toCreateGameInput(dto: CreateGameDto): CreateGameInput {
     startTime: dto.startTime,
     venueId: dto.venueId.toLowerCase(),
     ...(dto.umpireIds === undefined ? {} : { umpireIds: lowerCaseIds(dto.umpireIds) }),
+    ...scorerOf(dto.scorerId),
   };
+}
+
+/** The scorer of a validated body: absent stays absent, `null` stays `null`, an id in lowercase. */
+export function scorerOf(scorerId: string | null | undefined): { readonly scorerId?: string | null } {
+  if (scorerId === undefined) return {};
+  return { scorerId: scorerId === null ? null : scorerId.toLowerCase() };
 }
 
 /** Ids in lowercase, as they are stored, in the order sent. */

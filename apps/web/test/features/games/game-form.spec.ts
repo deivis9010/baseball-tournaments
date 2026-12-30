@@ -7,6 +7,7 @@ import {
   type GameFormValues,
   gameFormValuesOf,
   gameProblemsOf,
+  gameScorerChanged,
   gameUmpiresChanged,
   toCreateGameRequest,
   toggleUmpire,
@@ -14,6 +15,8 @@ import {
 } from '../../../src/features/games/game-form';
 import { groupGamesByDate } from '../../../src/features/games/game-labels';
 import { buildGame } from '../../builders/game-response';
+
+const SCORER = { userId: '665f1c2a9b1e8a00cccc0001', displayName: 'Fake Scorer Uno', email: 'scorer.uno@example.test' };
 
 const RANGE = { startsOn: '2027-03-01', endsOn: '2027-07-31' };
 
@@ -25,6 +28,7 @@ function values(overrides: Partial<GameFormValues> = {}): GameFormValues {
     startTime: '10:00',
     venueId: 'venue-1',
     umpireIds: [],
+    scorerId: '',
     reason: '',
     ...overrides,
   };
@@ -79,6 +83,11 @@ describe('game form', () => {
     });
   });
 
+  it('sends the chosen scorer, and no scorer field when none was chosen', () => {
+    expect(toCreateGameRequest(values({ scorerId: SCORER.userId }))).toMatchObject({ scorerId: SCORER.userId });
+    expect(toCreateGameRequest(values())).not.toHaveProperty('scorerId');
+  });
+
   it('reads a GAME_REASON_REQUIRED of the API as a problem of the reason', () => {
     expect(gameProblemsOf(new ApiError({ status: 400, code: 'GAME_REASON_REQUIRED' }))).toEqual({ reason: 'required' });
   });
@@ -118,6 +127,7 @@ describe('game edit form', () => {
       startTime: '10:00',
       venueId: GAME.venue.id,
       umpireIds: [],
+      scorerId: '',
       reason: '',
     });
   });
@@ -223,6 +233,32 @@ describe('game edit form', () => {
     const body = toUpdateGameRequest(GAME, { ...gameFormValuesOf(GAME), startTime: '12:00', reason: 'Fake reason' });
 
     expect(body).toEqual({ revision: 4, startDate: '2027-03-07', startTime: '12:00', reason: 'Fake reason' });
+  });
+
+  it('opens with the scorer of the game', () => {
+    expect(gameFormValuesOf(buildGame({ scorer: SCORER })).scorerId).toBe(SCORER.userId);
+  });
+
+  it('sends only the new scorer, without a reason, when only the scorer changes', () => {
+    const values = { ...gameFormValuesOf(GAME), scorerId: SCORER.userId };
+
+    expect(checkGameForm(values, RANGE, GAME)).toEqual({});
+    expect(toUpdateGameRequest(GAME, values)).toEqual({ revision: 4, scorerId: SCORER.userId });
+  });
+
+  it('sends a null scorer to remove it', () => {
+    const game = buildGame({ revision: 4, scorer: SCORER });
+
+    const body = toUpdateGameRequest(game, { ...gameFormValuesOf(game), scorerId: '' });
+
+    expect(body).toEqual({ revision: 4, scorerId: null });
+  });
+
+  it('has nothing to send when the scorer stays the same', () => {
+    const game = buildGame({ scorer: SCORER });
+
+    expect(gameScorerChanged(game, gameFormValuesOf(game))).toBe(false);
+    expect(toUpdateGameRequest(game, gameFormValuesOf(game))).toBeUndefined();
   });
 
   it('has nothing to send when only the reason was typed', () => {

@@ -148,6 +148,8 @@ export const es = mergeMessages(coreEs, {
       'Alguien más cambió este partido mientras lo editabas. Recarga la página para ver cómo quedó.',
     GAME_STATUS_TRANSITION_INVALID: 'El partido no puede pasar a ese estado. Recarga la página y revisa su estado.',
     GAME_CANCELLED: 'El partido está cancelado y ya no acepta cambios.',
+    GAME_SCORER_INVALID:
+      'Esa cuenta no es anotadora activa de la liga. Recarga la página y elige otro anotador, o deja el partido sin anotador.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

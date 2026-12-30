@@ -751,6 +751,27 @@ Prerequisite: section 4.20 done, with a `scheduled` game at 10:00 and another to
 | Phone view (360 px), keyboard only                                                                                     | Each umpire row is a 44 px target, Space checks it, focus always visible; after a refused save the error gets the focus                   |
 | Switch to English                                                                                                      | "Umpires", "Umpires: Fake Umpire Uno", "One of the umpires already has a game…"                                                           |
 
+### 4.25 Scorer assignment (B3, PR3, task 9)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00. As the super admin, in "Cuentas"
+create an account named "Fake Scorer Uno" with an invented `scorer.uno@example.test` email and set its
+password (as in 4.16), then in "Roles de la liga" give it "Anotador" (as in 4.17). Use only invented data.
+
+| Step                                                                                                                           | Expected                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in as `board@example.com`, "Partidos de …" → "Nuevo partido"                                                              | Under "Árbitros", a select "Anotador" with "Sin anotador" chosen and "Fake Scorer Uno (scorer.uno@example.test)"; the help says only the board sees who it is |
+| Fill the game, choose "Fake Scorer Uno" → "Programar partido"                                                                  | The new game shows "Anotador: Fake Scorer Uno"                                                                                                                |
+| "Editar" that game → "Sin anotador" → "Guardar cambios" without a reason                                                       | It saves; the "Anotador" line is gone; no new "Historial de cambios" item                                                                                     |
+| "Editar" again, choose "Fake Scorer Uno", save                                                                                 | "Anotador: Fake Scorer Uno" is back                                                                                                                           |
+| Sign in as the `scorer` account or a `manager` and open "Partidos de …"                                                        | No "Anotador" line on any game and no form                                                                                                                    |
+| As the super admin, "Roles de la liga" → "Quitar" the "Anotador" role of "Fake Scorer Uno"; back as the board, "Partidos de …" | The game still shows "Anotador: Fake Scorer Uno"                                                                                                              |
+| "Editar" that game                                                                                                             | The select keeps it, reading "Fake Scorer Uno (scorer.uno@example.test), ya no es anotador de la liga"; "Nuevo partido" no longer offers it                   |
+| In that edit, change only the time (with a reason) and save                                                                    | It saves and the stale scorer stays (it did not change)                                                                                                       |
+| In MongoDB, `auditLogs`                                                                                                        | `game.updated` with `scorerId` in `changedFields`, without ids or emails                                                                                      |
+| DevTools, Network: `GET …/scorers`                                                                                             | `Cache-Control: no-store`; each item only `userId`, `displayName`, `email`                                                                                    |
+| Phone view (360 px), keyboard only                                                                                             | The select is a full-width 44 px target, its help is read with it, focus always visible                                                                       |
+| Switch to English                                                                                                              | "Scorer", "No scorer", "Scorer: Fake Scorer Uno"                                                                                                              |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

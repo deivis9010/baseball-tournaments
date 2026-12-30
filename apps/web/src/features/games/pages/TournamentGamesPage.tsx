@@ -5,6 +5,7 @@ import {
   type GameConflictDetails,
   type GameResponse,
   type GameVenue,
+  type ScorerResponse,
   TOURNAMENT_STATUSES,
   type TeamEntryResponse,
   type TournamentResponse,
@@ -29,6 +30,7 @@ import { Notice } from '../../../core/ui/Notice';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
+import { fetchScorers } from '../../scorers/services/scorers-api';
 import { fetchAllTeamEntries } from '../../team-entries/services/team-entries-api';
 import { fetchTournament } from '../../tournaments/services/tournaments-api';
 import { TOURNAMENT_ID_PARAM, tournamentGamesPath } from '../../tournaments/tournament-labels';
@@ -49,11 +51,12 @@ interface TournamentGames {
   readonly entries: readonly TeamEntryResponse[];
   readonly activeVenues: readonly VenueResponse[];
   readonly activeUmpires: readonly UmpireResponse[];
+  readonly scorers: readonly ScorerResponse[];
 }
 
 /**
- * The games and, for an account that may write, the team entries, the active venues and the active
- * umpires of the form.
+ * The games and, for an account that may write, the team entries, the active venues, the active
+ * umpires and the scorers of the form.
  */
 async function loadLists(
   leagueId: string,
@@ -61,7 +64,7 @@ async function loadLists(
   canWrite: boolean,
   signal?: AbortSignal,
 ): Promise<Omit<TournamentGames, 'tournament'>> {
-  const [games, entries, activeVenues, activeUmpires] = await Promise.all([
+  const [games, entries, activeVenues, activeUmpires, scorers] = await Promise.all([
     fetchAllGames(apiClient, leagueId, tournamentId, signal),
     // Only a writer needs the options of the form.
     canWrite ? fetchAllTeamEntries(apiClient, leagueId, tournamentId, signal) : Promise.resolve([]),
@@ -71,8 +74,10 @@ async function loadLists(
     canWrite
       ? fetchAllPages((page, limit) => fetchUmpirePage(apiClient, leagueId, { page, limit, filter: 'active' }, signal))
       : Promise.resolve([]),
+    // Only the board (and the super admin) may read the scorers, with their emails.
+    canWrite ? fetchScorers(apiClient, leagueId, signal) : Promise.resolve([]),
   ]);
-  return { games, entries, activeVenues, activeUmpires };
+  return { games, entries, activeVenues, activeUmpires, scorers };
 }
 
 /**
@@ -165,7 +170,7 @@ interface TournamentGamesViewProps {
 function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
-  const { tournament, entries, activeVenues, activeUmpires } = initial;
+  const { tournament, entries, activeVenues, activeUmpires, scorers } = initial;
   const [games, setGames] = useState(initial.games);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -284,6 +289,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
           entries={sortedEntries}
           venues={venuesFor(editingGame)}
           umpires={umpireOptions}
+          scorers={scorers}
           range={tournament}
           original={editingGame}
           onSubmit={(values) => handleUpdate(editingGame, values)}
@@ -299,6 +305,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
           entries={sortedEntries}
           venues={activeVenues}
           umpires={umpireOptions}
+          scorers={scorers}
           range={tournament}
           onSubmit={handleCreate}
           onCancel={() => {

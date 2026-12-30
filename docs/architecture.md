@@ -38,6 +38,9 @@ roles, `board` as admin), and the core checks memberships against that `Organiza
 The composition root may also register `delegableRoles` (`manager`): roles an organization admin grants and
 revokes through a domain endpoint that fixes the scope (`OrganizationsService.addDelegatedMembership` and its
 siblings); a delegable role is never an admin role, and the core never learns what the scope means.
+A domain endpoint may also read the members of one role (`OrganizationsService.listMembershipsOfRole`)
+or check one (`hasActiveMembership`: the membership exists and the account is active), as the scorers
+of a league do; the role stays an opaque string for the core.
 
 ## API layers
 

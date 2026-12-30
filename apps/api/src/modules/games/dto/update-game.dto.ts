@@ -6,7 +6,7 @@ import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but
 import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import { FIRST_GAME_REVISION, type UpdateGameInput } from '../games.types';
-import { CreateGameDto, lowerCaseIds } from './create-game.dto';
+import { CreateGameDto, lowerCaseIds, scorerOf } from './create-game.dto';
 import { startOf } from './game-start';
 
 /**
@@ -19,7 +19,8 @@ import { startOf } from './game-start';
  * Whether a reason is needed (any real change of the start, venue or teams) is a rule of the service:
  * a reason of only spaces counts as absent, so it answers 400 GAME_REASON_REQUIRED, not a length error.
  * `umpireIds` replaces the whole list (`[]` removes every umpire) and needs no reason; it inherits the
- * `UMPIRE_IDS_REQUEST_CAP` abuse cap of `CreateGameDto`.
+ * `UMPIRE_IDS_REQUEST_CAP` abuse cap of `CreateGameDto`. `scorerId` sets the scorer and `null` removes it;
+ * no reason either.
  */
 export class UpdateGameDto
   extends PartialType(CreateGameDto, { skipNullProperties: false })
@@ -56,6 +57,7 @@ const UPDATABLE_FIELDS = [
   'homeEntryId',
   'awayEntryId',
   'umpireIds',
+  'scorerId',
 ] as const satisfies readonly (keyof UpdateGameDto)[];
 
 /**
@@ -75,6 +77,7 @@ export function toUpdateGameInput(dto: UpdateGameDto): UpdateGameInput {
     ...(dto.homeEntryId === undefined ? {} : { homeEntryId: dto.homeEntryId.toLowerCase() }),
     ...(dto.awayEntryId === undefined ? {} : { awayEntryId: dto.awayEntryId.toLowerCase() }),
     ...(dto.umpireIds === undefined ? {} : { umpireIds: lowerCaseIds(dto.umpireIds) }),
+    ...scorerOf(dto.scorerId),
     ...(reason === undefined || reason === '' ? {} : { reason }),
   };
 }

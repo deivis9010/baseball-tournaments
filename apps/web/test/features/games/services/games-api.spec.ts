@@ -47,6 +47,19 @@ describe('games api', () => {
       expect(isGameResponse(withUmpires)).toBe(true);
     });
 
+    it('accepts a game with or without its scorer, and rejects a malformed one', () => {
+      const scorer = {
+        userId: '665f1c2a9b1e8a00cccc0001',
+        displayName: 'Fake Scorer Uno',
+        email: 'scorer.uno@example.test',
+      };
+      const withScorer: unknown = buildGame({ scorer });
+      const malformed: unknown = { ...buildGame(), scorer: { userId: '', email: 'scorer.uno@example.test' } };
+
+      expect(isGameResponse(withScorer)).toBe(true);
+      expect(isGameResponse(malformed)).toBe(false);
+    });
+
     it('accepts a game with its history of changes', () => {
       const game: unknown = buildGame({
         changeHistory: [

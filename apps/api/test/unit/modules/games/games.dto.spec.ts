@@ -76,3 +76,20 @@ describe('UpdateGameDto umpireIds', () => {
     ).toContain('arrayMaxSize');
   });
 });
+
+describe('scorerId', () => {
+  it('maps an id in lowercase, keeps null (no scorer, or remove it) and leaves an absent one out', () => {
+    const withId = plainToInstance(CreateGameDto, { ...BODY, scorerId: '665F1C2E8A1B2C3D4E5F6A91' });
+    const withNull = plainToInstance(UpdateGameDto, { revision: 2, scorerId: null });
+
+    expect(validateSync(withId)).toEqual([]);
+    expect(toCreateGameInput(withId).scorerId).toBe('665f1c2e8a1b2c3d4e5f6a91');
+    expect(toCreateGameInput(plainToInstance(CreateGameDto, BODY))).not.toHaveProperty('scorerId');
+    expect(validateSync(withNull)).toEqual([]);
+    expect(toUpdateGameInput(withNull)).toStrictEqual({ revision: 2, scorerId: null });
+  });
+
+  it.each([['fake-scorer'], [42]])('rejects %j with isMongoId', (value) => {
+    expect(constraintsOf(CreateGameDto, { ...BODY, scorerId: value }).scorerId).toContain('isMongoId');
+  });
+});

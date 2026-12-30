@@ -36,6 +36,8 @@ import { TeamEntriesService } from '../../../../src/modules/team-entries/team-en
 import type { TeamEntryView } from '../../../../src/modules/team-entries/team-entries.types';
 import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
 import type { TournamentRecord } from '../../../../src/modules/tournaments/tournaments.types';
+import { OrganizationsService } from '../../../../src/core/organizations/organizations.service';
+import type { PublicAccountRecord } from '../../../../src/core/organizations/organizations.types';
 import { UmpiresService } from '../../../../src/modules/umpires/umpires.service';
 import type { UmpireRecord } from '../../../../src/modules/umpires/umpires.types';
 import { VenuesService } from '../../../../src/modules/venues/venues.service';
@@ -59,13 +61,13 @@ const REASON = 'Fake reason: field maintenance';
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
-const INPUT: CreateGameInput = {
+const INPUT = {
   homeEntryId: HOME_ID,
   awayEntryId: AWAY_ID,
   startDate: '2027-03-07',
   startTime: '10:00',
   venueId: VENUE_ID,
-};
+} satisfies CreateGameInput;
 
 function buildTournament(): TournamentRecord {
   return {
@@ -190,6 +192,7 @@ describe('GamesService', () => {
   let entries: jest.Mocked<Pick<TeamEntriesService, 'findViews'>>;
   let venues: jest.Mocked<Pick<VenuesService, 'lockActiveVenue' | 'findByIds'>>;
   let umpires: jest.Mocked<Pick<UmpiresService, 'lockActiveUmpire' | 'lockUmpire' | 'findByIds'>>;
+  let organizations: jest.Mocked<Pick<OrganizationsService, 'hasActiveMembership' | 'findAccounts'>>;
   let auditLog: jest.Mocked<Pick<AuditLogService, 'record'>>;
   let service: GamesService;
 
@@ -255,6 +258,23 @@ describe('GamesService', () => {
         ),
       ),
     };
+    organizations = {
+      hasActiveMembership: jest.fn(
+        (_organizationId: string, _userId: string, _role: string, _session?: ClientSession) =>
+          track('scorerCheck', true),
+      ),
+      findAccounts: jest.fn((ids: readonly string[], _session?: ClientSession) =>
+        track(
+          'accounts',
+          ids.map((id): PublicAccountRecord => ({
+            id,
+            email: 'fake.scorer@example.test',
+            displayName: 'Fake Scorer Uno',
+            active: true,
+          })),
+        ),
+      ),
+    };
     auditLog = {
       record: jest.fn((entry: AuditLogEntry) =>
         track<AuditLogRecord>('audit', { ...entry, id: GAME_ID, at: CREATED_AT }),
@@ -272,6 +292,7 @@ describe('GamesService', () => {
         { provide: TeamEntriesService, useValue: entries },
         { provide: VenuesService, useValue: venues },
         { provide: UmpiresService, useValue: umpires },
+        { provide: OrganizationsService, useValue: organizations },
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
         { provide: Clock, useValue: new FakeClock(CHANGED_AT) },
@@ -1393,6 +1414,182 @@ describe('GamesService', () => {
 
         expect(error).not.toBeInstanceOf(AppError);
       });
+    });
+  });
+
+  describe('scorer', () => {
+    const SCORER_ID = '665f1c2e8a1b2c3d4e5f6a91';
+    const OTHER_SCORER_ID = '665f1c2e8a1b2c3d4e5f6a92';
+
+    function storedWithScorer(scorerId: string | undefined, overrides: Partial<GameRecord> = {}): void {
+      repository.findById.mockImplementation(() =>
+        track<GameRecord | null>(
+          'findGame',
+          buildStoredGame({ ...(scorerId === undefined ? {} : { scorerId }), ...overrides }),
+        ),
+      );
+    }
+
+    it('checks the scorer as an active scorer membership of the league, stores it and returns its account', async () => {
+      const result = await service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, scorerId: SCORER_ID }, CONTEXT);
+
+      expect(organizations.hasActiveMembership).toHaveBeenCalledWith(LEAGUE_ID, SCORER_ID, 'scorer', FAKE_SESSION);
+      expect(calls.indexOf('scorerCheck')).toBeLessThan(calls.indexOf('teamConflict'));
+      expect(repository.create.mock.calls[0]?.[0]).toMatchObject({ scorerId: SCORER_ID });
+      expect(result.scorer).toEqual({
+        userId: SCORER_ID,
+        email: 'fake.scorer@example.test',
+        displayName: 'Fake Scorer Uno',
+      });
+    });
+
+    it('neither checks nor reads a scorer for a game without one, or with null', async () => {
+      const result = await service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, scorerId: null }, CONTEXT);
+
+      expect(organizations.hasActiveMembership).not.toHaveBeenCalled();
+      expect(organizations.findAccounts).not.toHaveBeenCalled();
+      expect(repository.create.mock.calls[0]?.[0]).not.toHaveProperty('scorerId');
+      expect(result).not.toHaveProperty('scorer');
+    });
+
+    it('answers 409 GAME_SCORER_INVALID for an account that is not an active scorer of the league, storing nothing', async () => {
+      organizations.hasActiveMembership.mockResolvedValue(false);
+
+      const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, scorerId: SCORER_ID }, CONTEXT));
+
+      expect(error).toMatchObject({ code: 'GAME_SCORER_INVALID', status: HttpStatus.CONFLICT });
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    describe('game.created fields', () => {
+      const BASE_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId', 'startsAt', 'status'];
+
+      it.each([
+        ['neither umpires nor a scorer', {}, BASE_FIELDS],
+        ['an empty umpire list and a null scorer', { umpireIds: [], scorerId: null }, BASE_FIELDS],
+        ['umpires', { umpireIds: [UMPIRE_A] }, [...BASE_FIELDS, 'umpires']],
+        ['a scorer', { scorerId: SCORER_ID }, [...BASE_FIELDS, 'scorerId']],
+        [
+          'umpires and a scorer',
+          { umpireIds: [UMPIRE_A], scorerId: SCORER_ID },
+          [...BASE_FIELDS, 'umpires', 'scorerId'],
+        ],
+      ])('lists the stored fields for a game with %s', async (_case, extra, expected) => {
+        await service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, ...extra }, CONTEXT);
+
+        expect(auditLog.record.mock.calls[0]?.[0].changedFields).toEqual(expected);
+      });
+
+      it('never puts the umpire or scorer ids in the entry', async () => {
+        await service.create(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          { ...INPUT, umpireIds: [UMPIRE_A], scorerId: SCORER_ID },
+          CONTEXT,
+        );
+
+        const entry = JSON.stringify(auditLog.record.mock.calls[0]?.[0]);
+        expect(entry).not.toContain(UMPIRE_A);
+        expect(entry).not.toContain(SCORER_ID);
+      });
+    });
+
+    it('sets a scorer without a reason: no history item, audited as scorerId', async () => {
+      storedWithScorer(undefined);
+
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, scorerId: SCORER_ID }, CONTEXT);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        3,
+        expect.objectContaining({ scorerId: SCORER_ID }),
+        [],
+        FAKE_SESSION,
+      );
+      expect(auditLog.record.mock.calls[0]?.[0]).toMatchObject({ changedFields: ['scorerId'] });
+    });
+
+    it('removes the scorer with null, without checking anything', async () => {
+      storedWithScorer(SCORER_ID);
+
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, scorerId: null }, CONTEXT);
+
+      expect(organizations.hasActiveMembership).not.toHaveBeenCalled();
+      expect(repository.update.mock.calls[0]?.[4]).toMatchObject({ scorerId: null });
+    });
+
+    it('keeps a stale scorer that is sent unchanged: nothing is checked, written or audited', async () => {
+      storedWithScorer(SCORER_ID);
+      organizations.hasActiveMembership.mockResolvedValue(false);
+
+      const result = await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        { revision: 3, scorerId: SCORER_ID },
+        CONTEXT,
+      );
+
+      expect(organizations.hasActiveMembership).not.toHaveBeenCalled();
+      expect(repository.update).not.toHaveBeenCalled();
+      expect(auditLog.record).not.toHaveBeenCalled();
+      expect(result.scorer?.userId).toBe(SCORER_ID);
+    });
+
+    it('keeps a stale scorer while another field changes, and checks only a new one', async () => {
+      storedWithScorer(SCORER_ID);
+      organizations.hasActiveMembership.mockResolvedValue(false);
+
+      await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, umpireIds: [UMPIRE_A] }, CONTEXT);
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, scorerId: OTHER_SCORER_ID }, CONTEXT),
+      );
+
+      expect(repository.update.mock.calls[0]?.[4]).not.toHaveProperty('scorerId');
+      expect(error).toMatchObject({ code: 'GAME_SCORER_INVALID' });
+      expect(organizations.hasActiveMembership).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers 409 GAME_CANCELLED for a scorer change of a cancelled game, before checking it', async () => {
+      storedWithScorer(undefined, { status: 'cancelled' });
+
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, scorerId: SCORER_ID }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_CANCELLED' });
+      expect(organizations.hasActiveMembership).not.toHaveBeenCalled();
+    });
+
+    it('lists umpires, then scorerId, after the schedule fields', async () => {
+      storedWithScorer(undefined);
+
+      await service.update(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        GAME_ID,
+        {
+          revision: 3,
+          start: { date: '2027-03-07', time: '12:00' },
+          umpireIds: [UMPIRE_A],
+          scorerId: SCORER_ID,
+          reason: REASON,
+        },
+        CONTEXT,
+      );
+
+      expect(auditLog.record.mock.calls[0]?.[0]).toMatchObject({ changedFields: ['startsAt', 'umpires', 'scorerId'] });
+    });
+
+    it('fails as a broken invariant when the scorer account of a game is missing', async () => {
+      storedWithScorer(SCORER_ID);
+      organizations.findAccounts.mockResolvedValue([]);
+
+      const error = await errorOf(service.findById(LEAGUE_ID, TOURNAMENT_ID, GAME_ID));
+
+      expect(error).not.toBeInstanceOf(AppError);
     });
   });
 

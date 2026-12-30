@@ -2099,4 +2099,347 @@ describe('Games (e2e)', () => {
       expect(await gameModel.countDocuments({ umpires: new Types.ObjectId(umpireId) }).exec()).toBe(1);
     });
   });
+
+  describe('scorers', () => {
+    const SCORERS = (organizationId: string): string => `/api/organizations/${organizationId}/scorers`;
+
+    /** A new account with a scorer membership of `organizationId`: its id and token. */
+    async function scorerAccount(
+      organizationId = organizationA,
+      overrides: Parameters<typeof buildUserInput>[0] = {},
+    ): Promise<{ readonly id: string; readonly token: string }> {
+      const user = await users.create(buildUserInput(overrides));
+      await organizations.addMembership(organizationId, { userId: user.id, role: LEAGUE_ROLES.SCORER }, SYSTEM_CONTEXT);
+      return { id: user.id, token: await tokenFor(user) };
+    }
+
+    async function removeMemberships(userId: string): Promise<void> {
+      for (const membership of await organizations.findMembershipsOfUser(userId)) {
+        await organizations.removeMembership(membership.organizationId, membership.id, SYSTEM_CONTEXT);
+      }
+    }
+
+    async function scheduled(body: Record<string, unknown> = gameBody()): Promise<string> {
+      return idOf((await schedule(body).expect(201)).body as unknown);
+    }
+
+    function edit(gameId: string, body: Record<string, unknown>): request.Test {
+      return asBoard().patch(`${route}/${gameId}`).send(body);
+    }
+
+    describe('GET …/scorers', () => {
+      it('lists the active scorers of the league to the board, by name then email, with no-store and public fields only', async () => {
+        const uno = await scorerAccount(organizationA, {
+          email: 'scorer.uno@example.test',
+          displayName: 'Fake Scorer Uno',
+        });
+        const inactive = await scorerAccount(organizationA, { displayName: 'Fake Scorer Inactivo' });
+        await users.setStatus(inactive.id, 'inactive');
+        await scorerAccount(organizationB);
+
+        const response = await asBoard().get(SCORERS(organizationA));
+
+        expect(response.status).toBe(200);
+        expect(response.headers['cache-control']).toBe('no-store');
+        const listed = response.body as Record<string, unknown>[];
+        expect(listed).toContainEqual({
+          userId: uno.id,
+          displayName: 'Fake Scorer Uno',
+          email: 'scorer.uno@example.test',
+        });
+        expect(listed.map(({ userId }) => userId)).not.toContain(inactive.id);
+        expect(
+          listed.every((item) => Object.keys(item).every((key) => ['userId', 'displayName', 'email'].includes(key))),
+        ).toBe(true);
+        const names = listed.map(({ displayName }) => String(displayName));
+        expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+      });
+
+      it('leaves out a removed scorer membership and sends exactly userId and email for a nameless account', async () => {
+        const removed = await scorerAccount(organizationA, { displayName: 'Fake Scorer Quitado' });
+        await removeMemberships(removed.id);
+        const nameless = await scorerAccount(organizationA, {
+          email: 'scorer.sinnombre@example.test',
+          displayName: undefined,
+        });
+
+        const response = await asBoard().get(SCORERS(organizationA)).expect(200);
+
+        const listed = response.body as Record<string, unknown>[];
+        expect(listed.map(({ userId }) => userId)).not.toContain(removed.id);
+        expect(listed.find(({ userId }) => userId === nameless.id)).toStrictEqual({
+          userId: nameless.id,
+          email: 'scorer.sinnombre@example.test',
+        });
+        expect(listed.at(-1)).toStrictEqual({ userId: nameless.id, email: 'scorer.sinnombre@example.test' });
+        expect(JSON.stringify(listed)).not.toMatch(/password|token|role|scope|organizationId|status|active/i);
+      });
+
+      it('lets a super admin list them, and answers 404 ORGANIZATION_NOT_FOUND for a missing league', async () => {
+        const listed = await client(superAdminToken).get(SCORERS(organizationA));
+        const missing = await client(superAdminToken).get(SCORERS(MISSING_ID));
+
+        expect(listed.status).toBe(200);
+        expect(missing.status).toBe(404);
+        expect(missing.body).toStrictEqual({ code: 'ORGANIZATION_NOT_FOUND' });
+      });
+
+      it('answers 401 without a token', async () => {
+        const response = await request(app.getHttpServer()).get(SCORERS(organizationA));
+
+        expect(response.status).toBe(401);
+      });
+
+      it.each([
+        ['a scorer', (): string => scorerToken],
+        ['a manager', (): string => managerToken],
+        ['the board of another league', (): string => boardOfBToken],
+        ['a user of no league', (): string => outsiderToken],
+      ])('answers 403 FORBIDDEN to %s', async (_who, token) => {
+        const response = await client(token()).get(SCORERS(organizationA));
+
+        expect(response.status).toBe(403);
+        expectErrorBody(response.body as unknown, 'FORBIDDEN');
+      });
+    });
+
+    describe('games', () => {
+      it('answers 201 with the scorer for the board, and never shows it to other members', async () => {
+        const scorer = await scorerAccount(organizationA, {
+          email: 'scorer.dos@example.test',
+          displayName: 'Fake Scorer Dos',
+        });
+
+        const created = await schedule(gameBody({ scorerId: scorer.id.toUpperCase() }));
+        const gameId = idOf(created.body as unknown);
+        const boardList = await asBoard().get(route).expect(200);
+        const asScorer = await client(scorer.token).get(`${route}/${gameId}`).expect(200);
+        const otherScorerList = await client(scorerToken).get(route).expect(200);
+        const managerList = await client(managerToken).get(route).expect(200);
+
+        expect(created.status).toBe(201);
+        expect((created.body as Record<string, unknown>).scorer).toStrictEqual({
+          userId: scorer.id,
+          displayName: 'Fake Scorer Dos',
+          email: 'scorer.dos@example.test',
+        });
+        expect(itemsOf(boardList.body as unknown)[0]?.scorer).toMatchObject({ userId: scorer.id });
+        expect(asScorer.body).not.toHaveProperty('scorer');
+        expect(itemsOf(otherScorerList.body as unknown)[0]).not.toHaveProperty('scorer');
+        expect(itemsOf(managerList.body as unknown)[0]).not.toHaveProperty('scorer');
+        expect(JSON.stringify(managerList.body)).not.toContain('scorer.dos@example.test');
+      });
+
+      it('shows the scorer of a single game to the board and a super admin, never to a manager or a scorer', async () => {
+        const scorer = await scorerAccount(organizationA, { email: 'scorer.tres@example.test' });
+        const gameId = await scheduled(gameBody({ scorerId: scorer.id }));
+
+        const asBoardOne = await asBoard().get(`${route}/${gameId}`).expect(200);
+        const asSuperAdminOne = await client(superAdminToken).get(`${route}/${gameId}`).expect(200);
+        const asSuperAdminList = await client(superAdminToken).get(route).expect(200);
+        const asManagerOne = await client(managerToken).get(`${route}/${gameId}`).expect(200);
+        const asOtherScorerOne = await client(scorerToken).get(`${route}/${gameId}`).expect(200);
+        const asScorerList = await client(scorer.token).get(route).expect(200);
+
+        expect(asBoardOne.body).toMatchObject({ scorer: { userId: scorer.id, email: 'scorer.tres@example.test' } });
+        expect(asSuperAdminOne.body).toMatchObject({ scorer: { userId: scorer.id } });
+        expect(itemsOf(asSuperAdminList.body as unknown)[0]?.scorer).toMatchObject({ userId: scorer.id });
+        for (const hidden of [asManagerOne.body, asOtherScorerOne.body, ...itemsOf(asScorerList.body as unknown)]) {
+          expect(hidden).not.toHaveProperty('scorer');
+          expect(JSON.stringify(hidden)).not.toContain(scorer.id);
+          expect(JSON.stringify(hidden)).not.toContain('scorer.tres@example.test');
+        }
+      });
+
+      it('shows the scorer to a super admin in the answers of its own create and edit', async () => {
+        const scorer = await scorerAccount();
+        const fresh = await scorerAccount();
+
+        const created = await schedule(gameBody({ scorerId: scorer.id }), route, superAdminToken);
+        const edited = await client(superAdminToken)
+          .patch(`${route}/${idOf(created.body as unknown)}`)
+          .send({ revision: 1, scorerId: fresh.id });
+
+        expect(created.status).toBe(201);
+        expect(created.body).toMatchObject({ scorer: { userId: scorer.id } });
+        expect(edited.status).toBe(200);
+        expect(edited.body).toMatchObject({ scorer: { userId: fresh.id } });
+      });
+
+      it('lists umpires and scorerId in game.created, and keeps their ids and the email out of the audit log and the request logs', async () => {
+        const scorer = await scorerAccount(organizationA, { email: 'scorer.cuatro@example.test' });
+        const umpireId = await createIn(organizationA, boardToken, 'umpires', buildUmpireInput());
+        logLines.length = 0;
+
+        const gameId = await scheduled(gameBody({ umpireIds: [umpireId], scorerId: scorer.id }));
+        await edit(gameId, { revision: 1, scorerId: null }).expect(200);
+        await edit(gameId, { revision: 2, scorerId: scorer.id }).expect(200);
+        await flushLogs();
+
+        const audit = await auditLogModel
+          .find({ entityId: gameId })
+          .sort({ _id: 1 })
+          .lean<Record<string, unknown>[]>()
+          .exec();
+        expect(audit).toHaveLength(3);
+        expect(audit[0]).toMatchObject({
+          action: 'game.created',
+          changedFields: [
+            'tournamentId',
+            'homeEntryId',
+            'awayEntryId',
+            'venueId',
+            'startsAt',
+            'status',
+            'umpires',
+            'scorerId',
+          ],
+        });
+        const written = JSON.stringify(audit);
+        expect(written).not.toContain(umpireId);
+        expect(written).not.toContain(scorer.id);
+        expect(written).not.toContain('scorer.cuatro@example.test');
+        expect(logLines.join('\n')).toContain('/games/');
+        expect(logLines.join('\n')).not.toContain('scorer.cuatro@example.test');
+      });
+
+      it('accepts a scorer whose membership has a team scope', async () => {
+        const user = await users.create(buildUserInput());
+        const teamId = await createIn(organizationA, boardToken, 'teams', buildTeamInput());
+        await organizations.addMembership(
+          organizationA,
+          { userId: user.id, role: LEAGUE_ROLES.SCORER, scope: { type: 'team', id: teamId } },
+          SYSTEM_CONTEXT,
+        );
+
+        const created = await schedule(gameBody({ scorerId: user.id }));
+
+        expect(created.status).toBe(201);
+        expect(created.body).toMatchObject({ scorer: { userId: user.id } });
+      });
+
+      it('sets the scorer on an edit without a reason, audits scorerId only, and removes it with null', async () => {
+        const scorer = await scorerAccount();
+        const gameId = await scheduled();
+
+        const set = await edit(gameId, { revision: 1, scorerId: scorer.id });
+        const removed = await edit(gameId, { revision: 2, scorerId: null });
+
+        expect(set.status).toBe(200);
+        expect(set.body).toMatchObject({ revision: 2, scorer: { userId: scorer.id }, changeHistory: [] });
+        expect(removed.status).toBe(200);
+        expect(removed.body).not.toHaveProperty('scorer');
+        expect((await gameModel.collection.findOne({ _id: new Types.ObjectId(gameId) }))?.scorerId).toBeUndefined();
+        const audit = await auditLogModel
+          .find({ entityId: gameId, action: 'game.updated' })
+          .sort({ _id: 1 })
+          .lean<Record<string, unknown>[]>()
+          .exec();
+        expect(audit.map(({ changedFields }) => changedFields)).toEqual([['scorerId'], ['scorerId']]);
+      });
+
+      it.each([
+        [
+          'a board member without the scorer role',
+          async (): Promise<string> => {
+            const user = await users.create(buildUserInput());
+            await organizations.addMembership(
+              organizationA,
+              { userId: user.id, role: LEAGUE_ROLES.BOARD },
+              SYSTEM_CONTEXT,
+            );
+            return user.id;
+          },
+        ],
+        ["another league's scorer", async (): Promise<string> => (await scorerAccount(organizationB)).id],
+        ['an unknown user', (): Promise<string> => Promise.resolve(MISSING_ID)],
+        [
+          'a deactivated scorer account',
+          async (): Promise<string> => {
+            const scorer = await scorerAccount();
+            await users.setStatus(scorer.id, 'inactive');
+            return scorer.id;
+          },
+        ],
+        [
+          'a removed scorer membership',
+          async (): Promise<string> => {
+            const scorer = await scorerAccount();
+            await removeMemberships(scorer.id);
+            return scorer.id;
+          },
+        ],
+      ])('answers 409 GAME_SCORER_INVALID for %s, on create and on edit', async (_case, scorerOf) => {
+        const scorerId = await scorerOf();
+        const gameId = await scheduled(gameBody({ startTime: '15:00' }));
+
+        const created = await schedule(gameBody({ scorerId }));
+        const edited = await edit(gameId, { revision: 1, scorerId });
+
+        expect(created.status).toBe(409);
+        expect(created.body).toStrictEqual({ code: 'GAME_SCORER_INVALID' });
+        expect(edited.status).toBe(409);
+        expect(edited.body).toStrictEqual({ code: 'GAME_SCORER_INVALID' });
+        expect(await gameModel.countDocuments().exec()).toBe(1);
+      });
+
+      it('answers 400 VALIDATION_FAILED on scorerId for a value that is not an id', async () => {
+        const response = await schedule(gameBody({ scorerId: 'fake-scorer' }));
+
+        expect(response.status).toBe(400);
+        expect(response.body).toMatchObject({
+          code: 'VALIDATION_FAILED',
+          details: { fields: [{ field: 'scorerId' }] },
+        });
+      });
+
+      it('keeps a scorer whose membership was removed later while other fields change, until the board changes it', async () => {
+        const stale = await scorerAccount();
+        const fresh = await scorerAccount();
+        const gameId = await scheduled(gameBody({ scorerId: stale.id }));
+        await removeMemberships(stale.id);
+
+        const unchanged = await edit(gameId, { revision: 1, scorerId: stale.id, umpireIds: [] });
+        const moved = await edit(gameId, {
+          revision: 1,
+          startDate: '2027-03-07',
+          startTime: '12:00',
+          reason: 'Fake reason: field maintenance',
+        });
+        const changed = await edit(gameId, { revision: 2, scorerId: fresh.id });
+        const back = await edit(gameId, { revision: 3, scorerId: stale.id });
+
+        expect(unchanged.status).toBe(200);
+        expect(unchanged.body).toMatchObject({ revision: 1, scorer: { userId: stale.id } });
+        expect(moved.status).toBe(200);
+        expect(moved.body).toMatchObject({ revision: 2, scorer: { userId: stale.id } });
+        expect(changed.body).toMatchObject({ revision: 3, scorer: { userId: fresh.id } });
+        expect(back.status).toBe(409);
+        expect(back.body).toStrictEqual({ code: 'GAME_SCORER_INVALID' });
+      });
+
+      it('answers 409 GAME_CANCELLED for a scorer change of a cancelled game', async () => {
+        const scorer = await scorerAccount();
+        const gameId = await scheduled();
+        await gameModel.updateOne({ _id: gameId }, { $set: { status: 'cancelled' } }).exec();
+
+        const response = await edit(gameId, { revision: 1, scorerId: scorer.id });
+
+        expect(response.status).toBe(409);
+        expect(response.body).toStrictEqual({ code: 'GAME_CANCELLED' });
+      });
+
+      it('shows the scorer in a status change response to the board', async () => {
+        const scorer = await scorerAccount();
+        const gameId = await scheduled(gameBody({ scorerId: scorer.id }));
+
+        const response = await asBoard()
+          .patch(`${route}/${gameId}/status`)
+          .send({ revision: 1, status: 'postponed', reason: 'Fake: lluvia' });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ status: 'postponed', scorer: { userId: scorer.id } });
+      });
+    });
+  });
 });

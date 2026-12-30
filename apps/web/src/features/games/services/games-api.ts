@@ -17,6 +17,7 @@ import { WEB_ERROR_CODES } from '../../../core/http/error-codes';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import type { HttpClient } from '../../../core/http/http-client';
 import { isPaginatedResponse } from '../../../core/http/is-paginated-response';
+import { isScorerResponse } from '../../scorers/services/scorers-api';
 import { isTeamEntryTeam } from '../../team-entries/services/team-entries-api';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -63,7 +64,7 @@ export function isGameResponse(value: unknown): value is GameResponse {
     return false;
   }
   const { id, leagueId, tournamentId, status, revision, startsAt, startDate, startTime, venue, home, away } = value;
-  const { umpires, changeHistory, createdAt, updatedAt } = value;
+  const { umpires, scorer, changeHistory, createdAt, updatedAt } = value;
   return (
     isNonEmptyString(id) &&
     typeof leagueId === 'string' &&
@@ -79,6 +80,8 @@ export function isGameResponse(value: unknown): value is GameResponse {
     isGameSide(away) &&
     Array.isArray(umpires) &&
     umpires.every(isGameUmpire) &&
+    // Only the board and the super admin receive the scorer.
+    (scorer === undefined || isScorerResponse(scorer)) &&
     Array.isArray(changeHistory) &&
     changeHistory.every(isGameChange) &&
     typeof createdAt === 'string' &&
@@ -115,10 +118,10 @@ export function fetchAllGames(
 }
 
 /**
- * Schedules a game (board), optionally with its umpires. Rejects with `400 GAME_TEAMS_SAME`,
+ * Schedules a game (board), optionally with its umpires and its scorer. Rejects with `400 GAME_TEAMS_SAME`,
  * `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404 TEAM_ENTRY_NOT_FOUND`,
  * `VENUE_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 VENUE_INACTIVE`, `UMPIRE_INACTIVE`, `GAME_TEAM_BUSY`,
- * `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY` or `TOURNAMENT_CLOSED`.
+ * `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`, `GAME_SCORER_INVALID` or `TOURNAMENT_CLOSED`.
  */
 export async function createGame(
   client: HttpClient,
@@ -134,12 +137,12 @@ export async function createGame(
 }
 
 /**
- * Edits the start, the venue, the teams or the umpires of a game (board), from the `revision` it read.
+ * Edits the start, the venue, the teams, the umpires or the scorer of a game (board), from the `revision` it read.
  * Answers the game with its new revision and history. Rejects with `400 GAME_REASON_REQUIRED`,
  * `GAME_TEAMS_SAME`, `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404
  * GAME_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 GAME_REVISION_CONFLICT` (someone changed the game since),
  * `GAME_CANCELLED`, `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`, `VENUE_INACTIVE`,
- * `UMPIRE_INACTIVE` or `TOURNAMENT_CLOSED`.
+ * `UMPIRE_INACTIVE`, `GAME_SCORER_INVALID` or `TOURNAMENT_CLOSED`.
  */
 export async function updateGame(
   client: HttpClient,

@@ -53,7 +53,8 @@ export const GameChangeSchema = SchemaFactory.createForClass(GameChangeFields);
  * `startsAt` is the instant in UTC; the API derives the league's wall-clock date and time from it.
  * `status` starts `scheduled`; its enum is `GAME_STATUSES`, which grows with the capture statuses, so
  * no stored value changes. `umpires` is a plain list of distinct umpire ids (no position: umpires
- * rotate), empty until they are assigned. `revision` starts at 1 and grows with every change of the
+ * rotate), empty until they are assigned. `scorerId` is the account of the scorer (a core membership of
+ * the league with the `scorer` role when it was assigned), absent until one is. `revision` starts at 1 and grows with every change of the
  * game, for optimistic concurrency like `players.revision`. `changeHistory` keeps one
  * `GameChangeFields` item per changed field of every edit, oldest first.
  *
@@ -82,6 +83,10 @@ export class Game {
 
   @Prop({ type: [SchemaTypes.ObjectId], default: [] })
   umpires!: Types.ObjectId[];
+
+  /** The user id of the scorer's account; absent when none is assigned (`default: undefined` stores nothing). */
+  @Prop({ type: SchemaTypes.ObjectId, default: undefined })
+  scorerId?: Types.ObjectId;
 
   @Prop({
     type: String,

@@ -5,6 +5,7 @@ import {
   type GameResponse,
   type GameUmpire,
   type GameVenue,
+  type ScorerResponse,
   type TeamEntryResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -43,6 +44,11 @@ export interface GameFormProps {
    * not among them (deactivated since) are added, marked inactive, so they can stay or be removed.
    */
   umpires: readonly GameUmpire[];
+  /**
+   * The active scorers of the league, in the order to show (only the board loads them). When editing, the
+   * game's scorer that is not among them (no longer a scorer) is added, marked, so it can stay or change.
+   */
+  scorers: readonly ScorerResponse[];
   /** The tournament's dates: the game date must be between them. */
   range: GameDateRange;
   /**
@@ -88,13 +94,28 @@ function umpireOptionsOf(active: readonly GameUmpire[], original: GameResponse |
   ];
 }
 
+/** A scorer the select offers; `stale` for the game's scorer that is no longer an active scorer. */
+interface ScorerOption extends ScorerResponse {
+  readonly stale: boolean;
+}
+
+/** The active scorers, then the edited game's scorer when it is no longer among them. */
+function scorerOptionsOf(active: readonly ScorerResponse[], original: GameResponse | undefined): ScorerOption[] {
+  const options = active.map((scorer) => ({ ...scorer, stale: false }));
+  const kept = original?.scorer;
+  return kept === undefined || active.some(({ userId }) => userId === kept.userId)
+    ? options
+    : [...options, { ...kept, stale: true }];
+}
+
 type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /**
  * Form to schedule a game: home and away teams (the team chosen on one side is disabled on the other),
  * the league date (`type="date"`, limited to the tournament) and time (`type="time"`), and an active
  * venue, and optionally up to `GAME_LIMITS.umpires.maxItems` umpires, chosen with checkboxes (so none is
- * chosen twice; once the limit is reached the others are disabled). The rules are checked before sending; a problem is shown in text next to its field and the
+ * chosen twice; once the limit is reached the others are disabled), and optionally one of the league's
+ * scorers (name and email; "Sin anotador" by default). The rules are checked before sending; a problem is shown in text next to its field and the
  * first field with a problem receives the focus. Without two teams or an active venue it says why and
  * offers only "cancel". Its heading receives the focus when it opens; a second fast click does not send
  * twice. A double booking says which rule it breaks and, when the API names the clashing game, links to it
@@ -109,6 +130,7 @@ export function GameForm({
   entries,
   venues,
   umpires,
+  scorers,
   range,
   onSubmit,
   onCancel,
@@ -164,6 +186,10 @@ export function GameForm({
 
   function changeUmpire(umpireId: string, checked: boolean) {
     setValues((current) => ({ ...current, umpireIds: toggleUmpire(current.umpireIds, umpireId, checked) }));
+  }
+
+  function changeScorer(scorerId: string) {
+    setValues((current) => ({ ...current, scorerId }));
   }
 
   function change(field: GameFormField, value: string) {
@@ -267,6 +293,8 @@ export function GameForm({
   const umpireOptions = umpireOptionsOf(umpires, original);
   const umpiresFull = values.umpireIds.length >= GAME_LIMITS.umpires.maxItems;
   const umpiresHelpId = `${id}-umpires-help`;
+  const scorerOptions = scorerOptionsOf(scorers, original);
+  const scorerHelpId = `${id}-scorerId-help`;
   const conflict = gameConflictOf(error);
   const stale = editing && error instanceof ApiError && STALE_CODES.includes(error.code);
 
@@ -391,6 +419,31 @@ export function GameForm({
               })}
             </Form.Text>
           </fieldset>
+          <Form.Group className="mb-3" controlId={`${id}-scorerId`}>
+            <Form.Label>{t('games.form.scorer')}</Form.Label>
+            <Form.Select
+              size="lg"
+              aria-describedby={scorerHelpId}
+              value={values.scorerId}
+              onChange={(event) => {
+                changeScorer(event.target.value);
+              }}
+            >
+              <option value="">{t('games.form.noScorer')}</option>
+              {scorerOptions.map((option) => {
+                const label =
+                  option.displayName === undefined
+                    ? option.email
+                    : t('games.form.scorerOption', { name: option.displayName, email: option.email });
+                return (
+                  <option key={option.userId} value={option.userId}>
+                    {option.stale ? t('games.form.scorerStale', { label }) : label}
+                  </option>
+                );
+              })}
+            </Form.Select>
+            <Form.Text id={scorerHelpId}>{t('games.form.scorerHelp')}</Form.Text>
+          </Form.Group>
           {editing ? (
             <Form.Group className="mb-3" controlId={`${id}-reason`}>
               <Form.Label>{t('games.form.reason')}</Form.Label>

@@ -175,7 +175,10 @@ extraInningsThenCoin, maxExtraInnings}.
 - `venues.active`: a venue is deactivated, never deleted. An internal `revision` (never returned) locks a venue while a game is scheduled at it, so a concurrent deactivation conflicts instead of both committing.
 - `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
 - `games` (built in B3: `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`, `startsAt`,
-  `umpires`, `status`, `revision`, `changeHistory`; the rest comes with the generator and the capture).
+  `umpires`, `scorerId`, `status`, `revision`, `changeHistory`; the rest comes with the generator and the
+  capture). `scorerId` is optional: the account of an active `scorer` membership when assigned (a removed
+  membership leaves it in place, see [scorer assignment](rules.md#scorer-assignment-d)), returned as
+  `scorer` only to the board and the super admin.
   `startsAt` is a UTC instant; the API returns it with `startDate`/`startTime` on the league's wall clock
   (`America/Merida`, offset resolved with `Intl`: −06:00 today, but −05:00 in summers up to October
   2022, so historical games keep their real wall time). The league date must be within the tournament's

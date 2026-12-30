@@ -15,6 +15,7 @@ import {
   type GameUmpire,
   type GameUmpireConflictDetails,
   type ListGamesQuery,
+  type ScorerResponse,
   type TeamEntryTeam,
   type UpdateGameRequest,
 } from '../../src/baseball/index.js';
@@ -91,6 +92,7 @@ describe('game shapes', () => {
       readonly startTime: string;
       readonly venueId: string;
       readonly umpireIds?: readonly string[];
+      readonly scorerId?: string | null;
     }>();
   });
 
@@ -101,6 +103,15 @@ describe('game shapes', () => {
     expectTypeOf<GameResponse['startDate']>().toEqualTypeOf<string>();
     expectTypeOf<GameResponse['startTime']>().toEqualTypeOf<string>();
     expectTypeOf<GameResponse['revision']>().toEqualTypeOf<number>();
+  });
+
+  it('returns the scorer with its account, optional (only the board receives it)', () => {
+    expectTypeOf<GameResponse['scorer']>().toEqualTypeOf<ScorerResponse | undefined>();
+    expectTypeOf<ScorerResponse>().toEqualTypeOf<{
+      readonly userId: string;
+      readonly displayName?: string;
+      readonly email: string;
+    }>();
   });
 
   it('lists umpires with their names, without positions', () => {
@@ -117,6 +128,7 @@ describe('game shapes', () => {
       readonly homeEntryId?: string;
       readonly awayEntryId?: string;
       readonly umpireIds?: readonly string[];
+      readonly scorerId?: string | null;
       readonly reason?: string;
     }>();
   });
