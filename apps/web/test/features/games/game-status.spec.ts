@@ -17,6 +17,17 @@ describe('statusTargetsOf', () => {
     expect(statusTargetsOf({ status: 'postponed' })).toEqual(['scheduled', 'cancelled']);
     expect(statusTargetsOf({ status: 'cancelled' })).toEqual([]);
   });
+
+  it('offers no change for a game whose result is in review, and never a result status', () => {
+    for (const status of ['submitted', 'returned', 'published'] as const) {
+      expect(statusTargetsOf({ status })).toEqual([]);
+    }
+    for (const status of ['scheduled', 'postponed'] as const) {
+      expect(statusTargetsOf({ status })).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/^(submitted|returned|published)$/)]),
+      );
+    }
+  });
 });
 
 describe('checkStatusChange', () => {

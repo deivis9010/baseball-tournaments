@@ -1,4 +1,9 @@
-import type { GameChangeField, GameStatus, LeagueDateTime } from '@baseball-tournaments/contracts/baseball';
+import type {
+  GameChangeField,
+  GameStatus,
+  LeagueDateTime,
+  MyGameStatus,
+} from '@baseball-tournaments/contracts/baseball';
 import type { TeamEntryTeamView } from '../team-entries/team-entries.types';
 
 /*
@@ -175,4 +180,21 @@ export interface GameConflict {
 /** A `scheduled` game where one of the umpires is busy, and that umpire. */
 export interface GameUmpireConflict extends GameConflict {
   readonly umpireId: string;
+}
+
+/** The statuses a scorer's "my games" query asks for: at least one, from `MY_GAME_STATUSES`. */
+export interface MyGamesFilter {
+  readonly statuses: readonly MyGameStatus[];
+}
+
+/** One game of a scorer's "my games": the stored game with its tournament, teams and venue. */
+export interface MyGameView {
+  readonly id: string;
+  readonly tournament: { readonly id: string; readonly name: string };
+  readonly status: MyGameStatus;
+  readonly revision: number;
+  readonly startsAt: Date;
+  readonly venue: GameVenueView;
+  readonly home: GameSideView;
+  readonly away: GameSideView;
 }

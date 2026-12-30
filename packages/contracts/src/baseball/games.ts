@@ -4,27 +4,65 @@ import type { TeamEntryTeam } from './team-entries.js';
 import type { StatusTransitions } from './transitions.js';
 
 /**
- * Status of a game. Stable lowercase values: they are stored, so a value is never renamed. Only the
- * scheduling statuses exist today; the capture statuses (`submitted`, `inReview`, `published`,
- * `suspended`) come with the results, so the set grows without changing the stored values.
+ * Status of a game. Stable lowercase values: they are stored, so a value is never renamed. The
+ * scheduling statuses (`scheduled`, `postponed`, `cancelled`) move along `GAME_STATUS_TRANSITIONS`; the
+ * result statuses (`submitted`, `returned`, `published`) move along `GAME_RESULT_TRANSITIONS`, once the
+ * assigned scorer captures the result and the board reviews it.
  */
 export const GAME_STATUSES = {
   SCHEDULED: 'scheduled',
   POSTPONED: 'postponed',
   CANCELLED: 'cancelled',
+  SUBMITTED: 'submitted',
+  RETURNED: 'returned',
+  PUBLISHED: 'published',
 } as const;
 
 export type GameStatus = (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
 
 /**
- * `scheduled` → `postponed` (the date stays, to be defined again), `postponed` → `scheduled`
- * (rescheduled with a new start), and `cancelled` from either, final. The one way back of the domain's
- * statuses: a postponed game returns to the schedule.
+ * The statuses of a game whose result is in the review flow (captured, sent back or published). Its
+ * schedule is locked: editing it, changing its status, its umpires or its scorer answers 409
+ * GAME_RESULT_LOCKED.
+ */
+export const GAME_RESULT_STATUSES = [
+  GAME_STATUSES.SUBMITTED,
+  GAME_STATUSES.RETURNED,
+  GAME_STATUSES.PUBLISHED,
+] as const satisfies readonly GameStatus[];
+
+/** Whether the game's result is in the review flow, so its schedule no longer changes. */
+export function isGameResultLocked(status: GameStatus): boolean {
+  return (GAME_RESULT_STATUSES as readonly GameStatus[]).includes(status);
+}
+
+/**
+ * The schedule moves of the board (the change status endpoint): `scheduled` → `postponed` (the date
+ * stays, to be defined again), `postponed` → `scheduled` (rescheduled with a new start), and `cancelled`
+ * from either, final. The one way back of the domain's statuses: a postponed game returns to the
+ * schedule. It never reaches nor leaves a result status: those follow `GAME_RESULT_TRANSITIONS`.
  */
 export const GAME_STATUS_TRANSITIONS = {
   scheduled: ['postponed', 'cancelled'],
   postponed: ['scheduled', 'cancelled'],
   cancelled: [],
+  submitted: [],
+  returned: [],
+  published: [],
+} as const satisfies StatusTransitions<GameStatus>;
+
+/**
+ * The moves of the result flow, kept apart from the schedule moves because the scorer captures and the
+ * board reviews: the scorer submits the result of a `scheduled` game, the board returns it with a comment
+ * or publishes it, and a returned result is submitted again. `published` is final.
+ */
+export const GAME_RESULT_TRANSITIONS = {
+  scheduled: ['submitted'],
+  postponed: [],
+  cancelled: [],
+  submitted: ['returned', 'published'],
+  returned: ['submitted'],
+  published: [],
 } as const satisfies StatusTransitions<GameStatus>;
 
 /**

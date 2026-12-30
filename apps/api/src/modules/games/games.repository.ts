@@ -13,6 +13,7 @@ import type {
   GameUmpireConflict,
   GameRecord,
   GameUpdateData,
+  MyGamesFilter,
 } from './games.types';
 import { Game, type GameChangeFields, type GameStored } from './schemas/game.schema';
 
@@ -25,7 +26,8 @@ const DEFAULT_SORT = { startsAt: 1, _id: 1 } as const;
  * `ClientSession`.
  *
  * Scoping (OWASP A01): every query filters by `leagueId` and the tournament, so a game of another
- * league or tournament looks missing (the service answers 404).
+ * league or tournament looks missing (the service answers 404). The scorer's list filters by `leagueId`
+ * and the scorer instead, across the league's tournaments.
  *
  * The connection has `sanitizeFilter` on, so the operators of the conflict queries (`$gt`, `$lt`, `$in`,
  * `$ne`) are wrapped with `mongoose.trusted()`; their values are dates and ids built by the service,
@@ -228,6 +230,36 @@ export class GamesRepository {
       leagueId,
       tournamentId,
       ...(filter.status === undefined ? {} : { status: filter.status }),
+    };
+    const [found, total] = await Promise.all([
+      this.gameModel
+        .find(query)
+        .sort(DEFAULT_SORT)
+        .skip(skipFor(request))
+        .limit(request.limit)
+        .lean<GameStored[]>()
+        .exec(),
+      this.gameModel.countDocuments(query).exec(),
+    ]);
+    return { items: found.map(toGameRecord), total };
+  }
+
+  /**
+   * One page of the league's games assigned to `scorerId`, in every tournament, in start order, with
+   * one of `filter.statuses`. It uses the partial `{leagueId, scorerId, startsAt, _id}` index: the
+   * equality on `scorerId` implies its `$exists` filter, and the sort follows the key, so no sort runs
+   * in memory. The `$in` is ours (statuses validated by the DTO), so it is trusted.
+   */
+  async findPageOfScorer(
+    leagueId: string,
+    scorerId: string,
+    filter: MyGamesFilter,
+    request: PageRequest,
+  ): Promise<Page<GameRecord>> {
+    const query = {
+      leagueId,
+      scorerId,
+      status: mongoose.trusted({ $in: [...filter.statuses] }),
     };
     const [found, total] = await Promise.all([
       this.gameModel

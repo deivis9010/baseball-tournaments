@@ -82,6 +82,12 @@ Not built: assigning games in bulk and the D7 generator.
 | N1  | My games     | Assigned, to capture and returned                                                                                            |
 | N2  | Game capture | **Quick:** score, innings, umpires, participants. **Full:** box score per player. Score sheet photo [D]. Provisional players |
 
+Built for N1 (B4, task 3): the league home shows a "Mis partidos" card only to a scorer of the league;
+it opens the list of the games the board assigned to them in every tournament, grouped under "Por
+capturar" (scheduled), "Devueltos" and "Enviados", each with its empty state. Each game shows its league
+date and time, both teams, the venue and the tournament. Anyone else opening the address gets the 403
+page. Not built yet: the capture action (N2) and the published games.
+
 ### Manager
 
 | #   | Screen              | Content                                                                              |

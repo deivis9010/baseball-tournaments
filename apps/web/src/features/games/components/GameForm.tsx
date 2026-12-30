@@ -75,6 +75,7 @@ export interface GameFormProps {
 const STALE_CODES: readonly string[] = [
   BASEBALL_ERROR_CODES.GAME_REVISION_CONFLICT,
   BASEBALL_ERROR_CODES.GAME_CANCELLED,
+  BASEBALL_ERROR_CODES.GAME_RESULT_LOCKED,
 ];
 
 const NO_PROBLEMS: GameFormProblems = {};

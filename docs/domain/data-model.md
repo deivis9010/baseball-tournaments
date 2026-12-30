@@ -193,8 +193,11 @@ extraInningsThenCoin, maxExtraInnings}.
   never returned; the audit log entries (`game.updated`, `game.statusChanged`) only name the fields.
 - `games.umpires`: a plain list of 0 to 4 distinct umpire ids, no position (umpires rotate), in the order
   assigned ([umpire assignment](rules.md#umpire-assignment-d)). The API returns each with its name.
-- `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
-  Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).
+- `games.status`: `scheduled` / `postponed` / `cancelled` (schedule, `GAME_STATUS_TRANSITIONS`) and
+  `submitted` / `returned` / `published` (result, `GAME_RESULT_TRANSITIONS`; values introduced in B4 task
+  2, the flow that sets them comes later). `returned` replaces the earlier proposed `inReview`;
+  `suspended` is not modeled. A game in a result status has its schedule locked
+  (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.
@@ -231,6 +234,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | No two games at a venue at once | `games {leagueId, venueId, startsAt}`, partial `status: scheduled`          |
 | Umpire not booked twice (read)  | `games {leagueId, umpires, startsAt}`, multikey, partial, **not unique**    |
 | Games of a tournament (read)    | `games {leagueId, tournamentId, startsAt, _id}`, **not unique**             |
+| Games of a scorer (read)        | `games {leagueId, scorerId, startsAt, _id}`, partial, **not unique**        |
 
 Games have a non-unique `{leagueId, tournamentId, startsAt, _id}` index for the list of a tournament's games
 in start order; it also serves the "team busy" check (a range on `startsAt`, the entries filtered on it).
@@ -240,6 +244,9 @@ It only rejects the exact same start; the 120-minute gap is checked by the servi
 A non-unique multikey `{leagueId, umpires, startsAt}` index, partial on `status: scheduled`, serves the
 "umpire busy" check (one index range per umpire); the gap is checked by the service under the umpire
 locks ([rules](rules.md#umpire-assignment-d)).
+A non-unique `{leagueId, scorerId, startsAt, _id}` index, partial on `scorerId` existing (a game
+without a scorer adds no key), serves the scorer's "my games" across the league's tournaments in start
+order; the status filter runs on the scorer's few games ([rules](rules.md#my-games-scorer)).
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

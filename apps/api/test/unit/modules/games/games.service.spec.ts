@@ -1593,6 +1593,104 @@ describe('GamesService', () => {
     });
   });
 
+  describe('result lock', () => {
+    const RESULT_STATUSES = ['submitted', 'returned', 'published'] as const;
+    const SCORER_ID = '665f1c2e8a1b2c3d4e5f6a91';
+    const UMPIRE_ID = '665f1c2e8a1b2c3d4e5f6a81';
+
+    function storedWith(status: GameStatus): void {
+      repository.findById.mockImplementation(() => track<GameRecord | null>('findGame', buildStoredGame({ status })));
+    }
+
+    it.each([
+      ['edit of the start', { revision: 3, start: { date: '2027-03-07', time: '12:00' }, reason: REASON }],
+      ['change of the umpires', { revision: 3, umpireIds: [UMPIRE_ID] }],
+      ['change of the scorer', { revision: 3, scorerId: SCORER_ID }],
+      ['request that changes nothing', { revision: 3, venueId: VENUE_ID }],
+    ] satisfies readonly (readonly [string, UpdateGameInput])[])(
+      'answers 409 GAME_RESULT_LOCKED for an %s of a game in each result status, writing nothing',
+      async (_name, input) => {
+        for (const status of RESULT_STATUSES) {
+          storedWith(status);
+
+          const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, input, CONTEXT));
+
+          expect(error).toMatchObject({ code: 'GAME_RESULT_LOCKED', status: HttpStatus.CONFLICT });
+        }
+        expect(entries.findViews).not.toHaveBeenCalled();
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+        expect(organizations.hasActiveMembership).not.toHaveBeenCalled();
+        expect(repository.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(RESULT_STATUSES)('answers 409 GAME_RESULT_LOCKED for a status change of a %s game', async (status) => {
+      storedWith(status);
+
+      const error = await errorOf(
+        service.changeStatus(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, status: 'cancelled', reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_RESULT_LOCKED', status: HttpStatus.CONFLICT });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT before GAME_RESULT_LOCKED for a stale revision', async () => {
+      repository.findById.mockResolvedValue(buildStoredGame({ status: 'submitted', revision: 4 }));
+
+      const error = await errorOf(
+        service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, venueId: VENUE_ID }, CONTEXT),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT before GAME_RESULT_LOCKED for a stale status change', async () => {
+      repository.findById.mockResolvedValue(buildStoredGame({ status: 'published', revision: 4 }));
+
+      const error = await errorOf(
+        service.changeStatus(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, status: 'cancelled', reason: REASON },
+          CONTEXT,
+        ),
+      );
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['scheduled', 'postponed'] as const)(
+      'answers 409 GAME_STATUS_TRANSITION_INVALID for a result status as the target of a %s game',
+      async (from) => {
+        for (const to of RESULT_STATUSES) {
+          storedWith(from);
+
+          const error = await errorOf(
+            service.changeStatus(
+              LEAGUE_ID,
+              TOURNAMENT_ID,
+              GAME_ID,
+              { revision: 3, status: to, reason: REASON },
+              CONTEXT,
+            ),
+          );
+
+          expect(error).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: HttpStatus.CONFLICT });
+        }
+        expect(repository.update).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('reads', () => {
     it('checks the tournament, then reads one page with its entries and venues', async () => {
       const game = buildGame({

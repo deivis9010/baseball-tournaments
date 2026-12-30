@@ -26,6 +26,9 @@ export const gamesEs = {
     scheduled: 'Programado',
     postponed: 'Pospuesto',
     cancelled: 'Cancelado',
+    submitted: 'Enviado',
+    returned: 'Devuelto',
+    published: 'Publicado',
   },
   form: {
     title: 'Nuevo partido',

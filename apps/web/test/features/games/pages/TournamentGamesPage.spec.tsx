@@ -191,6 +191,40 @@ describe('tournament games page', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['submitted', 'es', 'Enviado'],
+    ['returned', 'es', 'Devuelto'],
+    ['published', 'es', 'Publicado'],
+    ['submitted', 'en', 'Submitted'],
+    ['returned', 'en', 'Returned'],
+    ['published', 'en', 'Published'],
+  ] as const)('shows a %s game with its badge in text (%s)', async (status, locale, text) => {
+    games = [buildGame({ status })];
+    renderAppRoute(PATH, locale, signedInAs('board'));
+
+    const badge = await screen.findByText(text);
+
+    expect(badge.closest('li')).toHaveTextContent('Fake Lions');
+  });
+
+  it.each([
+    ['submitted', 'Enviado', 'bg-info', true],
+    ['returned', 'Devuelto', 'bg-warning', true],
+    ['published', 'Publicado', 'bg-primary', false],
+  ] as const)('gives the %s badge a color with readable text', async (status, text, color, darkText) => {
+    games = [buildGame({ status })];
+    renderAppRoute(PATH, 'es', signedInAs('board'));
+
+    const badge = await screen.findByText(text);
+
+    expect(badge).toHaveClass(color);
+    if (darkText) {
+      expect(badge).toHaveClass('text-dark');
+    } else {
+      expect(badge).not.toHaveClass('text-dark');
+    }
+  });
+
   it.each(['scorer', 'manager'] as const)('shows a %s the list without "Nuevo partido"', async (role) => {
     games = [buildGame()];
     renderAppRoute(PATH, 'es', signedInAs(role));
@@ -944,6 +978,21 @@ describe('tournament games page', () => {
       expect(screen.getByLabelText('Motivo del cambio')).toHaveFocus();
     });
 
+    it('offers "Recargar" instead of saving when the result of the game was submitted meanwhile', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_RESULT_LOCKED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await moveToNoon(user);
+      await user.type(screen.getByLabelText('Motivo del cambio'), REASON);
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/ya tiene un resultado enviado o publicado/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
+    });
+
     it('offers "Recargar" instead of saving when the game was cancelled meanwhile', async () => {
       gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_CANCELLED' }));
       const user = userEvent.setup();
@@ -1080,6 +1129,9 @@ describe('tournament games page', () => {
       ['scheduled', ['Editar', 'Posponer', 'Cancelar']],
       ['postponed', ['Editar', 'Reprogramar', 'Cancelar']],
       ['cancelled', []],
+      ['submitted', []],
+      ['returned', []],
+      ['published', []],
     ] as const)('offers the board the changes a %s game allows', async (status, actions) => {
       games = [boardGame({ status })];
       renderAppRoute(PATH, 'es', signedInAs('board'));
@@ -1196,6 +1248,25 @@ describe('tournament games page', () => {
       expect(await screen.findByText('Cancelado')).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(gamesApi.fetchAllGames).toHaveBeenCalledTimes(2);
+    });
+
+    it('says the result is in progress and offers "Recargar" when it was submitted meanwhile', async () => {
+      gamesApi.changeGameStatus.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_RESULT_LOCKED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await user.click(await screen.findByRole('button', { name: 'Cancelar Fake Lions vs. Fake Bears' }));
+      const dialog = screen.getByRole('dialog', { name: 'Cancelar partido' });
+      await user.type(within(dialog).getByLabelText('Motivo'), REASON);
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, cancelar el partido' }));
+
+      expect(await within(dialog).findByText(/ya tiene un resultado enviado o publicado/)).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Sí, cancelar el partido' })).not.toBeInTheDocument();
+      games = [boardGame({ status: 'submitted' })];
+      await user.click(within(dialog).getByRole('button', { name: 'Recargar' }));
+
+      expect(await screen.findByText('Enviado')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(actionsOf()).toEqual([]);
     });
 
     it('shows a busy reschedule in the dialog and keeps it open', async () => {

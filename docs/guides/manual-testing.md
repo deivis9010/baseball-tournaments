@@ -764,6 +764,7 @@ password (as in 4.16), then in "Roles de la liga" give it "Anotador" (as in 4.17
 | "Editar" that game → "Sin anotador" → "Guardar cambios" without a reason                                                       | It saves; the "Anotador" line is gone; no new "Historial de cambios" item                                                                                     |
 | "Editar" again, choose "Fake Scorer Uno", save                                                                                 | "Anotador: Fake Scorer Uno" is back                                                                                                                           |
 | Sign in as the `scorer` account or a `manager` and open "Partidos de …"                                                        | No "Anotador" line on any game and no form                                                                                                                    |
+| Sign in as the super admin (no membership in the league) and open "Partidos de …"                                              | The game shows "Anotador: Fake Scorer Uno", as for the board                                                                                                  |
 | As the super admin, "Roles de la liga" → "Quitar" the "Anotador" role of "Fake Scorer Uno"; back as the board, "Partidos de …" | The game still shows "Anotador: Fake Scorer Uno"                                                                                                              |
 | "Editar" that game                                                                                                             | The select keeps it, reading "Fake Scorer Uno (scorer.uno@example.test), ya no es anotador de la liga"; "Nuevo partido" no longer offers it                   |
 | In that edit, change only the time (with a reason) and save                                                                    | It saves and the stale scorer stays (it did not change)                                                                                                       |
@@ -771,6 +772,45 @@ password (as in 4.16), then in "Roles de la liga" give it "Anotador" (as in 4.17
 | DevTools, Network: `GET …/scorers`                                                                                             | `Cache-Control: no-store`; each item only `userId`, `displayName`, `email`                                                                                    |
 | Phone view (360 px), keyboard only                                                                                             | The select is a full-width 44 px target, its help is read with it, focus always visible                                                                       |
 | Switch to English                                                                                                              | "Scorer", "No scorer", "Scorer: Fake Scorer Uno"                                                                                                              |
+
+### 4.26 Result statuses and schedule lock (B4, task 2)
+
+No screen produces these statuses yet: the scorer's capture comes in task 5, and then this section can
+be run from the browser. Until then it is done by setting the status in MongoDB on an invented game.
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00.
+
+| Step                                                                                                | Expected                                                                          |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| In MongoDB, set `status: "submitted"` on that game; as `board@example.com` reload "Partidos de …"   | The game shows the badge "Enviado" and no "Editar", "Posponer" or "Cancelar"      |
+| Repeat with `"returned"` and `"published"`                                                          | "Devuelto" and "Publicado", without actions                                       |
+| With the game `submitted`, open another tab that still showed it as `scheduled` and "Editar" → save | "Este partido ya tiene un resultado en proceso…" and "Recargar" instead of saving |
+| With the game `submitted`, "Nuevo partido" with the same teams, venue and time                      | It saves: a game whose result is in review no longer holds its slot               |
+| Switch to English                                                                                   | "Submitted", "Returned", "Published"                                              |
+| Set the game back to `status: "scheduled"` in MongoDB (or delete it) when done                      | The game shows "Programado" and its actions again                                 |
+
+### 4.27 My games of the scorer (B4, task 3)
+
+Prerequisite: section 4.20 done, with two tournaments of the league, each with two registered teams.
+As the super admin, in "Cuentas" create an account named "Fake Scorer Uno" with an invented
+`scorer.uno@example.test` email and another named "Fake Scorer Dos" with `scorer.dos@example.test`, set
+their passwords (as in 4.16), then in "Roles de la liga" give both "Anotador" (as in 4.17). Use only
+invented data.
+
+| Step                                                                                                                    | Expected                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in as `board@example.com`, "Partidos de …" of the first tournament → "Nuevo partido" with "Fake Scorer Uno"        | The game shows "Anotador: Fake Scorer Uno"                                                                                                                                                                             |
+| Schedule another game in the second tournament with "Fake Scorer Uno", and one more with "Fake Scorer Dos"              | Three games saved                                                                                                                                                                                                      |
+| League home as the board                                                                                                | No "Mis partidos" card                                                                                                                                                                                                 |
+| Open `/admin/leagues/<id>/my-games` by hand as the board                                                                | "Sin acceso", with a way back to the league                                                                                                                                                                            |
+| Sign in as "Fake Scorer Uno", open the league                                                                           | A "Mis partidos" card above the sections                                                                                                                                                                               |
+| "Mis partidos"                                                                                                          | "Por capturar" lists both games of "Fake Scorer Uno" by date, each with its date and time, teams, venue and "Torneo: …"; "Devueltos" and "Enviados" show their empty state; the game of "Fake Scorer Dos" is not there |
+| In MongoDB, set `status: "returned"` on one of the games, then `"submitted"` on the other; reload                       | The game moves to "Devueltos", then to "Enviados"; "Por capturar" shows its empty state                                                                                                                                |
+| Set `status: "published"` on a game and reload                                                                          | It is no longer listed (published games are not shown yet)                                                                                                                                                             |
+| DevTools, Network: `GET …/my-games`                                                                                     | `Cache-Control: no-store`; each item only `id`, `tournament`, `status`, `revision`, start, `venue`, `home`, `away`, no emails                                                                                          |
+| As the super admin, "Roles de la liga" → "Quitar" the "Anotador" role of "Fake Scorer Uno"; reload as "Fake Scorer Uno" | No "Mis partidos" card; the address answers "Sin acceso"                                                                                                                                                               |
+| Phone view (360 px), keyboard only                                                                                      | The card is a full-width 44 px target; Tab reaches "Volver a la liga" and the card; each group has its heading; focus visible                                                                                          |
+| Switch to English                                                                                                       | "My games", "To capture", "Returned", "Submitted", "Tournament: …"                                                                                                                                                     |
+| Set the games back to `status: "scheduled"` in MongoDB (or delete them) when done                                       | They show in "Por capturar" again                                                                                                                                                                                      |
 
 ## 5. Clean up
 

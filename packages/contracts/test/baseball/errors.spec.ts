@@ -61,7 +61,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(61);
+    expect(combinedCount).toBe(62);
   });
 
   it('does not repeat a core code', () => {
@@ -70,6 +70,24 @@ describe('BASEBALL_ERROR_CODES', () => {
     const repeated = Object.values(BASEBALL_ERROR_CODES).filter((value) => coreValues.includes(value));
 
     expect(repeated).toEqual([]);
+  });
+
+  it('lists the game codes, with the lock of a game whose result is in review', () => {
+    expect(Object.values(GAME_ERROR_CODES)).toEqual([
+      'GAME_NOT_FOUND',
+      'GAME_TEAMS_SAME',
+      'GAME_DATE_OUTSIDE_TOURNAMENT',
+      'GAME_REASON_REQUIRED',
+      'GAME_UMPIRES_INVALID',
+      'GAME_TEAM_BUSY',
+      'GAME_VENUE_BUSY',
+      'GAME_UMPIRE_BUSY',
+      'GAME_REVISION_CONFLICT',
+      'GAME_STATUS_TRANSITION_INVALID',
+      'GAME_CANCELLED',
+      'GAME_RESULT_LOCKED',
+      'GAME_SCORER_INVALID',
+    ]);
   });
 
   it('shares no code with the core codes at type level', () => {

@@ -137,7 +137,8 @@ export class GameResponseDto implements GameResponse {
   readonly updatedAt!: string;
 }
 
-function toGameSide(side: GameSideView): GameSide {
+/** One side of a game, field by field; shared with the scorer's "my games". */
+export function toGameSide(side: GameSideView): GameSide {
   const { team } = side;
   return {
     entryId: side.entryId,

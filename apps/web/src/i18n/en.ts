@@ -5,6 +5,7 @@ import { categoriesEn } from '../features/categories/i18n/en';
 import { gamesEn } from '../features/games/i18n/en';
 import { leagueRolesEn } from '../features/league-roles/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
+import { myGamesEn } from '../features/my-games/i18n/en';
 import { playersEn } from '../features/players/i18n/en';
 import { rostersEn } from '../features/rosters/i18n/en';
 import { seasonsEn } from '../features/seasons/i18n/en';
@@ -60,6 +61,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   teams: teamsEn,
   teamEntries: teamEntriesEn,
   games: gamesEn,
+  myGames: myGamesEn,
   teamManagers: teamManagersEn,
   players: playersEn,
   rosters: rostersEn,
@@ -140,6 +142,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       'Someone else changed this game while you were editing it. Reload the page to see how it is now.',
     GAME_STATUS_TRANSITION_INVALID: 'The game cannot move to that status. Reload the page and check its status.',
     GAME_CANCELLED: 'The game is cancelled and no longer accepts changes.',
+    GAME_RESULT_LOCKED:
+      'This game already has a submitted or published result: you can no longer change its date, venue, teams, umpires, scorer or status.',
     GAME_SCORER_INVALID:
       'That account is not an active scorer of the league. Reload the page and choose another scorer, or leave the game without one.',
   },

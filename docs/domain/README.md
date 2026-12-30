@@ -64,8 +64,8 @@ board approves and publishes.
 
 ## Game states [P]
 
-`scheduled` → `submitted` → `inReview` → `published`. Also `postponed`, `suspended`, `cancelled`, and
-forfeit as a result type. Every change records who, when and why.
+`scheduled` → `submitted` → `published`, with `submitted` → `returned` → `submitted` when the board
+sends a result back. Also `postponed` and `cancelled`, and forfeit as a result type. Every change records who, when and why.
 
 ## Ready for AI, without building it [P]
 

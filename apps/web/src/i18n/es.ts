@@ -6,6 +6,7 @@ import { categoriesEs } from '../features/categories/i18n/es';
 import { gamesEs } from '../features/games/i18n/es';
 import { leagueRolesEs } from '../features/league-roles/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
+import { myGamesEs } from '../features/my-games/i18n/es';
 import { playersEs } from '../features/players/i18n/es';
 import { rostersEs } from '../features/rosters/i18n/es';
 import { seasonsEs } from '../features/seasons/i18n/es';
@@ -64,6 +65,7 @@ export const es = mergeMessages(coreEs, {
   teams: teamsEs,
   teamEntries: teamEntriesEs,
   games: gamesEs,
+  myGames: myGamesEs,
   teamManagers: teamManagersEs,
   players: playersEs,
   rosters: rostersEs,
@@ -148,6 +150,8 @@ export const es = mergeMessages(coreEs, {
       'Alguien más cambió este partido mientras lo editabas. Recarga la página para ver cómo quedó.',
     GAME_STATUS_TRANSITION_INVALID: 'El partido no puede pasar a ese estado. Recarga la página y revisa su estado.',
     GAME_CANCELLED: 'El partido está cancelado y ya no acepta cambios.',
+    GAME_RESULT_LOCKED:
+      'Este partido ya tiene un resultado enviado o publicado: ya no puedes cambiar su fecha, estadio, equipos, árbitros, anotador ni estado.',
     GAME_SCORER_INVALID:
       'Esa cuenta no es anotadora activa de la liga. Recarga la página y elige otro anotador, o deja el partido sin anotador.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,

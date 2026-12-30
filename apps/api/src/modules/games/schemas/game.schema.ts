@@ -51,9 +51,9 @@ export const GameChangeSchema = SchemaFactory.createForClass(GameChangeFields);
  * the same league, which the service checks in the transaction that writes the game.
  *
  * `startsAt` is the instant in UTC; the API derives the league's wall-clock date and time from it.
- * `status` starts `scheduled`; its enum is `GAME_STATUSES`, which grows with the capture statuses, so
- * no stored value changes. `umpires` is a plain list of distinct umpire ids (no position: umpires
- * rotate), empty until they are assigned. `scorerId` is the account of the scorer (a core membership of
+ * `status` starts `scheduled`; its enum is `GAME_STATUSES`, the scheduling and the result statuses (the
+ * enum only grows, so no stored value changes). `umpires` is a plain list of distinct umpire ids (no
+ * position: umpires rotate), empty until they are assigned. `scorerId` is the account of the scorer (a core membership of
  * the league with the `scorer` role when it was assigned), absent until one is. `revision` starts at 1 and grows with every change of the
  * game, for optimistic concurrency like `players.revision`. `changeHistory` keeps one
  * `GameChangeFields` item per changed field of every edit, oldest first.
@@ -143,4 +143,15 @@ GameSchema.index(
 GameSchema.index(
   { leagueId: 1, umpires: 1, startsAt: 1 },
   { partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
+);
+
+/**
+ * "My games" of a scorer (`docs/domain/rules.md`, my games): the games of the league assigned to one
+ * scorer, in start order, across every tournament. Partial on `scorerId` existing, so a game without a
+ * scorer adds no key, and not unique (a scorer has many games). The status filter runs on the documents
+ * of the range: a scorer has few games, and the statuses asked change with the filter.
+ */
+GameSchema.index(
+  { leagueId: 1, scorerId: 1, startsAt: 1, _id: 1 },
+  { partialFilterExpression: { scorerId: { $exists: true } } },
 );

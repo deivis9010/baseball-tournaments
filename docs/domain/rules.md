@@ -258,10 +258,21 @@ generation](#schedule-generation)).
 - **Statuses:** a game starts `scheduled` and moves along `GAME_STATUS_TRANSITIONS`: `scheduled` →
   `postponed` or `cancelled`, `postponed` → `scheduled` (reschedule) or `cancelled`, `cancelled` is final.
   Postponing needs no date ([game status changes](#game-status-changes-d)).
+- **Result statuses (introduced in B4, task 2; the capture and review flow comes in later tasks):**
+  `submitted` (the assigned scorer sent the result), `returned` (the board sent it back with a comment)
+  and `published` (the board approved it). They move along their own `GAME_RESULT_TRANSITIONS`
+  (`scheduled` → `submitted`, `submitted` → `returned` or `published`, `returned` → `submitted`,
+  `published` final), apart from the board's schedule moves, so capturing and approving stay separate
+  steps. `PATCH …/status` never reaches or leaves them: a result status as the target →
+  `409 GAME_STATUS_TRANSITION_INVALID`.
+- **Result lock:** once a game is `submitted`, `returned` or `published` its schedule is locked: an edit
+  (start, venue, teams, umpires or scorer, even a request that changes nothing) or a status change →
+  `409 GAME_RESULT_LOCKED`. A cancelled game keeps its own `409 GAME_CANCELLED`.
 - **Reasons and history:** a change of the start, the venue or a team, and every status change, needs a
   reason (1–300 characters) and adds `changeHistory` items ([editing games](#editing-games-d)). Changes of
   the umpires or the scorer need no reason and add no history item.
-- **Conflicts:** only `scheduled` games count, with a gap of `GAME_MIN_GAP_MINUTES` (120, exactly 120
+- **Conflicts:** only `scheduled` games count (a game whose result is in review or published no longer
+  blocks its slot), with a gap of `GAME_MIN_GAP_MINUTES` (120, exactly 120
   allowed): teams inside the tournament, venues and umpires across the league; the game itself is left
   out on an edit ([scheduling conflicts](#scheduling-conflicts-d)).
 - **Concurrency:** the request of an edit or a status change carries the `revision` it read
@@ -276,8 +287,9 @@ generation](#schedule-generation)).
 2. The league (`404 ORGANIZATION_NOT_FOUND`), the tournament and its lock (`404 TOURNAMENT_NOT_FOUND`,
    `409 TOURNAMENT_CLOSED`).
 3. On an edit or a status change: the game (`404 GAME_NOT_FOUND`), its revision
-   (`409 GAME_REVISION_CONFLICT`), then its status (`409 GAME_CANCELLED` on an edit,
-   `409 GAME_STATUS_TRANSITION_INVALID` on a status change) and the reason (`400 GAME_REASON_REQUIRED`, on
+   (`409 GAME_REVISION_CONFLICT`), then its status (`409 GAME_CANCELLED` on an edit, then
+   `409 GAME_RESULT_LOCKED` on an edit or a status change, then `409 GAME_STATUS_TRANSITION_INVALID` on a
+   status change) and the reason (`400 GAME_REASON_REQUIRED`, on
    an edit only when the start, the venue or a team really changes).
 4. The pure rules: `400 GAME_TEAMS_SAME`, then `400 GAME_DATE_OUTSIDE_TOURNAMENT`.
 5. Both entries (`404 TEAM_ENTRY_NOT_FOUND`), the venue (`404 VENUE_NOT_FOUND`, `409 VENUE_INACTIVE`),
@@ -408,7 +420,10 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
 | `scheduled` | `cancelled` | Cancel, final                                                                          |
 | `postponed` | `cancelled` | Cancel, final                                                                          |
 
-- Anything else (the same status, or anything from `cancelled`) → `409 GAME_STATUS_TRANSITION_INVALID`.
+- A game whose result is `submitted`, `returned` or `published` → `409 GAME_RESULT_LOCKED`, before the
+  transition.
+- Anything else (the same status, anything from `cancelled`, or a result status as the target) →
+  `409 GAME_STATUS_TRANSITION_INVALID`.
   The `revision` is checked first (`409 GAME_REVISION_CONFLICT`), as when editing, and the tournament
   must be open (`409 TOURNAMENT_CLOSED`).
 - Postponing and cancelling take no date or venue: sending `startDate`, `startTime` or `venueId` →
@@ -421,7 +436,29 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
 - Each change adds a `status` history item and, on a reschedule, `startsAt` and `venueId` items when
   they change, all with the same instant and reason. The audit log (`game.statusChanged`) names the
   fields and carries the target status as its reason code, never the free text.
-- A cancelled game is shown without actions; a postponed one reads "Pospuesto (fecha por definir)".
+- A cancelled game is shown without actions; a postponed one reads "Pospuesto (fecha por definir)". A
+  game whose result is in review or published reads "Enviado", "Devuelto" or "Publicado", without
+  actions.
+
+## My games (scorer)
+
+The scorer assigned to a game finds it in "Mis partidos" (N1), the start of the capture.
+`GET /api/organizations/:organizationId/my-games` (scorer role of the league; `Cache-Control: no-store`)
+lists the games of the league whose `scorerId` is the caller, in every tournament, by start then id,
+paged with `?page&limit` like every list.
+
+- Without `status` it lists `scheduled` (to capture), `returned` (sent back by the board) and
+  `submitted` (waiting for review); `?status=` takes one of those or `published`. Postponed and
+  cancelled games are never listed; any other value → `400 VALIDATION_FAILED`.
+- Each item carries the tournament (id and name), the start (UTC instant plus the league date and
+  time), the status, the `revision`, the venue and both teams. No umpires, history or scorer: nothing of
+  other people.
+- The board, a manager or a scorer of another league → `403 FORBIDDEN`. The service checks again that
+  the caller holds an active `scorer` membership (`hasActiveMembership`); without it the page is empty,
+  not an error. A super admin passes the route in any league, so a super admin without the role, or
+  whose role was removed, gets an empty page even if games still name it ([a stale scorer
+  stays](#scorer-assignment-d)).
+- Index: `games {leagueId, scorerId, startsAt, _id}`, partial on `scorerId` existing, not unique.
 
 ## Schedule generation
 

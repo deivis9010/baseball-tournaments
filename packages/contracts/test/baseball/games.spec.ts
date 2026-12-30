@@ -3,7 +3,9 @@ import {
   GAME_CHANGE_FIELDS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
+  GAME_RESULT_STATUSES,
   GAME_STATUSES,
+  isGameResultLocked,
   isValidGameUmpireList,
   type ChangeGameStatusRequest,
   type CreateGameRequest,
@@ -21,9 +23,31 @@ import {
 } from '../../src/baseball/index.js';
 
 describe('GAME_STATUSES', () => {
-  it('has only the scheduling statuses for now', () => {
-    expect(Object.values(GAME_STATUSES)).toEqual(['scheduled', 'postponed', 'cancelled']);
-    expectTypeOf<GameStatus>().toEqualTypeOf<'scheduled' | 'postponed' | 'cancelled'>();
+  it('has the scheduling statuses, then the result statuses', () => {
+    expect(Object.values(GAME_STATUSES)).toEqual([
+      'scheduled',
+      'postponed',
+      'cancelled',
+      'submitted',
+      'returned',
+      'published',
+    ]);
+    expectTypeOf<GameStatus>().toEqualTypeOf<
+      'scheduled' | 'postponed' | 'cancelled' | 'submitted' | 'returned' | 'published'
+    >();
+  });
+});
+
+describe('isGameResultLocked', () => {
+  it('locks the submitted, returned and published games', () => {
+    expect(GAME_RESULT_STATUSES).toEqual(['submitted', 'returned', 'published']);
+    for (const status of GAME_RESULT_STATUSES) expect(isGameResultLocked(status)).toBe(true);
+  });
+
+  it('leaves the scheduling statuses unlocked (a cancelled game has its own code)', () => {
+    for (const status of ['scheduled', 'postponed', 'cancelled'] as const) {
+      expect(isGameResultLocked(status)).toBe(false);
+    }
   });
 });
 

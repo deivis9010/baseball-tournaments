@@ -1,4 +1,4 @@
-import type { GameResponse, GameSide, GameStatus } from '@baseball-tournaments/contracts/baseball';
+import { type GameResponse, type GameSide, isGameResultLocked } from '@baseball-tournaments/contracts/baseball';
 import Badge from 'react-bootstrap/Badge';
 
 import { useTranslation } from '../../../core/i18n/use-translation';
@@ -6,25 +6,34 @@ import { ActionButton } from '../../../core/ui/ActionButton';
 import type { ActionIconName } from '../../../core/ui/ActionIcon';
 import { hexColorOf } from '../../teams/team-form';
 import { gameAnchorId } from '../game-form';
-import { GAME_BADGE_TEXTS, GAME_STATUS_ACTION_TEXTS, GAME_STATUS_VARIANTS, type GameNames } from '../game-labels';
-import { statusTargetsOf } from '../game-status';
+import {
+  GAME_BADGE_TEXTS,
+  GAME_DARK_TEXT_STATUSES,
+  GAME_STATUS_ACTION_TEXTS,
+  GAME_STATUS_VARIANTS,
+  type GameNames,
+} from '../game-labels';
+import { type GameStatusTarget, statusTargetsOf } from '../game-status';
 import { GameHistory } from './GameHistory';
 
 export interface GameItemProps {
   game: GameResponse;
   /** Names of the teams and venues the screen knows, for the history. */
   names: GameNames;
-  /** Opens the edit form; absent for an account that may not edit. Never offered for a cancelled game. */
+  /**
+   * Opens the edit form; absent for an account that may not edit. Never offered for a cancelled game or
+   * one whose result is in review (`submitted`, `returned`, `published`).
+   */
   onEdit?: () => void;
   /**
    * Opens the confirmation of a status change; absent for an account that may not change it. The item
    * offers the changes `GAME_STATUS_TRANSITIONS` allows from the game's status.
    */
-  onStatusChange?: (target: GameStatus) => void;
+  onStatusChange?: (target: GameStatusTarget) => void;
 }
 
 /** Icon of the button of each status change. */
-const STATUS_ACTION_ICONS: Readonly<Record<GameStatus, ActionIconName>> = {
+const STATUS_ACTION_ICONS: Readonly<Record<GameStatusTarget, ActionIconName>> = {
   postponed: 'pause',
   scheduled: 'play',
   cancelled: 'close',
@@ -54,14 +63,15 @@ function TeamLine({ side, role }: TeamLineProps) {
  * the away team, each with a bar in its primary color, the venue and, when assigned, the umpires' names and the scorer (the API only sends the scorer to the board and the super admin). The date is the heading of its
  * group, so the item only shows the time. Below them, the history of changes for every member and, for
  * the board, "Editar" and the status changes the game allows ("Posponer", "Reprogramar", "Cancelar"),
- * none for a cancelled game, which no longer changes. A postponed game's badge says its date is to be
+ * none for a cancelled game, which no longer changes, nor for one whose result is in review (its schedule
+ * is locked). A postponed game's badge says its date is to be
  * defined. Its id (`game-<id>`) is the target of the "View game" link of a
  * double booking; `tabIndex={-1}` lets the page move the focus to it without adding it to the Tab order.
  */
 export function GameItem({ game, names, onEdit, onStatusChange }: GameItemProps) {
   const { t } = useTranslation();
   const teams = { home: game.home.team.name, away: game.away.team.name };
-  const editable = onEdit !== undefined && game.status !== 'cancelled';
+  const editable = onEdit !== undefined && game.status !== 'cancelled' && !isGameResultLocked(game.status);
   const targets = onStatusChange === undefined ? [] : statusTargetsOf(game);
 
   return (
@@ -69,7 +79,10 @@ export function GameItem({ game, names, onEdit, onStatusChange }: GameItemProps)
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
         <span className="fw-semibold game-time">{game.startTime}</span>
         {/* The space keeps the text readable ("10:00 Programado"); flex hides it. */}{' '}
-        <Badge bg={GAME_STATUS_VARIANTS[game.status]} text={game.status === 'postponed' ? 'dark' : undefined}>
+        <Badge
+          bg={GAME_STATUS_VARIANTS[game.status]}
+          text={GAME_DARK_TEXT_STATUSES.includes(game.status) ? 'dark' : undefined}
+        >
           {t(GAME_BADGE_TEXTS[game.status])}
         </Badge>
       </div>

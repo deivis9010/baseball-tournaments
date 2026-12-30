@@ -1,5 +1,5 @@
 import type { GameResponse } from '@baseball-tournaments/contracts/baseball';
-import { type PaginatedResponse, PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
+import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { OrganizationAdmin, OrganizationMember } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
+import { isOrganizationAdmin } from '../../core/organizations/organization-access';
 import { OrganizationRoles } from '../../core/organizations/organization-roles';
 import { ChangeGameStatusDto, toChangeGameStatusInput } from './dto/change-game-status.dto';
 import { CreateGameDto, toCreateGameInput } from './dto/create-game.dto';
@@ -61,12 +62,7 @@ export class GamesController {
 
   /** Whether `user` sees the scorer: the same test as `@OrganizationAdmin()` on this league. */
   private audienceOf(user: AuthenticatedUser, organizationId: string): GameResponseAudience {
-    const seesScorer =
-      user.platformRoles.includes(PLATFORM_ROLES.SUPER_ADMIN) ||
-      user.memberships.some(
-        ({ organizationId: memberOf, role }) => memberOf === organizationId && this.roles.isAdminRole(role),
-      );
-    return { seesScorer };
+    return { seesScorer: isOrganizationAdmin(user, organizationId, this.roles) };
   }
 
   @Post()
@@ -175,7 +171,8 @@ export class GamesController {
   @ApiConflictResponse({
     description:
       'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_CANCELLED: a cancelled ' +
-      'game no longer changes. TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
+      'game no longer changes. GAME_RESULT_LOCKED: the result of the game is submitted, returned or ' +
+      'published, so nothing of it changes here (not even its umpires or scorer). TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
       'start) is deactivated. GAME_TEAM_BUSY and GAME_VENUE_BUSY, as when scheduling, only for a ' +
       'scheduled game and never against itself. GAME_SCORER_INVALID: a new `scorerId` is not an active ' +
       'account with a scorer membership of the league (an unchanged one is not checked again).',
@@ -222,7 +219,9 @@ export class GamesController {
   @ApiConflictResponse({
     description:
       'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_STATUS_TRANSITION_INVALID: ' +
-      'not an edge of GAME_STATUS_TRANSITIONS (the same status, or anything from cancelled). ' +
+      'not an edge of GAME_STATUS_TRANSITIONS (the same status, anything from cancelled, or a result ' +
+      'status as the target). GAME_RESULT_LOCKED: the result of the game is submitted, returned or ' +
+      'published. ' +
       'TOURNAMENT_CLOSED. On a reschedule: VENUE_INACTIVE, GAME_TEAM_BUSY and GAME_VENUE_BUSY, never ' +
       'against the game itself.',
   })

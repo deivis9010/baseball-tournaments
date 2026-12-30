@@ -1,4 +1,4 @@
-import type { GameResponse } from '@baseball-tournaments/contracts/baseball';
+import type { GameResponse, MyGameResponse } from '@baseball-tournaments/contracts/baseball';
 
 import { FAKE_ORGANIZATION_ID } from './me-response';
 import { FAKE_TOURNAMENT_ID } from './tournament-response';
@@ -34,6 +34,27 @@ export function buildGame(overrides: Partial<GameResponse> = {}): GameResponse {
     changeHistory: [],
     createdAt: '2027-02-15T12:00:00.000Z',
     updatedAt: '2027-02-15T12:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/**
+ * A `scheduled` game of "my games" with the same teams, venue and start as `buildGame`, in the invented
+ * tournament "Fake Aluminum Cup". Override only what the test cares about.
+ */
+export function buildMyGame(overrides: Partial<MyGameResponse> = {}): MyGameResponse {
+  const { id, revision, startsAt, startDate, startTime, venue, home, away } = buildGame();
+  return {
+    id,
+    tournament: { id: FAKE_TOURNAMENT_ID, name: 'Fake Aluminum Cup' },
+    status: 'scheduled',
+    revision,
+    startsAt,
+    startDate,
+    startTime,
+    venue,
+    home,
+    away,
     ...overrides,
   };
 }

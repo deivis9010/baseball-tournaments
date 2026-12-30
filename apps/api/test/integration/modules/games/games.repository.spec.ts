@@ -1,3 +1,4 @@
+import type { GameStatus } from '@baseball-tournaments/contracts/baseball';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -444,6 +445,87 @@ describe('GamesRepository (integration)', () => {
         .explain('queryPlanner');
 
       expect(winningIndexOf(plan)).toBe('leagueId_1_umpires_1_startsAt_1');
+    });
+  });
+
+  describe("a scorer's games", () => {
+    const SCORER = new Types.ObjectId().toHexString();
+    const OTHER_SCORER = new Types.ObjectId().toHexString();
+    const ALL = { statuses: ['scheduled', 'returned', 'submitted', 'published'] } as const;
+
+    async function storedWith(data: CreateGameData, status: GameStatus): Promise<GameRecord> {
+      const created = await repository.create(data);
+      await gameModel.updateOne({ _id: created.id }, { $set: { status } }).exec();
+      return created;
+    }
+
+    it('builds the partial { leagueId, scorerId, startsAt, _id } index of games with a scorer', async () => {
+      const indexes = await gameModel.collection.indexes();
+
+      const scorer = indexes.find((index) => index.name === 'leagueId_1_scorerId_1_startsAt_1__id_1');
+
+      expect(scorer?.key).toEqual({ leagueId: 1, scorerId: 1, startsAt: 1, _id: 1 });
+      expect(scorer?.unique).toBeUndefined();
+      expect(scorer?.partialFilterExpression).toEqual({ scorerId: { $exists: true } });
+    });
+
+    it('lists the games of the scorer in every tournament of the league, by start then id, one page at a time', async () => {
+      const late = await repository.create(buildData({ scorerId: SCORER, startsAt: at(60 * 24) }));
+      const firstAtStart = await repository.create(buildData({ scorerId: SCORER, tournamentId: OTHER_TOURNAMENT }));
+      const secondAtStart = await repository.create(buildData({ scorerId: SCORER }));
+      const early = await repository.create(buildData({ scorerId: SCORER, startsAt: at(-120) }));
+
+      const first = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 1, limit: 3 });
+      const second = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 2, limit: 3 });
+
+      expect(first.items.map(({ id }) => id)).toEqual([early.id, firstAtStart.id, secondAtStart.id]);
+      expect(second.items.map(({ id }) => id)).toEqual([late.id]);
+      expect(first.total).toBe(4);
+      expect(second.total).toBe(4);
+    });
+
+    it('leaves out games of another scorer, without a scorer or of another league', async () => {
+      const mine = await repository.create(buildData({ scorerId: SCORER }));
+      await repository.create(buildData({ scorerId: OTHER_SCORER, startsAt: at(180) }));
+      await repository.create(buildData({ startsAt: at(360) }));
+      await repository.create(buildData({ scorerId: SCORER, leagueId: LEAGUE_B }));
+
+      const page = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 1, limit: 20 });
+
+      expect(page.items.map(({ id }) => id)).toEqual([mine.id]);
+      expect(page.total).toBe(1);
+    });
+
+    it('keeps only the statuses asked', async () => {
+      const scheduled = await repository.create(buildData({ scorerId: SCORER }));
+      const returned = await storedWith(buildData({ scorerId: SCORER, startsAt: at(180) }), 'returned');
+      await storedWith(buildData({ scorerId: SCORER, startsAt: at(360) }), 'postponed');
+      await storedWith(buildData({ scorerId: SCORER, startsAt: at(540) }), 'published');
+
+      const page = await repository.findPageOfScorer(
+        LEAGUE_A,
+        SCORER,
+        { statuses: ['scheduled', 'returned'] },
+        { page: 1, limit: 20 },
+      );
+
+      expect(page.items.map(({ id }) => id)).toEqual([scheduled.id, returned.id]);
+      expect(page.total).toBe(2);
+    });
+
+    it('uses the scorer index for the query of a scorer', async () => {
+      await repository.create(buildData({ scorerId: SCORER }));
+
+      const plan: unknown = await gameModel
+        .find({
+          leagueId: LEAGUE_A,
+          scorerId: SCORER,
+          status: mongoose.trusted({ $in: ['scheduled', 'returned', 'submitted'] }),
+        })
+        .sort({ startsAt: 1, _id: 1 })
+        .explain('queryPlanner');
+
+      expect(winningIndexOf(plan)).toBe('leagueId_1_scorerId_1_startsAt_1__id_1');
     });
   });
 });

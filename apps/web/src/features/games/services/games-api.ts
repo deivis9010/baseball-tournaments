@@ -31,11 +31,13 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 
-function isGameSide(value: unknown): value is GameSide {
+/** Narrows an untrusted value to one side of a game (its entry and team); shared with "my games". */
+export function isGameSide(value: unknown): value is GameSide {
   return isRecord(value) && isNonEmptyString(value.entryId) && isTeamEntryTeam(value.team);
 }
 
-function isGameVenue(value: unknown): value is GameVenue {
+/** Narrows an untrusted value to the venue of a game; shared with "my games". */
+export function isGameVenue(value: unknown): value is GameVenue {
   return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
 }
 

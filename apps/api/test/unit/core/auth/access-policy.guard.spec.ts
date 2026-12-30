@@ -257,20 +257,26 @@ describe('AccessPolicyGuard', () => {
       expect(error).toMatchObject({ code: 'FORBIDDEN', status: HttpStatus.FORBIDDEN });
     });
 
-    it('matches the organization id of the route in any letter case', () => {
-      const context = routeContext(
-        FakeOrganizationController,
-        'member',
-        requestOf(MEMBER_A, ORGANIZATION_A.toUpperCase()),
-      );
+    it.each([
+      ['member', MEMBER_A],
+      ['admin', ADMIN_A],
+      ['roles', ROLE_B_SCOPED_A],
+    ])('matches the organization id of the %s route in any letter case', (method, user) => {
+      const context = routeContext(FakeOrganizationController, method, requestOf(user, ORGANIZATION_A.toUpperCase()));
 
       expect(guard().canActivate(context)).toBe(true);
     });
 
-    it.each(['fake-id', '665f1c2e8a1b2c3d4e5f6a7', '665f1c2e8a1b2c3d4e5f6a70x'])(
-      'answers 400 VALIDATION_FAILED on organizationId for %s, also to a super admin',
-      (organizationId) => {
-        const context = routeContext(FakeOrganizationController, 'member', requestOf(SUPER_ADMIN, organizationId));
+    it.each([
+      ['fake-id', 'member'],
+      ['665f1c2e8a1b2c3d4e5f6a7', 'member'],
+      ['665f1c2e8a1b2c3d4e5f6a70x', 'member'],
+      ['fake-id', 'admin'],
+      ['fake-id', 'roles'],
+    ])(
+      'answers 400 VALIDATION_FAILED on organizationId for %s on the %s route, also to a super admin',
+      (organizationId, method) => {
+        const context = routeContext(FakeOrganizationController, method, requestOf(SUPER_ADMIN, organizationId));
 
         const error = errorOf(() => guard().canActivate(context));
 

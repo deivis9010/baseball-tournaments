@@ -28,6 +28,9 @@ export const gamesEn: GamesMessages = {
     scheduled: 'Scheduled',
     postponed: 'Postponed',
     cancelled: 'Cancelled',
+    submitted: 'Submitted',
+    returned: 'Returned',
+    published: 'Published',
   },
   form: {
     title: 'New game',

@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, umpires, games, teams, team entries, team managers, players and their identity, roster entries, plus
+ * categories, seasons, tournaments (with their settings), venues, umpires, games (with the scorer's "my games") and their result reports, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -45,12 +45,24 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
+export { GAME_REPORT_STATUSES, GAME_RESULT_TYPES } from './game-reports.js';
+export type {
+  GameParticipant,
+  GameReportResponse,
+  GameReportStatus,
+  GameResult,
+  GameResultTiebreak,
+  GameResultType,
+} from './game-reports.js';
 export {
   GAME_CHANGE_FIELDS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
+  GAME_RESULT_STATUSES,
+  GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
+  isGameResultLocked,
   isValidGameUmpireList,
 } from './games.js';
 export type {
@@ -76,6 +88,8 @@ export {
   TIME_OF_DAY_PATTERN,
 } from './league-calendar.js';
 export type { LeagueDateTime } from './league-calendar.js';
+export { MY_GAME_DEFAULT_STATUSES, MY_GAME_STATUSES } from './my-games.js';
+export type { ListMyGamesQuery, MyGameResponse, MyGameStatus, MyGameTournament } from './my-games.js';
 export { HEX_COLOR_PATTERN, SLUG_PATTERN } from './patterns.js';
 export { CURP_ADULT_AGE, isCurpOfMinor } from './player-identity.js';
 export type {
