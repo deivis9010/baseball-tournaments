@@ -251,6 +251,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`GET …/organizations/:organizationId/scorers`, board only, `no-store`; `409 GAME_SCORER_INVALID`
   otherwise). Only the board and the super admin see who it is; a scorer whose role is removed later
   stays on the game until the board changes it.
+- Result statuses for games (B4, PR1). A game may now be `submitted`, `returned` or `published`; once
+  it has a result its schedule, umpires, scorer and status are locked (`409 GAME_RESULT_LOCKED`, with
+  "Recargar" in the web) and it no longer blocks a team, venue or umpire slot. Badges Enviado,
+  Devuelto and Publicado in the games list.
+- "Mis partidos" for scorers (B4, PR1). `GET …/organizations/:organizationId/my-games` (scorer role,
+  `no-store`, paged, optional `?status=`) lists the games assigned to the caller across the league; the
+  league home shows a card only to scorers and the page groups games to capture, returned and
+  submitted. New partial index `games {leagueId, scorerId, startsAt, _id}` needs `sync-indexes --apply`.
 
 ### Changed
 

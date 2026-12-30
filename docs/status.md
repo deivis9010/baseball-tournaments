@@ -1,8 +1,8 @@
 # Status
 
-Updated: 2026-12-29. Phase: **B3, umpires and scheduled games**. PR1 (#40) and PR2 (#41, umpires,
-scheduling and double booking) are merged; PR3 (tasks 6–10: edit, postpone and cancel, umpires and
-scorer on games, docs) is done, pending merge.
+Updated: 2026-12-30. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
+1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is done,
+pending merge.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -124,12 +124,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   - #39 (merged 2026-12-28): the accounts search runs while typing; the board checks an email before
     assigning a manager (`POST …/teams/:teamId/managers/candidate`, writes nothing, `404` alike for an
     unknown and an inactive account); slug fields write lowercase identifiers while typing.
-
-## In progress
-
-- **B3 — Umpires and scheduled games**, plan approved 2026-12-28, in three pull requests. Decided with
-  the user: the board sees the scorers of its league (scorer assignment stays in B3), the UI says
-  "Ligas" everywhere, and umpires have no positions (they rotate).
+- **B3 — Umpires and scheduled games** (2026-12-29), plan approved 2026-12-28, in three pull
+  requests. Decided with the user: the board sees the scorers of its league (scorer assignment stays
+  in B3), the UI says "Ligas" everywhere, and umpires have no positions (they rotate).
   - PR1 (#40, tasks 1–2, merged 2026-12-28): `PATCH /api/organizations/:organizationId` renames
     a league (super admin only, no-op writes nothing, `409 ORGANIZATION_SLUG_TAKEN`, audited with field
     names only) and the web "Ligas" screen creates and renames leagues. A slug with capitals is never
@@ -144,7 +141,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 {leagueId, name}` (unique, name collation), `games {leagueId, tournamentId, startsAt, _id}` and
     `games {leagueId, venueId, startsAt}` (unique, partial `status: scheduled`). Browser steps in
     [manual testing](guides/manual-testing.md) 4.19–4.21.
-  - PR3 (tasks 6–10, done 2026-12-29, PR3 pending merge): the board edits a game (start, venue, teams)
+  - PR3 (#42, tasks 6–10, merged 2026-12-29): the board edits a game (start, venue, teams)
     with a reason, kept in a `changeHistory` every member sees (who made it is never returned), with a
     `revision` check (`409 GAME_REVISION_CONFLICT`, "Recargar"); the date rule runs on an edit only when
     the start changes, and past dates are allowed. The board postpones (no date needed), reschedules and
@@ -162,8 +159,12 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     `GET …/members` stays super admin only. The scorer of a game is returned only to the board and the
     super admin ([scorer assignment](domain/rules.md#scorer-assignment-d)).
 
-- **B4 — Result capture and review**, plan approved. Task 1 (refactor, shared organization admin check)
-  done. Task 2 done: `GAME_STATUSES` adds `submitted`, `returned` and `published` with their own
+## In progress
+
+- **B4 — Result capture and review**, plan approved 2026-12-29, in three pull requests (provisional
+  players, roster deadline and forfeit by offense moved to B4b). PR1 (tasks 1–3, done 2026-12-30,
+  pending merge). Task 1 (refactor, shared organization admin check) done. Task 2 done:
+  `GAME_STATUSES` adds `submitted`, `returned` and `published` with their own
   `GAME_RESULT_TRANSITIONS`; the board's status changes never reach them; a game in a result status has
   its schedule locked (`409 GAME_RESULT_LOCKED`) and no longer blocks a slot. The report shapes
   (`GameResult`, `GameParticipant`, `GameReportResponse`) are in the contracts, not used by an endpoint
@@ -182,15 +183,19 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   become a tournament setting). A game left `scheduled` in a finished tournament still holds its venue;
   the board cancels it (task 7). Not enforced yet: the same club in two tournaments at once, scorer
   double booking, same-day warnings.
-- **Production indexes for B3 (PR2 merged, PR3 pending):** run `sync-indexes` (diff, `--apply`, diff) as
+- **Production indexes for B3 (merged):** run `sync-indexes` (diff, `--apply`, diff) as
   in [deploy guide](guides/deploy.md) 4.5. PR2: `umpires {leagueId, name}` (unique, name collation),
   `games {leagueId, tournamentId, startsAt, _id}` and `games {leagueId, venueId, startsAt}` (unique,
-  partial). PR3, after its merge: `games {leagueId, umpires, startsAt}` (multikey, partial, not unique);
+  partial). PR3: `games {leagueId, umpires, startsAt}` (multikey, partial, not unique);
   without it the "umpire busy" check scans the league's games.
-- **Production indexes for B4 (after its merge):** run `sync-indexes` (diff, `--apply`, diff) as in
+- **Production indexes for B4 (after PR1 merges):** run `sync-indexes` (diff, `--apply`, diff) as in
   [deploy guide](guides/deploy.md) 4.5 for `games {leagueId, scorerId, startsAt, _id}` (partial on
   `scorerId` existing, not unique); without it "my games" scans the league's games.
-- **Browser checks of B3 not done yet:** manual testing 4.18–4.25, phone view (360 px) and keyboard.
+- **To decide before B4 PR2 (capture):** "Mis partidos" still lists a `scheduled` game of a finished
+  or cancelled tournament under "Por capturar". Proposed: cancelling a tournament cancels its games (or
+  the list hides games of a cancelled tournament); a game of a finished tournament stays listed with a
+  mark of the tournament status so the board settles it.
+- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.27, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
@@ -298,9 +303,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                             |
-| --------- | ----------------------------------------------------------------------------------- |
-| B3        | Merge PR3 and apply the B3 indexes in production; run the browser checks 4.18–4.25. |
+| Milestone | Content                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                        |
+| B4        | Merge PR1, apply its index; PR2 (tasks 4–8): draft, submit, return or approve with appearances, corrections. |
 
 ## Open questions with the league
 
