@@ -28,11 +28,23 @@ export const GAME_STATUS_TRANSITIONS = {
 
 /**
  * Limits shared by the API DTOs and the web forms. `reason`: the free text of a postponement, a
- * cancellation or a change of a game; lengths count characters after trimming.
+ * cancellation or a change of a game; lengths count characters after trimming. `umpires`: how many
+ * distinct umpires a game may have (none until they are assigned).
  */
 export const GAME_LIMITS = {
   reason: { minLength: 1, maxLength: 300 },
+  umpires: { maxItems: 4 },
 } as const;
+
+/**
+ * Whether `umpireIds` is a valid umpire list of a game: at most `GAME_LIMITS.umpires.maxItems` items and
+ * no umpire twice (ids compared in lowercase, as stored). The API answers 400 GAME_UMPIRES_INVALID
+ * otherwise; whether each id is an ObjectId is checked apart (400 VALIDATION_FAILED).
+ */
+export function isValidGameUmpireList(umpireIds: readonly string[]): boolean {
+  if (umpireIds.length > GAME_LIMITS.umpires.maxItems) return false;
+  return new Set(umpireIds.map((umpireId) => umpireId.toLowerCase())).size === umpireIds.length;
+}
 
 /**
  * Minimum minutes between the starts of two `scheduled` games that share a team (in the tournament) or a
@@ -42,13 +54,25 @@ export const GAME_LIMITS = {
 export const GAME_MIN_GAP_MINUTES = 120;
 
 /**
- * `details` of `409 GAME_TEAM_BUSY` and `409 GAME_VENUE_BUSY`: the `scheduled` game that clashes and its
- * tournament (a venue clash may be in another tournament of the league), so the client can link to it.
- * Absent when the clash is only found by the unique index of the venue and start.
+ * `details` of `409 GAME_TEAM_BUSY`, `409 GAME_VENUE_BUSY` and `409 GAME_UMPIRE_BUSY`: the `scheduled` game
+ * that clashes and its tournament (a venue or umpire clash may be in another tournament of the league),
+ * so the client can link to it. Absent when the clash is only found by the unique index of the venue
+ * and start.
  */
 export interface GameConflictDetails extends ErrorDetails {
   readonly gameId: string;
   readonly tournamentId: string;
+}
+
+/** `details` of `409 GAME_UMPIRE_BUSY`: the clashing game, its tournament and the umpire that is busy. */
+export interface GameUmpireConflictDetails extends GameConflictDetails {
+  readonly umpireId: string;
+}
+
+/** An umpire as a game shows it: only its id and name (no position, umpires rotate). */
+export interface GameUmpire {
+  readonly id: string;
+  readonly name: string;
 }
 
 /** The venue as a game shows it. */
@@ -81,8 +105,11 @@ export interface GameResponse {
   readonly venue: GameVenue;
   readonly home: GameSide;
   readonly away: GameSide;
-  /** Ids of the distinct umpires of the game, without positions (umpires rotate). Empty until they are assigned. */
-  readonly umpires: readonly string[];
+  /**
+   * The distinct umpires of the game with their names, in the order they were assigned, without
+   * positions (umpires rotate). Empty until they are assigned; an umpire deactivated later stays.
+   */
+  readonly umpires: readonly GameUmpire[];
   /** Changes of the schedule, oldest first; visible to every member of the league. */
   readonly changeHistory: readonly GameChange[];
   readonly createdAt: string;
@@ -93,6 +120,8 @@ export interface GameResponse {
  * Body of the schedule game endpoint (board): two different team entries of the tournament, the
  * league's wall-clock date (`YYYY-MM-DD`, within the tournament's dates) and time (`HH:mm`), and an
  * active venue of the league. A past date is allowed (a game played before it was entered).
+ * `umpireIds`: optional, up to `GAME_LIMITS.umpires.maxItems` distinct active umpires of the league
+ * (absent is none).
  */
 export interface CreateGameRequest {
   readonly homeEntryId: string;
@@ -100,6 +129,7 @@ export interface CreateGameRequest {
   readonly startDate: string;
   readonly startTime: string;
   readonly venueId: string;
+  readonly umpireIds?: readonly string[];
 }
 
 /**
@@ -138,6 +168,10 @@ export interface GameChange {
  * (both or neither). Changing the start, the venue or a team needs a `reason` (trimmed, 1 to
  * `GAME_LIMITS.reason.maxLength` characters); a field equal to the stored value is no change, and a
  * request without any change returns the game as it is, ignoring the reason.
+ *
+ * `umpireIds` replaces the whole umpire list (the same rules as when scheduling; `[]` removes them all;
+ * the order does not matter). Changing the umpires needs no reason and adds no history item; only an
+ * umpire newly added must be active, so one deactivated after it was assigned may stay.
  */
 export interface UpdateGameRequest {
   readonly revision: number;
@@ -146,6 +180,7 @@ export interface UpdateGameRequest {
   readonly venueId?: string;
   readonly homeEntryId?: string;
   readonly awayEntryId?: string;
+  readonly umpireIds?: readonly string[];
   readonly reason?: string;
 }
 

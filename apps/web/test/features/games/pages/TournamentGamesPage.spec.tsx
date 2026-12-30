@@ -5,6 +5,7 @@ import type {
   UpdateGameRequest,
   TeamEntryResponse,
   TournamentResponse,
+  UmpireResponse,
   VenueResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
@@ -13,12 +14,14 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../../../src/core/http/api-error';
+import type { UmpirePageQuery } from '../../../../src/features/umpires/services/umpires-api';
 import type { VenuePageQuery } from '../../../../src/features/venues/services/venues-api';
 import { renderAppRoute } from '../../../app/render-app-route';
 import { buildGame } from '../../../builders/game-response';
 import { buildMe, buildMembership, FAKE_ORGANIZATION_ID } from '../../../builders/me-response';
 import { buildTeamEntry } from '../../../builders/team-entry-response';
 import { buildTournament, FAKE_TOURNAMENT_ID } from '../../../builders/tournament-response';
+import { buildUmpire } from '../../../builders/umpire-response';
 import { buildVenue } from '../../../builders/venue-response';
 import { createFakeSession } from '../../../helpers/fake-session';
 
@@ -61,11 +64,17 @@ const venuesApi = vi.hoisted(() => ({
     vi.fn<(client: unknown, leagueId: string, query: VenuePageQuery) => Promise<PaginatedResponse<VenueResponse>>>(),
 }));
 
+const umpiresApi = vi.hoisted(() => ({
+  fetchUmpirePage:
+    vi.fn<(client: unknown, leagueId: string, query: UmpirePageQuery) => Promise<PaginatedResponse<UmpireResponse>>>(),
+}));
+
 // The real routes and page, with the API calls replaced: no network.
 vi.mock('../../../../src/features/games/services/games-api', () => gamesApi);
 vi.mock('../../../../src/features/tournaments/services/tournaments-api', () => tournamentsApi);
 vi.mock('../../../../src/features/team-entries/services/team-entries-api', () => entriesApi);
 vi.mock('../../../../src/features/venues/services/venues-api', () => venuesApi);
+vi.mock('../../../../src/features/umpires/services/umpires-api', () => umpiresApi);
 
 const PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games`;
 
@@ -78,6 +87,11 @@ const BEARS = buildTeamEntry({
   team: { id: 'team-bears', name: 'Fake Bears', slug: 'fake-bears', colors: { primary: '#0000aa' } },
 });
 const BALLPARK = buildVenue({ id: 'venue-1', name: 'Fake Ballpark' });
+const UMPIRE_UNO = buildUmpire({ id: 'umpire-1', name: 'Fake Umpire Uno' });
+const UMPIRE_DOS = buildUmpire({ id: 'umpire-2', name: 'Fake Umpire Dos' });
+
+/** The active umpires the API lists (only active ones: the page asks for `filter: 'active'`). */
+let activeUmpires: UmpireResponse[];
 
 let tournament: TournamentResponse;
 let games: GameResponse[];
@@ -88,6 +102,9 @@ function serve() {
   entriesApi.fetchAllTeamEntries.mockResolvedValue([LIONS, BEARS]);
   venuesApi.fetchVenuePage.mockImplementation((_client, _leagueId, { page }) =>
     Promise.resolve({ items: page === 1 ? [BALLPARK] : [], total: 1, page, limit: 100 }),
+  );
+  umpiresApi.fetchUmpirePage.mockImplementation((_client, _leagueId, { page }) =>
+    Promise.resolve({ items: page === 1 ? [...activeUmpires] : [], total: activeUmpires.length, page, limit: 100 }),
   );
   gamesApi.createGame.mockImplementation((_client, _leagueId, _tournamentId, body) =>
     Promise.resolve(
@@ -127,6 +144,7 @@ describe('tournament games page', () => {
   beforeEach(() => {
     tournament = buildTournament({ startsOn: '2027-03-01', endsOn: '2027-07-31' });
     games = [];
+    activeUmpires = [UMPIRE_UNO, UMPIRE_DOS];
     serve();
   });
 
@@ -391,6 +409,206 @@ describe('tournament games page', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Partidos de Fake Aluminum Cup' })).toBeInTheDocument();
+    });
+  });
+
+  describe('umpires', () => {
+    const FOUR = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'].map((name, index) =>
+      buildUmpire({ id: `umpire-${String(index + 1)}`, name: `Fake Umpire ${name}` }),
+    );
+
+    function boardGame(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        venue: { id: BALLPARK.id, name: BALLPARK.name },
+        ...overrides,
+      });
+    }
+
+    async function openEdit(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: 'Editar Fake Lions vs. Fake Bears' }));
+      return screen.findByRole('heading', { level: 2, name: 'Editar partido' });
+    }
+
+    it('shows every member the names of the umpires of a game', async () => {
+      games = [
+        boardGame({
+          umpires: [
+            { id: 'umpire-1', name: 'Fake Umpire Uno' },
+            { id: 'umpire-2', name: 'Fake Umpire Dos' },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      const item = within(await screen.findByRole('list', { name: '7 de marzo de 2027' })).getByRole('listitem');
+
+      expect(item).toHaveTextContent('Árbitros: Fake Umpire Uno, Fake Umpire Dos');
+      expect(umpiresApi.fetchUmpirePage).not.toHaveBeenCalled();
+    });
+
+    it('offers only the active umpires of the league and sends the chosen ones with the new game', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+
+      const picker = screen.getByRole('group', { name: 'Árbitros' });
+      await user.click(within(picker).getByRole('checkbox', { name: 'Fake Umpire Dos' }));
+      await user.click(within(picker).getByRole('checkbox', { name: 'Fake Umpire Uno' }));
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      await screen.findByText('Se programó el partido Fake Lions vs. Fake Bears.');
+      expect(umpiresApi.fetchUmpirePage).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        expect.objectContaining({ filter: 'active' }),
+        expect.anything(),
+      );
+      expect(within(picker).getAllByRole('checkbox')).toHaveLength(2);
+      expect(gamesApi.createGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        expect.objectContaining({ umpireIds: ['umpire-2', 'umpire-1'] }),
+      );
+    });
+
+    it('lets an umpire be chosen only once and at most four, disabling the rest', async () => {
+      activeUmpires = FOUR;
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      const picker = screen.getByRole('group', { name: 'Árbitros' });
+
+      for (const name of ['Uno', 'Dos', 'Tres', 'Cuatro']) {
+        await user.click(within(picker).getByRole('checkbox', { name: `Fake Umpire ${name}` }));
+      }
+
+      expect(within(picker).getByRole('checkbox', { name: 'Fake Umpire Cinco' })).toBeDisabled();
+      expect(within(picker).getByRole('checkbox', { name: 'Fake Umpire Uno' })).toBeChecked();
+      expect(picker).toHaveAccessibleDescription(/Elegidos: 4 de 4/);
+    });
+
+    it('says how to get umpires when the league has no active one, without blocking the game', async () => {
+      activeUmpires = [];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+
+      expect(
+        within(screen.getByRole('group', { name: 'Árbitros' })).getByText(/No hay árbitros activos/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Programar partido' })).toBeEnabled();
+    });
+
+    it('keeps a deactivated umpire of the game, marked, and lets it be removed without a reason', async () => {
+      games = [boardGame({ umpires: [{ id: 'umpire-old', name: 'Fake Umpire Viejo' }] })];
+      gamesApi.updateGame.mockImplementation(() => Promise.resolve(boardGame({ revision: 2 })));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+
+      const kept = screen.getByRole('checkbox', { name: /Fake Umpire Viejo/ });
+      expect(kept).toBeChecked();
+      expect(kept).toHaveAccessibleName(/Desactivado: puede quedarse en este partido/);
+      await user.click(kept);
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await screen.findByText('Se guardaron los cambios del partido Fake Lions vs. Fake Bears.');
+      expect(gamesApi.updateGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 1, umpireIds: [] },
+      );
+    });
+
+    it('counts a kept deactivated umpire toward the limit of four', async () => {
+      activeUmpires = FOUR;
+      games = [boardGame({ umpires: [{ id: 'umpire-old', name: 'Fake Umpire Viejo' }] })];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      const picker = screen.getByRole('group', { name: 'Árbitros' });
+
+      for (const name of ['Uno', 'Dos', 'Tres']) {
+        await user.click(within(picker).getByRole('checkbox', { name: `Fake Umpire ${name}` }));
+      }
+
+      expect(within(picker).getByRole('checkbox', { name: 'Fake Umpire Cuatro' })).toBeDisabled();
+      expect(within(picker).getByRole('checkbox', { name: /Fake Umpire Viejo/ })).toBeEnabled();
+      expect(picker).toHaveAccessibleDescription(/Elegidos: 4 de 4/);
+    });
+
+    it('moves the focus to the error when an edit of the umpires is refused', async () => {
+      games = [boardGame()];
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'UMPIRE_INACTIVE' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openEdit(user);
+      await user.click(screen.getByRole('checkbox', { name: 'Fake Umpire Uno' }));
+
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/El árbitro está desactivado/);
+      expect(alert.parentElement).toHaveFocus();
+    });
+
+    it.each([
+      ['GAME_UMPIRE_BUSY', 409, /Uno de los árbitros ya tiene un partido a menos de 2 horas/],
+      ['GAME_UMPIRES_INVALID', 400, /elige hasta 4 y no repitas a ninguno/],
+      ['UMPIRE_INACTIVE', 409, /El árbitro está desactivado/],
+      ['UMPIRE_NOT_FOUND', 404, /No encontramos al árbitro en esta liga/],
+    ])('shows the text of %s and keeps the form open', async (code, status, text) => {
+      gamesApi.createGame.mockRejectedValue(new ApiError({ status, code }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+      await user.click(screen.getByRole('checkbox', { name: 'Fake Umpire Uno' }));
+
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+      expect(screen.getByRole('button', { name: 'Programar partido' })).toBeEnabled();
+    });
+
+    it('links an umpire clash to the other game', async () => {
+      const clashId = '665f1c2a9b1e8a00dddd0009';
+      const otherTournamentId = '665f1c2a9b1e8a00cccc0009';
+      gamesApi.createGame.mockRejectedValue(
+        new ApiError({
+          status: 409,
+          code: 'GAME_UMPIRE_BUSY',
+          details: { gameId: clashId, tournamentId: otherTournamentId, umpireId: 'umpire-1' },
+        }),
+      );
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openForm(user);
+      await fillForm(user);
+      await user.click(screen.getByRole('checkbox', { name: 'Fake Umpire Uno' }));
+
+      await user.click(screen.getByRole('button', { name: 'Programar partido' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.parentElement).toHaveFocus();
+      expect(within(alert).getByRole('link', { name: 'Ver partido' })).toHaveAttribute(
+        'href',
+        `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${otherTournamentId}/games#game-${clashId}`,
+      );
+    });
+
+    it('shows the umpires in English', async () => {
+      games = [boardGame({ umpires: [{ id: 'umpire-1', name: 'Fake Umpire Uno' }] })];
+      renderAppRoute(PATH, 'en', signedInAs('board'));
+
+      expect(await screen.findByText('Umpires: Fake Umpire Uno')).toBeInTheDocument();
     });
   });
 

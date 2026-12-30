@@ -1,9 +1,12 @@
-import { BASEBALL_ERROR_CODES, type BaseballErrorCode } from '@baseball-tournaments/contracts/baseball';
+import { BASEBALL_ERROR_CODES, type BaseballErrorCode, GAME_LIMITS } from '@baseball-tournaments/contracts/baseball';
 
-import type { ErrorTextResolver } from '../core/http/translate-error';
+import type { ErrorText, ErrorTextResolver } from '../core/http/translate-error';
 import type { TranslationKey } from '../core/i18n/types';
 
-/** Text of each baseball error code (ADR 0012). A code without a text, or a key without a message, fails typecheck. */
+/**
+ * Text of each baseball error code (ADR 0012), with its params when the message interpolates a limit of
+ * the contracts. A code without a text, or a key without a message, fails typecheck.
+ */
 export const BASEBALL_ERROR_TEXTS = {
   CATEGORY_NOT_FOUND: 'baseballErrors.CATEGORY_NOT_FOUND',
   CATEGORY_NAME_TAKEN: 'baseballErrors.CATEGORY_NAME_TAKEN',
@@ -58,14 +61,17 @@ export const BASEBALL_ERROR_TEXTS = {
   GAME_TEAMS_SAME: 'baseballErrors.GAME_TEAMS_SAME',
   GAME_DATE_OUTSIDE_TOURNAMENT: 'baseballErrors.GAME_DATE_OUTSIDE_TOURNAMENT',
   GAME_REASON_REQUIRED: 'baseballErrors.GAME_REASON_REQUIRED',
-  GAME_UMPIRES_INVALID: 'baseballErrors.GAME_UMPIRES_INVALID',
+  GAME_UMPIRES_INVALID: {
+    key: 'baseballErrors.GAME_UMPIRES_INVALID',
+    params: { max: GAME_LIMITS.umpires.maxItems },
+  },
   GAME_TEAM_BUSY: 'baseballErrors.GAME_TEAM_BUSY',
   GAME_VENUE_BUSY: 'baseballErrors.GAME_VENUE_BUSY',
   GAME_UMPIRE_BUSY: 'baseballErrors.GAME_UMPIRE_BUSY',
   GAME_REVISION_CONFLICT: 'baseballErrors.GAME_REVISION_CONFLICT',
   GAME_STATUS_TRANSITION_INVALID: 'baseballErrors.GAME_STATUS_TRANSITION_INVALID',
   GAME_CANCELLED: 'baseballErrors.GAME_CANCELLED',
-} as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey>>;
+} as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey | ErrorText>>;
 
 const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);
 

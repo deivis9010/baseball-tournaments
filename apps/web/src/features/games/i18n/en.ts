@@ -17,6 +17,7 @@ export const gamesEn: GamesMessages = {
   home: 'Home',
   away: 'Away',
   venue: 'Venue: {name}',
+  umpires: 'Umpires: {names}',
   edit: 'Edit',
   editLabel: 'Edit {home} vs. {away}',
   badge: {
@@ -47,6 +48,11 @@ export const gamesEn: GamesMessages = {
     venue: 'Venue',
     chooseVenue: 'Choose a venue',
     venueHelp: 'Only active venues appear.',
+    umpires: 'Umpires',
+    umpiresHelp:
+      'Optional: up to {max}, without positions (they rotate). Only active umpires appear. Chosen: {count} of {max}.',
+    umpireInactive: 'Deactivated: may stay on this game',
+    noUmpires: 'There are no active umpires. Create or reactivate one in Umpires to assign it.',
     notEnoughTeams: 'At least two registered teams are needed to schedule a game. Register them in Teams.',
     noVenues: 'There are no active venues. Create or reactivate one in Venues to schedule a game.',
     problems: {
@@ -108,7 +114,7 @@ export const gamesEn: GamesMessages = {
     scheduled: {
       action: 'Reschedule',
       title: 'Reschedule game',
-      explain: 'Choose the new date and time. The teams and the venue must be free.',
+      explain: 'Choose the new date and time. The teams, the venue and the umpires must be free.',
       confirm: 'Reschedule',
       done: 'The game {home} vs. {away} was rescheduled.',
     },

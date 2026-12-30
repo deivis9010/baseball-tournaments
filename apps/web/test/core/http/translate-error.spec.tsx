@@ -24,6 +24,15 @@ const teamResolver: ErrorTextResolver = (code) =>
   code === 'TEAM_SLUG_TAKEN' ? 'baseballErrors.TEAM_SLUG_TAKEN' : undefined;
 
 describe('translateError', () => {
+  it('interpolates the params of a domain text', () => {
+    const t = spanishT();
+    const resolver: ErrorTextResolver = () => ({ key: 'baseballErrors.GAME_UMPIRES_INVALID', params: { max: 7 } });
+
+    const text = translateError(new ApiError({ status: 400, code: 'GAME_UMPIRES_INVALID' }), t, resolver);
+
+    expect(text).toBe('Revisa los árbitros: elige hasta 7 y no repitas a ninguno.');
+  });
+
   it('shows the text of a known code', () => {
     const t = spanishT();
 

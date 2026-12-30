@@ -15,6 +15,7 @@ export const gamesEs = {
   home: 'Local',
   away: 'Visitante',
   venue: 'Estadio: {name}',
+  umpires: 'Árbitros: {names}',
   edit: 'Editar',
   editLabel: 'Editar {home} vs. {away}',
   badge: {
@@ -45,6 +46,11 @@ export const gamesEs = {
     venue: 'Estadio',
     chooseVenue: 'Elige un estadio',
     venueHelp: 'Solo aparecen los estadios activos.',
+    umpires: 'Árbitros',
+    umpiresHelp:
+      'Opcional: hasta {max}, sin posiciones (se rotan). Solo aparecen los árbitros activos. Elegidos: {count} de {max}.',
+    umpireInactive: 'Desactivado: puede quedarse en este partido',
+    noUmpires: 'No hay árbitros activos. Crea o reactiva uno en Árbitros para asignarlo.',
     notEnoughTeams: 'Hacen falta al menos dos equipos inscritos para programar un partido. Inscríbelos en Equipos.',
     noVenues: 'No hay estadios activos. Crea o reactiva uno en Estadios para programar un partido.',
     problems: {
@@ -106,7 +112,7 @@ export const gamesEs = {
     scheduled: {
       action: 'Reprogramar',
       title: 'Reprogramar partido',
-      explain: 'Elige la nueva fecha y hora. Se revisa que los equipos y el estadio estén libres.',
+      explain: 'Elige la nueva fecha y hora. Se revisa que los equipos, el estadio y los árbitros estén libres.',
       confirm: 'Reprogramar',
       done: 'Se reprogramó el partido {home} vs. {away}.',
     },

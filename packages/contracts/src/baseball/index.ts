@@ -51,6 +51,7 @@ export {
   GAME_MIN_GAP_MINUTES,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
+  isValidGameUmpireList,
 } from './games.js';
 export type {
   ChangeGameStatusRequest,
@@ -61,6 +62,8 @@ export type {
   GameResponse,
   GameSide,
   GameStatus,
+  GameUmpire,
+  GameUmpireConflictDetails,
   GameVenue,
   ListGamesQuery,
   UpdateGameRequest,

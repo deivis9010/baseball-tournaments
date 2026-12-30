@@ -8,6 +8,7 @@ import {
   TOURNAMENT_STATUSES,
   type TeamEntryResponse,
   type TournamentResponse,
+  type UmpireResponse,
   type VenueResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ import { useCanManageLeague } from '../../leagues/use-can-manage-league';
 import { fetchAllTeamEntries } from '../../team-entries/services/team-entries-api';
 import { fetchTournament } from '../../tournaments/services/tournaments-api';
 import { TOURNAMENT_ID_PARAM, tournamentGamesPath } from '../../tournaments/tournament-labels';
+import { fetchUmpirePage } from '../../umpires/services/umpires-api';
 import { fetchVenuePage } from '../../venues/services/venues-api';
 import { GameForm } from '../components/GameForm';
 import { GameItem } from '../components/GameItem';
@@ -46,24 +48,31 @@ interface TournamentGames {
   readonly games: readonly GameResponse[];
   readonly entries: readonly TeamEntryResponse[];
   readonly activeVenues: readonly VenueResponse[];
+  readonly activeUmpires: readonly UmpireResponse[];
 }
 
-/** The games and, for an account that may write, the team entries and the active venues of the form. */
+/**
+ * The games and, for an account that may write, the team entries, the active venues and the active
+ * umpires of the form.
+ */
 async function loadLists(
   leagueId: string,
   tournamentId: string,
   canWrite: boolean,
   signal?: AbortSignal,
 ): Promise<Omit<TournamentGames, 'tournament'>> {
-  const [games, entries, activeVenues] = await Promise.all([
+  const [games, entries, activeVenues, activeUmpires] = await Promise.all([
     fetchAllGames(apiClient, leagueId, tournamentId, signal),
     // Only a writer needs the options of the form.
     canWrite ? fetchAllTeamEntries(apiClient, leagueId, tournamentId, signal) : Promise.resolve([]),
     canWrite
       ? fetchAllPages((page, limit) => fetchVenuePage(apiClient, leagueId, { page, limit, filter: 'active' }, signal))
       : Promise.resolve([]),
+    canWrite
+      ? fetchAllPages((page, limit) => fetchUmpirePage(apiClient, leagueId, { page, limit, filter: 'active' }, signal))
+      : Promise.resolve([]),
   ]);
-  return { games, entries, activeVenues };
+  return { games, entries, activeVenues, activeUmpires };
 }
 
 /**
@@ -156,7 +165,7 @@ interface TournamentGamesViewProps {
 function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
-  const { tournament, entries, activeVenues } = initial;
+  const { tournament, entries, activeVenues, activeUmpires } = initial;
   const [games, setGames] = useState(initial.games);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -209,6 +218,11 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
       return [{ id: game.venue.id, name: game.venue.name }, ...activeVenues];
     },
     [activeVenues],
+  );
+  // The form only needs the id and the name of each umpire (the API sorts them by name).
+  const umpireOptions = useMemo(
+    () => activeUmpires.map((umpire) => ({ id: umpire.id, name: umpire.name })),
+    [activeUmpires],
   );
   // The teams of the form by name, as on the teams screen.
   const sortedEntries = useMemo(
@@ -269,6 +283,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
           key={editingGame.id}
           entries={sortedEntries}
           venues={venuesFor(editingGame)}
+          umpires={umpireOptions}
           range={tournament}
           original={editingGame}
           onSubmit={(values) => handleUpdate(editingGame, values)}
@@ -283,6 +298,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
         <GameForm
           entries={sortedEntries}
           venues={activeVenues}
+          umpires={umpireOptions}
           range={tournament}
           onSubmit={handleCreate}
           onCancel={() => {

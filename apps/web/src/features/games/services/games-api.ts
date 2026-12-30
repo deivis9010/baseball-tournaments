@@ -6,6 +6,7 @@ import {
   type GameChange,
   type GameResponse,
   type GameSide,
+  type GameUmpire,
   type GameVenue,
   type UpdateGameRequest,
 } from '@baseball-tournaments/contracts/baseball';
@@ -34,6 +35,10 @@ function isGameSide(value: unknown): value is GameSide {
 }
 
 function isGameVenue(value: unknown): value is GameVenue {
+  return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
+}
+
+function isGameUmpire(value: unknown): value is GameUmpire {
   return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
 }
 
@@ -73,7 +78,7 @@ export function isGameResponse(value: unknown): value is GameResponse {
     isGameSide(home) &&
     isGameSide(away) &&
     Array.isArray(umpires) &&
-    umpires.every((umpireId) => typeof umpireId === 'string') &&
+    umpires.every(isGameUmpire) &&
     Array.isArray(changeHistory) &&
     changeHistory.every(isGameChange) &&
     typeof createdAt === 'string' &&
@@ -110,9 +115,10 @@ export function fetchAllGames(
 }
 
 /**
- * Schedules a game (board). Rejects with `400 GAME_TEAMS_SAME`, `GAME_DATE_OUTSIDE_TOURNAMENT` or
- * `VALIDATION_FAILED`, `404 TEAM_ENTRY_NOT_FOUND` or `VENUE_NOT_FOUND`, `409 VENUE_INACTIVE` or
- * `TOURNAMENT_CLOSED`.
+ * Schedules a game (board), optionally with its umpires. Rejects with `400 GAME_TEAMS_SAME`,
+ * `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404 TEAM_ENTRY_NOT_FOUND`,
+ * `VENUE_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 VENUE_INACTIVE`, `UMPIRE_INACTIVE`, `GAME_TEAM_BUSY`,
+ * `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY` or `TOURNAMENT_CLOSED`.
  */
 export async function createGame(
   client: HttpClient,
@@ -128,11 +134,12 @@ export async function createGame(
 }
 
 /**
- * Edits the start, the venue or the teams of a game (board), from the `revision` it read. Answers the
- * game with its new revision and history. Rejects with `400 GAME_REASON_REQUIRED`, `GAME_TEAMS_SAME`,
- * `GAME_DATE_OUTSIDE_TOURNAMENT` or `VALIDATION_FAILED`, `404 GAME_NOT_FOUND`, `409
- * GAME_REVISION_CONFLICT` (someone changed the game since), `GAME_CANCELLED`, `GAME_TEAM_BUSY`,
- * `GAME_VENUE_BUSY`, `VENUE_INACTIVE` or `TOURNAMENT_CLOSED`.
+ * Edits the start, the venue, the teams or the umpires of a game (board), from the `revision` it read.
+ * Answers the game with its new revision and history. Rejects with `400 GAME_REASON_REQUIRED`,
+ * `GAME_TEAMS_SAME`, `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404
+ * GAME_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 GAME_REVISION_CONFLICT` (someone changed the game since),
+ * `GAME_CANCELLED`, `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`, `VENUE_INACTIVE`,
+ * `UMPIRE_INACTIVE` or `TOURNAMENT_CLOSED`.
  */
 export async function updateGame(
   client: HttpClient,
@@ -153,7 +160,7 @@ export async function updateGame(
  * start, or cancel. Answers the game with its new status, revision and history. Rejects with `400
  * GAME_REASON_REQUIRED`, `GAME_DATE_OUTSIDE_TOURNAMENT` or `VALIDATION_FAILED`, `404 GAME_NOT_FOUND`, `409
  * GAME_STATUS_TRANSITION_INVALID`, `GAME_REVISION_CONFLICT`, `TOURNAMENT_CLOSED`, and on a reschedule
- * `VENUE_INACTIVE`, `GAME_TEAM_BUSY` or `GAME_VENUE_BUSY`.
+ * `VENUE_INACTIVE`, `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY` or `GAME_UMPIRE_BUSY`.
  */
 export async function changeGameStatus(
   client: HttpClient,

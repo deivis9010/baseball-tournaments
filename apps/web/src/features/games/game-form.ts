@@ -18,8 +18,9 @@ import { formatCalendarDate } from '../../core/dates/calendar-date';
 import type { Locale, TranslateFunction } from '../../core/i18n/types';
 
 /**
- * Values of the game form, as typed: ids from the selects, `YYYY-MM-DD` and `HH:mm` from the inputs, and
- * the reason of an edit (the new game form has no reason field and leaves it empty).
+ * Values of the game form, as typed: ids from the selects, `YYYY-MM-DD` and `HH:mm` from the inputs, the
+ * chosen umpires in the order they were chosen (no position: umpires rotate), and the reason of an edit
+ * (the new game form has no reason field and leaves it empty).
  */
 export interface GameFormValues {
   readonly homeEntryId: string;
@@ -27,6 +28,7 @@ export interface GameFormValues {
   readonly startDate: string;
   readonly startTime: string;
   readonly venueId: string;
+  readonly umpireIds: readonly string[];
   readonly reason: string;
 }
 
@@ -36,8 +38,28 @@ export const EMPTY_GAME_FORM: GameFormValues = {
   startDate: '',
   startTime: '',
   venueId: '',
+  umpireIds: [],
   reason: '',
 };
+
+/**
+ * The umpire list after checking (`checked: true`) or unchecking one: a checked umpire is added at the
+ * end once, never twice, and never beyond `GAME_LIMITS.umpires.maxItems`; an unchecked one is removed.
+ */
+export function toggleUmpire(umpireIds: readonly string[], umpireId: string, checked: boolean): readonly string[] {
+  if (!checked) return umpireIds.filter((id) => id !== umpireId);
+  if (umpireIds.includes(umpireId) || umpireIds.length >= GAME_LIMITS.umpires.maxItems) return umpireIds;
+  return [...umpireIds, umpireId];
+}
+
+/**
+ * Whether the umpires of the values differ from the game's. Compared as sets: umpires have no position,
+ * so the same umpires in another order are no change (as for the API).
+ */
+export function gameUmpiresChanged(game: GameResponse, values: GameFormValues): boolean {
+  const stored = new Set(game.umpires.map(({ id }) => id));
+  return values.umpireIds.length !== stored.size || values.umpireIds.some((id) => !stored.has(id));
+}
 
 /** The edit form of `game`, prefilled with its values and an empty reason. */
 export function gameFormValuesOf(game: GameResponse): GameFormValues {
@@ -47,6 +69,7 @@ export function gameFormValuesOf(game: GameResponse): GameFormValues {
     startDate: game.startDate,
     startTime: game.startTime,
     venueId: game.venue.id,
+    umpireIds: game.umpires.map(({ id }) => id),
     reason: '',
   };
 }
@@ -57,8 +80,8 @@ function startChanged(game: GameResponse, values: GameFormValues): boolean {
 }
 
 /**
- * Whether the values change a field whose change needs a reason: the start, the venue or a team. The
- * API decides the same on its side (and is the authority).
+ * Whether the values change a field whose change needs a reason: the start, the venue or a team (not
+ * the umpires). The API decides the same on its side (and is the authority).
  */
 export function gameScheduleChanged(game: GameResponse, values: GameFormValues): boolean {
   return (
@@ -69,7 +92,8 @@ export function gameScheduleChanged(game: GameResponse, values: GameFormValues):
   );
 }
 
-export type GameFormField = keyof GameFormValues;
+/** The fields that can have a problem: the umpire picker cannot (it never allows a repeat or a fifth one). */
+export type GameFormField = Exclude<keyof GameFormValues, 'umpireIds'>;
 
 /** What is wrong with each field, as the form shows it next to the field. */
 export interface GameFormProblems {
@@ -139,7 +163,10 @@ export function hasGameProblems(problems: GameFormProblems): boolean {
   return GAME_FORM_FIELDS.some((field) => problems[field] !== undefined);
 }
 
-/** Body of the create request: the values as they are (the selects and inputs give the API's formats). */
+/**
+ * Body of the create request: the values as they are (the selects and inputs give the API's formats),
+ * and the umpires only when some were chosen.
+ */
 export function toCreateGameRequest(values: GameFormValues): CreateGameRequest {
   return {
     homeEntryId: values.homeEntryId,
@@ -147,23 +174,28 @@ export function toCreateGameRequest(values: GameFormValues): CreateGameRequest {
     startDate: values.startDate,
     startTime: values.startTime,
     venueId: values.venueId,
+    ...(values.umpireIds.length === 0 ? {} : { umpireIds: values.umpireIds }),
   };
 }
 
 /**
  * Body of the edit request of `game`: its revision, only the fields that change (the date and the time
- * together when either changes, as the API requires) and the trimmed reason. `undefined` when nothing
- * changes: there is nothing to send.
+ * together when either changes, as the API requires; the whole umpire list when the umpires change) and,
+ * when the schedule changes, the trimmed reason. `undefined` when nothing changes: there is nothing to
+ * send.
  */
 export function toUpdateGameRequest(game: GameResponse, values: GameFormValues): UpdateGameRequest | undefined {
-  if (!gameScheduleChanged(game, values)) return undefined;
+  const scheduleChanged = gameScheduleChanged(game, values);
+  const umpiresChanged = gameUmpiresChanged(game, values);
+  if (!scheduleChanged && !umpiresChanged) return undefined;
   return {
     revision: game.revision,
     ...(startChanged(game, values) ? { startDate: values.startDate, startTime: values.startTime } : {}),
     ...(values.venueId === game.venue.id ? {} : { venueId: values.venueId }),
     ...(values.homeEntryId === game.home.entryId ? {} : { homeEntryId: values.homeEntryId }),
     ...(values.awayEntryId === game.away.entryId ? {} : { awayEntryId: values.awayEntryId }),
-    reason: values.reason.trim(),
+    ...(umpiresChanged ? { umpireIds: values.umpireIds } : {}),
+    ...(scheduleChanged ? { reason: values.reason.trim() } : {}),
   };
 }
 
@@ -262,14 +294,18 @@ export function gameProblemText(
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
 /** The codes of a double booking, whose `details` may name the clashing game. */
-const BUSY_CODES: readonly string[] = [BASEBALL_ERROR_CODES.GAME_TEAM_BUSY, BASEBALL_ERROR_CODES.GAME_VENUE_BUSY];
+const BUSY_CODES: readonly string[] = [
+  BASEBALL_ERROR_CODES.GAME_TEAM_BUSY,
+  BASEBALL_ERROR_CODES.GAME_VENUE_BUSY,
+  BASEBALL_ERROR_CODES.GAME_UMPIRE_BUSY,
+];
 
 function isObjectId(value: unknown): value is string {
   return typeof value === 'string' && OBJECT_ID.test(value);
 }
 
 /**
- * The clashing game of a `409 GAME_TEAM_BUSY` or `409 GAME_VENUE_BUSY`, or `undefined` for any other
+ * The clashing game of a `409 GAME_TEAM_BUSY`, `GAME_VENUE_BUSY` or `GAME_UMPIRE_BUSY`, or `undefined` for any other
  * error, for one without `details` (the API's last barrier sends none) or with ids that are not
  * ObjectIds. The details arrive as `unknown` data, so each id is checked before it goes into a link.
  */

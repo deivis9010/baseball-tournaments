@@ -51,7 +51,7 @@ function TeamLine({ side, role }: TeamLineProps) {
 
 /**
  * One game of the list: its league time and status (a badge with text, not color alone), the home and
- * the away team, each with a bar in its primary color, and the venue. The date is the heading of its
+ * the away team, each with a bar in its primary color, the venue and, when assigned, the umpires' names. The date is the heading of its
  * group, so the item only shows the time. Below them, the history of changes for every member and, for
  * the board, "Editar" and the status changes the game allows ("Posponer", "Reprogramar", "Cancelar"),
  * none for a cancelled game, which no longer changes. A postponed game's badge says its date is to be
@@ -76,6 +76,11 @@ export function GameItem({ game, names, onEdit, onStatusChange }: GameItemProps)
       <TeamLine side={game.home} role={t('games.home')} />
       <TeamLine side={game.away} role={t('games.away')} />
       <p className="mb-0 mt-2 small text-body-secondary text-break">{t('games.venue', { name: game.venue.name })}</p>
+      {game.umpires.length === 0 ? null : (
+        <p className="mb-0 small text-body-secondary text-break">
+          {t('games.umpires', { names: game.umpires.map(({ name }) => name).join(', ') })}
+        </p>
+      )}
       <GameHistory history={game.changeHistory} names={names} />
       {editable || targets.length > 0 ? (
         <div className="action-group mt-2">

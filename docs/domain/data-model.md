@@ -186,7 +186,8 @@ extraInningsThenCoin, maxExtraInnings}.
   `awayEntryId`; `from` and `to` are strings: an ISO 8601 instant in UTC for `startsAt`, an id for the
   others. All items of one request share `at` and `reason` (1–300 characters). `actorId` is stored and
   never returned; the audit log entry (`game.updated`) only names the fields.
-- `games.umpires`: a plain list of distinct umpire ids, no position (umpires rotate).
+- `games.umpires`: a plain list of 0 to 4 distinct umpire ids, no position (umpires rotate), in the order
+  assigned ([umpire assignment](rules.md#umpire-assignment-d)). The API returns each with its name.
 - `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
   Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
@@ -229,6 +230,9 @@ in start order; it also serves the "team busy" check (a range on `startsAt`, the
 The partial unique venue index serves the "venue busy" check, whose query repeats `status: scheduled`.
 It only rejects the exact same start; the 120-minute gap is checked by the service under the venue lock
 ([rules](rules.md#scheduling-conflicts-d)).
+A non-unique multikey `{leagueId, umpires, startsAt}` index, partial on `status: scheduled`, serves the
+"umpire busy" check (one index range per umpire); the gap is checked by the service under the umpire
+locks ([rules](rules.md#umpire-assignment-d)).
 
 Tournaments also have a non-unique `{leagueId, categoryId}` index for the "category in use" check and the
 list filtered by category. The "season has tournaments" check and the list filtered by season use the

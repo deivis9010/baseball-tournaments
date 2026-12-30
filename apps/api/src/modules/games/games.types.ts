@@ -30,8 +30,8 @@ export interface GameRecord {
   readonly awayEntryId: string;
   readonly venueId: string;
   readonly startsAt: Date;
-  /** Distinct umpire ids, without positions; empty until umpires are assigned. */
-  readonly umpires: readonly string[];
+  /** Distinct umpire ids (stored as `umpires`), without positions, in the order assigned; empty until umpires are assigned. */
+  readonly umpireIds: readonly string[];
   readonly status: GameStatus;
   /** Starts at `FIRST_GAME_REVISION` and grows by one with every change of the game. */
   readonly revision: number;
@@ -53,6 +53,8 @@ export interface CreateGameInput {
   /** Time of day `HH:mm` on the league's wall clock. */
   readonly startTime: string;
   readonly venueId: string;
+  /** Up to `GAME_LIMITS.umpires.maxItems` distinct umpire ids; absent is none. */
+  readonly umpireIds?: readonly string[];
 }
 
 /** What the repository stores for a new game; ids are the stored (lowercase) ones. */
@@ -63,6 +65,7 @@ export interface CreateGameData {
   readonly awayEntryId: string;
   readonly venueId: string;
   readonly startsAt: Date;
+  readonly umpireIds: readonly string[];
 }
 
 /**
@@ -76,6 +79,8 @@ export interface UpdateGameInput {
   readonly venueId?: string;
   readonly homeEntryId?: string;
   readonly awayEntryId?: string;
+  /** The whole new umpire list (ids in lowercase); absent keeps the umpires. */
+  readonly umpireIds?: readonly string[];
   readonly reason?: string;
 }
 
@@ -87,9 +92,13 @@ export interface GameSchedule {
   readonly awayEntryId: string;
 }
 
-/** What an update writes: the schedule and, for a status change, the new status. */
+/**
+ * What an update writes: the schedule and, for a status change, the new status; for an edit of the
+ * umpires, the new list (absent keeps it).
+ */
 export interface GameUpdateData extends GameSchedule {
   readonly status?: GameStatus;
+  readonly umpireIds?: readonly string[];
 }
 
 /**
@@ -122,15 +131,27 @@ export interface GameVenueView {
   readonly name: string;
 }
 
-/** A game with its teams and its venue, what the service returns to the controller. */
+/** An umpire as a game shows it. */
+export interface GameUmpireView {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A game with its teams, its venue and its umpires (in the stored order), what the service returns to the controller. */
 export interface GameView extends GameRecord {
   readonly home: GameSideView;
   readonly away: GameSideView;
   readonly venue: GameVenueView;
+  readonly umpires: readonly GameUmpireView[];
 }
 
 /** A `scheduled` game that clashes with a new one: its id and its tournament, for the error details. */
 export interface GameConflict {
   readonly id: string;
   readonly tournamentId: string;
+}
+
+/** A `scheduled` game where one of the umpires is busy, and that umpire. */
+export interface GameUmpireConflict extends GameConflict {
+  readonly umpireId: string;
 }

@@ -6,6 +6,7 @@ import {
   type GameResponse,
   type GameSide,
   type GameStatus,
+  type GameUmpire,
   type GameVenue,
   leagueDateTimeOf,
 } from '@baseball-tournaments/contracts/baseball';
@@ -40,6 +41,15 @@ export class GameVenueDto implements GameVenue {
   readonly id!: string;
 
   @ApiProperty()
+  readonly name!: string;
+}
+
+/** OpenAPI description of `GameUmpire`. */
+export class GameUmpireDto implements GameUmpire {
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a82' })
+  readonly id!: string;
+
+  @ApiProperty({ example: 'Fake Umpire Uno' })
   readonly name!: string;
 }
 
@@ -87,8 +97,11 @@ export class GameResponseDto implements GameResponse {
   @ApiProperty({ type: GameSideDto })
   readonly away!: GameSideDto;
 
-  @ApiProperty({ type: [String], description: 'Distinct umpire ids, without positions. Empty until assigned.' })
-  readonly umpires!: string[];
+  @ApiProperty({
+    type: [GameUmpireDto],
+    description: 'Distinct umpires with their names, without positions, in the order assigned. Empty until assigned.',
+  })
+  readonly umpires!: GameUmpireDto[];
 
   @ApiProperty({
     type: [GameChangeDto],
@@ -145,7 +158,7 @@ export function toGameResponse(view: GameView): GameResponse {
     venue: { id: view.venue.id, name: view.venue.name },
     home: toGameSide(view.home),
     away: toGameSide(view.away),
-    umpires: [...view.umpires],
+    umpires: view.umpires.map((umpire) => ({ id: umpire.id, name: umpire.name })),
     changeHistory: view.changeHistory.map(toGameChange),
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),

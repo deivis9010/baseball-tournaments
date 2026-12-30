@@ -121,6 +121,19 @@ describe('UmpiresRepository (integration)', () => {
       expect((await storedOf(ofB.id))?.revision).toBe(0);
     });
 
+    it('finds the umpires of the league among the ids, active or not, and none of another league', async () => {
+      const active = await repository.create(buildData({ name: 'Fake A' }));
+      const inactive = await repository.create(buildData({ name: 'Fake B' }));
+      const deactivated = await repository.update(LEAGUE_A, inactive.id, { active: false });
+      const ofB = await repository.create(buildData({ name: 'Fake A' }, LEAGUE_B));
+
+      const found = await repository.findByIds(LEAGUE_A, [active.id, inactive.id, ofB.id]);
+      const none = await repository.findByIds(LEAGUE_A, []);
+
+      expect([...found].sort((x, y) => x.name.localeCompare(y.name))).toEqual([active, deactivated]);
+      expect(none).toEqual([]);
+    });
+
     it('pages only the umpires of the league, ordered by name, filtered by active', async () => {
       const second = await repository.create(buildData({ name: 'Fake B' }));
       const first = await repository.create(buildData({ name: 'Fake A' }));

@@ -730,6 +730,27 @@ Prerequisite: section 4.20 done, with a `scheduled` game whose teams and venue a
 | Phone view (360 px), keyboard only                           | The dialog fits without horizontal scroll; Esc closes it; buttons 44 px; focus always visible                                   |
 | Switch to English                                            | "Postpone", "Reschedule", "Cancel", "Postponed (date to be set)"                                                                |
 
+### 4.24 Umpire assignment (B3, PR3, task 8)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00 and another tournament of the league
+(or another day) where a second game can be scheduled. In "Árbitros", create "Fake Umpire Uno" and
+"Fake Umpire Dos". Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                                                                   | Expected                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" → "Editar" on the 10:00 game                                                                           | Under "Estadio", a group "Árbitros" with a checkbox per active umpire and the help "Opcional: hasta 4… Elegidos: 0 de 4."                 |
+| Check "Fake Umpire Uno" and "Fake Umpire Dos" → "Guardar cambios" without a reason                                     | "Se guardaron los cambios del partido …"; the game shows "Árbitros: Fake Umpire Uno, Fake Umpire Dos"; no new "Historial de cambios" item |
+| "Nuevo partido" (or "Editar" a game) 30 minutes later, in this or the other tournament, check "Fake Umpire Uno" → save | "Uno de los árbitros ya tiene un partido a menos de 2 horas de esta hora…" with "Ver partido", which leads to the 10:00 game              |
+| The same at 12:00 (exactly 2 hours later)                                                                              | It saves                                                                                                                                  |
+| With four umpires checked                                                                                              | The other checkboxes are disabled; "Elegidos: 4 de 4."                                                                                    |
+| "Árbitros" → deactivate "Fake Umpire Dos" → back to "Partidos de …"                                                    | The 10:00 game still shows "Fake Umpire Dos"                                                                                              |
+| "Nuevo partido"                                                                                                        | "Fake Umpire Dos" is not offered                                                                                                          |
+| "Editar" the 10:00 game                                                                                                | "Fake Umpire Dos" is checked and reads "Desactivado: puede quedarse en este partido"; unchecking it and saving removes it                 |
+| Sign in as the `scorer` or a `manager` account and open "Partidos de …"                                                | The umpire names are visible; no form                                                                                                     |
+| In MongoDB, `auditLogs`                                                                                                | `game.updated` with `changedFields: ["umpires"]`, without ids or names                                                                    |
+| Phone view (360 px), keyboard only                                                                                     | Each umpire row is a 44 px target, Space checks it, focus always visible; after a refused save the error gets the focus                   |
+| Switch to English                                                                                                      | "Umpires", "Umpires: Fake Umpire Uno", "One of the umpires already has a game…"                                                           |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

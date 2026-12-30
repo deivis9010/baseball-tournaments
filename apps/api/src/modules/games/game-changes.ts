@@ -87,3 +87,23 @@ export function changesTeams(drafts: readonly GameChangeDraft[]): boolean {
     ({ field }) => field === GAME_CHANGE_FIELDS.HOME_ENTRY_ID || field === GAME_CHANGE_FIELDS.AWAY_ENTRY_ID,
   );
 }
+
+/**
+ * How an edit changes the umpire list of a game. `added`: the umpires of `next` the game did not have
+ * (the only ones that must be active). `kept`: the umpires of `next` it already had. `changed`: whether
+ * the list is another set; the order does not count (umpires have no positions), so the same umpires in
+ * another order are no change and keep the stored order.
+ */
+export interface GameUmpireChanges {
+  readonly added: readonly string[];
+  readonly kept: readonly string[];
+  readonly changed: boolean;
+}
+
+/** The `GameUmpireChanges` from the stored list `current` to the asked list `next` (ids in lowercase). */
+export function diffGameUmpires(current: readonly string[], next: readonly string[]): GameUmpireChanges {
+  const stored = new Set(current);
+  const added = next.filter((umpireId) => !stored.has(umpireId));
+  const kept = next.filter((umpireId) => stored.has(umpireId));
+  return { added, kept, changed: added.length > 0 || kept.length !== current.length };
+}

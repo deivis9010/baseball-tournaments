@@ -3,6 +3,8 @@ import {
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
+  type GameUmpireConflictDetails,
+  isValidGameUmpireList,
   leagueDateTimeOf,
   leagueDateTimeToInstant,
 } from '@baseball-tournaments/contracts/baseball';
@@ -25,6 +27,8 @@ import { TeamEntriesService } from '../team-entries/team-entries.service';
 import type { TeamEntryView } from '../team-entries/team-entries.types';
 import { TournamentsService } from '../tournaments/tournaments.service';
 import type { TournamentRecord } from '../tournaments/tournaments.types';
+import { UmpiresService } from '../umpires/umpires.service';
+import type { UmpireRecord } from '../umpires/umpires.types';
 import type { VenueRecord } from '../venues/venues.types';
 import { VenuesService } from '../venues/venues.service';
 import {
@@ -32,7 +36,9 @@ import {
   changesTeams,
   changesVenue,
   diffGameSchedule,
+  diffGameUmpires,
   type GameChangeDraft,
+  type GameUmpireChanges,
   resultingSchedule,
   statusDraft,
   toGameChangeRecords,
@@ -47,6 +53,7 @@ import type {
   GameListFilter,
   GameRecord,
   GameSchedule,
+  GameUmpireConflict,
   GameUpdateData,
   GameView,
   UpdateGameInput,
@@ -54,6 +61,9 @@ import type {
 
 /** `entityType` of the audit log entries this service writes. */
 export const GAME_ENTITY_TYPE = 'game';
+
+/** The `changedFields` name of an edit of the umpires (the stored field), after the schedule fields. */
+const UMPIRES_FIELD = 'umpires';
 
 /** Fields a new game stores, in the order `changedFields` lists them. */
 const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId', 'startsAt', 'status'] as const;
@@ -70,7 +80,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  * Scheduling, in this order (each step stops at its error):
  *
  * 1. The league date and time give an instant (`leagueDateTimeToInstant`); a date that does not exist →
- *    400 VALIDATION_FAILED on `startDate`. Pure input, so before the transaction, like the DTO.
+ *    400 VALIDATION_FAILED on `startDate`. Then the umpire list (`isValidGameUmpireList`): more than
+ *    `GAME_LIMITS.umpires.maxItems` or an umpire twice → 400 GAME_UMPIRES_INVALID. Pure input, so before
+ *    the transaction, like the DTO.
  * 2. In one transaction: the league exists (404 ORGANIZATION_NOT_FOUND), then `lockOpenTournament`
  *    (404 TOURNAMENT_NOT_FOUND, 409 TOURNAMENT_CLOSED). The lock increases the tournament's `revision`,
  *    so every game write of the tournament is serialized with the others and with a status change.
@@ -78,16 +90,21 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    GAME_TEAMS_SAME, then 400 GAME_DATE_OUTSIDE_TOURNAMENT.
  * 4. Both entries in this tournament (404 TEAM_ENTRY_NOT_FOUND). The team's `active` flag is not checked:
  *    it applies when the team joins, so a team deactivated later still plays its games.
- * 5. `lockActiveVenue` (404 VENUE_NOT_FOUND, 409 VENUE_INACTIVE), the last lock, so the venue stays
- *    locked for the shortest time. It increases the venue's `revision`, so game writes at the venue are
- *    serialized across the tournaments of the league.
+ * 5. `lockActiveVenue` (404 VENUE_NOT_FOUND, 409 VENUE_INACTIVE). It increases the venue's `revision`,
+ *    so game writes at the venue are serialized across the tournaments of the league. Then
+ *    `lockActiveUmpire` on each umpire, in id order (every writer takes the locks in the same order):
+ *    404 UMPIRE_NOT_FOUND (also another league's), 409 UMPIRE_INACTIVE. The umpire's `revision` grows,
+ *    so two writes that put the same umpire in overlapping games of any tournament conflict instead of
+ *    both committing (the write skew the window query alone cannot stop).
  * 6. Double booking (`docs/domain/rules.md`, scheduling conflicts), only against `scheduled` games and
  *    within `GAME_MIN_GAP_MINUTES` of the start (`gameConflictWindow`): first the teams, then the venue,
  *    because a team clash is inside the tournament the board is editing (the more direct fix), and a venue
  *    clash may be in another tournament. 409 GAME_TEAM_BUSY: either entry plays, on either side, another
  *    game of the tournament (serialized by the tournament lock). 409 GAME_VENUE_BUSY: the venue has a game
  *    of the league, in any tournament (serialized by the venue lock). Both send `details` with the
- *    clashing `gameId` and its `tournamentId`.
+ *    clashing `gameId` and its `tournamentId`. Then 409 GAME_UMPIRE_BUSY: one of the umpires has a
+ *    `scheduled` game of the league, in any tournament (serialized by the umpire locks), with the
+ *    clashing game, its tournament and the `umpireId`.
  * 7. Insert, then `game.created` with field names only. The partial unique `{leagueId, venueId, startsAt}`
  *    index is the last barrier of the venue rule: its duplicate key → 409 GAME_VENUE_BUSY without
  *    `details` (the failed write aborts the transaction, so the clashing game cannot be read in it).
@@ -105,10 +122,12 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    has not seen the game cancelled) gets "someone changed this game, reload", which shows it as it is;
  *    with the current revision the caller saw the status, so it gets the status error.
  * 5. A `cancelled` game → 409 GAME_CANCELLED.
- * 6. The diff of the resulting game (`game-changes.ts`). No real change → the game as it is: nothing is
- *    written to the game or the audit log, the revision stays and a reason sent is ignored (only the
- *    tournament lock's internal counter, never returned, moves).
- * 7. Any real change needs a reason → 400 GAME_REASON_REQUIRED.
+ * 6. The diff of the resulting game (`game-changes.ts`): the schedule fields, and the umpire list as a
+ *    set (`diffGameUmpires`). No real change → the game as it is: nothing is written to the game or the
+ *    audit log, the revision stays and a reason sent is ignored (only the tournament lock's internal
+ *    counter, never returned, moves).
+ * 7. Any real change of the start, the venue or a team needs a reason → 400 GAME_REASON_REQUIRED. A
+ *    change of the umpires alone needs none and adds no history item (it is audited only).
  * 8. The rules of scheduling on the resulting game: 400 GAME_TEAMS_SAME; 400
  *    GAME_DATE_OUTSIDE_TOURNAMENT only when the start changes (the rule applies to what moves, like the
  *    venue lock: a game left outside a shortened tournament may still change its venue or teams); both
@@ -116,13 +135,19 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  * 9. When the start or the venue changes, `lockActiveVenue` on the resulting venue (404 VENUE_NOT_FOUND,
  *    409 VENUE_INACTIVE): a game keeps a venue deactivated after it was scheduled while only its teams
  *    change, but a new slot is only taken at an active venue.
+ *    Then the umpire locks, in id order: `lockActiveUmpire` on each newly added umpire (404
+ *    UMPIRE_NOT_FOUND, 409 UMPIRE_INACTIVE), and, on a `scheduled` game whose start moves, `lockUmpire`
+ *    on each kept one (no `active` check: an umpire deactivated after it was assigned may stay).
  * 10. Double booking of the resulting game, without the game itself, only when it is `scheduled` (a
  *    postponed game holds no slot): the teams when a team or the start changes (409 GAME_TEAM_BUSY), then
- *    the venue when the venue or the start changes (409 GAME_VENUE_BUSY).
+ *    the venue when the venue or the start changes (409 GAME_VENUE_BUSY), then the umpires (409
+ *    GAME_UMPIRE_BUSY): every umpire of the result when the start moves (their window moves), otherwise
+ *    only the newly added ones.
  * 11. The update, only if the game is still at the revision read (otherwise 409 GAME_REVISION_CONFLICT):
  *    the new values, one `changeHistory` item per changed field (same instant, the caller as `actorId`,
  *    the reason) and the next revision. A duplicate key of the venue index → 409 GAME_VENUE_BUSY. Then
- *    `game.updated` with the changed field names only, never values or the reason text.
+ *    `game.updated` with the changed field names only (`umpires` after the schedule fields when the
+ *    umpires change), never values or the reason text.
  *
  * Status changes (`changeStatus`), along `GAME_STATUS_TRANSITIONS`, in this order:
  *
@@ -137,8 +162,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    cancelled game holds no slot (the partial unique index ignores it).
  *    Reschedule (`postponed` → `scheduled`): every rule of scheduling on the new start and venue (absent
  *    venue → the game's): 400 GAME_DATE_OUTSIDE_TOURNAMENT, the entries, `lockActiveVenue` (409
- *    VENUE_INACTIVE), both double booking rules without the game itself (409 GAME_TEAM_BUSY,
- *    GAME_VENUE_BUSY).
+ *    VENUE_INACTIVE), `lockUmpire` on each of its umpires (they keep the game, active or not), and every
+ *    double booking rule without the game itself (409 GAME_TEAM_BUSY, GAME_VENUE_BUSY,
+ *    GAME_UMPIRE_BUSY for any of its umpires).
  * 8. The update as when editing, with the new status: a `status` history item first, then `startsAt` and
  *    `venueId` items when a reschedule changes them, all with the same instant and reason. Then
  *    `game.statusChanged` with the field names and the target status as its `reason` code.
@@ -151,6 +177,7 @@ export class GamesService {
     private readonly tournaments: TournamentsService,
     private readonly entries: TeamEntriesService,
     private readonly venues: VenuesService,
+    private readonly umpires: UmpiresService,
     private readonly auditLog: AuditLogService,
     private readonly transactions: TransactionRunner,
     private readonly clock: Clock,
@@ -164,6 +191,7 @@ export class GamesService {
     context: AuditContext,
   ): Promise<GameView> {
     const startsAt = instantOf(input.startDate, input.startTime);
+    const umpireIds = umpireListOf(input.umpireIds ?? []);
     return this.transactions.run(async (session) => {
       await this.leagueContext.assertLeagueExists(leagueId, session);
       const tournament = await this.tournaments.lockOpenTournament(leagueId, tournamentId, session);
@@ -179,6 +207,7 @@ export class GamesService {
       const away = sides.find(({ id }) => id === input.awayEntryId);
       if (home === undefined || away === undefined) throw teamEntryNotFound();
       const venue = await this.venues.lockActiveVenue(leagueId, input.venueId, session);
+      const umpires = await this.lockUmpires(leagueId, { added: umpireIds, kept: [] }, session);
       // The stored ids (lowercase), not the body's spelling.
       const data: CreateGameData = {
         leagueId,
@@ -187,8 +216,9 @@ export class GamesService {
         awayEntryId: away.id,
         venueId: venue.id,
         startsAt,
+        umpireIds,
       };
-      await this.assertNoConflict(data, session);
+      await this.assertNoConflict(data, session, allConflicts(umpireIds));
       const created = await this.repository.create(data, session).catch(toVenueBusy);
       await this.auditLog.record(
         {
@@ -201,14 +231,14 @@ export class GamesService {
         },
         session,
       );
-      return viewOf(created, home, away, venue);
+      return viewOf(created, home, away, venue, umpires);
     });
   }
 
   /**
-   * Changes the start, the venue or the teams of a `scheduled` or `postponed` game, keeps the history of
-   * every changed field and records `game.updated` (see the class comment for the order of the checks).
-   * Returns the game as it is when nothing really changes.
+   * Changes the start, the venue, the teams or the umpires of a `scheduled` or `postponed` game, keeps the
+   * history of every changed schedule field and records `game.updated` (see the class comment for the
+   * order of the checks). Returns the game as it is when nothing really changes.
    */
   async update(
     leagueId: string,
@@ -219,6 +249,7 @@ export class GamesService {
   ): Promise<GameView> {
     const actorId = userActorId(context);
     const startsAt = input.start === undefined ? undefined : instantOf(input.start.date, input.start.time);
+    const umpireIds = input.umpireIds === undefined ? undefined : umpireListOf(input.umpireIds);
     return this.transactions.run(async (session) => {
       const { tournament, current } = await this.openChange(leagueId, tournamentId, gameId, input.revision, session);
       if (current.status === GAME_STATUSES.CANCELLED) {
@@ -231,26 +262,38 @@ export class GamesService {
         awayEntryId: input.awayEntryId,
       });
       const drafts = diffGameSchedule(current, next);
-      if (drafts.length === 0) return this.viewOne(leagueId, tournament.id, current);
-      const reason = requiredReason(input.reason);
+      const umpires = diffGameUmpires(current.umpireIds, umpireIds ?? current.umpireIds);
+      if (drafts.length === 0 && !umpires.changed) return this.viewOne(leagueId, tournament.id, current);
+      // Only the schedule needs a reason; a change of the umpires alone is audited, not kept in the history.
+      const reason = drafts.length === 0 ? undefined : requiredReason(input.reason);
       // The date rule applies to what moves: a game left outside a shortened tournament keeps its date
       // while only its venue or teams change.
       assertScheduleRules(next, tournament, { date: changesStart(drafts) });
       const { home, away } = await this.sidesOf(leagueId, tournament.id, next, session);
       const takesSlot = changesStart(drafts) || changesVenue(drafts);
       const lockedVenue = takesSlot ? await this.venues.lockActiveVenue(leagueId, next.venueId, session) : undefined;
-      if (current.status === GAME_STATUSES.SCHEDULED) {
+      const scheduled = current.status === GAME_STATUSES.SCHEDULED;
+      // Moving the start moves the window of every umpire of the game; otherwise only the new ones take one.
+      const checksAllUmpires = scheduled && changesStart(drafts);
+      await this.lockUmpires(leagueId, { added: umpires.added, kept: checksAllUmpires ? umpires.kept : [] }, session);
+      const nextUmpireIds = storedOrder(current.umpireIds, umpires);
+      if (scheduled) {
         await this.assertNoConflict(
-          { leagueId, tournamentId: tournament.id, ...next },
+          { leagueId, tournamentId: tournament.id, ...next, umpireIds: nextUmpireIds },
           session,
-          { teams: changesStart(drafts) || changesTeams(drafts), venue: takesSlot },
+          {
+            teams: changesStart(drafts) || changesTeams(drafts),
+            venue: takesSlot,
+            umpireIds: checksAllUmpires ? nextUmpireIds : umpires.added,
+          },
           current.id,
         );
       }
       return this.commitChange({
         current,
-        write: next,
+        write: umpires.changed ? { ...next, umpireIds: nextUmpireIds } : next,
         drafts,
+        umpiresChanged: umpires.changed,
         reason,
         actorId,
         context,
@@ -291,6 +334,7 @@ export class GamesService {
           current,
           write: { ...current, status: input.status },
           drafts: [status],
+          umpiresChanged: false,
           reason,
           actorId,
           context,
@@ -304,16 +348,19 @@ export class GamesService {
       assertScheduleRules(next, tournament, { date: true });
       const { home, away } = await this.sidesOf(leagueId, tournament.id, next, session);
       const lockedVenue = await this.venues.lockActiveVenue(leagueId, next.venueId, session);
+      // Its umpires stay (active or not), but they take the new slot: locked, then checked.
+      await this.lockUmpires(leagueId, { added: [], kept: current.umpireIds }, session);
       await this.assertNoConflict(
-        { leagueId, tournamentId: tournament.id, ...next },
+        { leagueId, tournamentId: tournament.id, ...next, umpireIds: current.umpireIds },
         session,
-        ALL_CONFLICTS,
+        allConflicts(current.umpireIds),
         current.id,
       );
       return this.commitChange({
         current,
         write: { ...next, status: input.status },
         drafts: [status, ...diffGameSchedule(current, next)],
+        umpiresChanged: false,
         reason,
         actorId,
         context,
@@ -358,13 +405,39 @@ export class GamesService {
   }
 
   /**
+   * Locks the umpires a write puts in a slot, all in id order so concurrent writers take them in the
+   * same order: `lockActiveUmpire` on each of `added` (404 UMPIRE_NOT_FOUND, 409 UMPIRE_INACTIVE) and
+   * `lockUmpire` on each of `kept` (404 only), which the game already has. Returns the locked umpires.
+   */
+  private async lockUmpires(
+    leagueId: string,
+    umpireIds: Pick<GameUmpireChanges, 'added' | 'kept'>,
+    session: ClientSession,
+  ): Promise<UmpireRecord[]> {
+    const added = new Set(umpireIds.added);
+    const locked: UmpireRecord[] = [];
+    // Sequential on purpose: one session runs one operation at a time, and the order is the lock order.
+    for (const umpireId of [...umpireIds.added, ...umpireIds.kept].sort()) {
+      locked.push(
+        added.has(umpireId)
+          ? await this.umpires.lockActiveUmpire(leagueId, umpireId, session)
+          : await this.umpires.lockUmpire(leagueId, umpireId, session),
+      );
+    }
+    return locked;
+  }
+
+  /**
    * The last step of a change: the conditional update with its history items (one instant, the caller,
    * the reason), 409 GAME_REVISION_CONFLICT when someone changed the game in between, 409 GAME_VENUE_BUSY
    * for a duplicate key of the venue index, then the audit entry with the field names only.
    */
   private async commitChange(change: PendingChange): Promise<GameView> {
     const { current, session } = change;
-    const history = toGameChangeRecords(change.drafts, this.clock.now(), change.actorId, change.reason);
+    const history =
+      change.reason === undefined
+        ? []
+        : toGameChangeRecords(change.drafts, this.clock.now(), change.actorId, change.reason);
     const updated = await this.repository
       .update(current.leagueId, current.tournamentId, current.id, current.revision, change.write, history, session)
       .catch(toVenueBusy);
@@ -377,14 +450,14 @@ export class GamesService {
         organizationId: current.leagueId,
         entityType: GAME_ENTITY_TYPE,
         entityId: updated.id,
-        changedFields: change.drafts.map(({ field }) => field),
+        changedFields: [...change.drafts.map(({ field }) => field), ...(change.umpiresChanged ? [UMPIRES_FIELD] : [])],
         ...(change.audit.reason === undefined ? {} : { reason: change.audit.reason }),
       },
       session,
     );
     const { home, away, lockedVenue } = change.sides;
     const venue = lockedVenue ?? (await this.venues.findByIds(current.leagueId, [updated.venueId]))[0];
-    return viewOf(updated, home, away, venue);
+    return viewOf(updated, home, away, venue, await this.umpiresOf(current.leagueId, updated.umpireIds, session));
   }
 
   /**
@@ -422,13 +495,14 @@ export class GamesService {
   }
 
   /**
-   * Step 6 of scheduling and step 10 of editing: 409 GAME_TEAM_BUSY, then 409 GAME_VENUE_BUSY, each with
-   * the clashing game. An edit checks only what moves (`checks`) and leaves out the game itself.
+   * Step 6 of scheduling and step 10 of editing: 409 GAME_TEAM_BUSY, then 409 GAME_VENUE_BUSY, then 409
+   * GAME_UMPIRE_BUSY, each with the clashing game. An edit checks only what moves (`checks`) and leaves
+   * out the game itself.
    */
   private async assertNoConflict(
     data: CreateGameData,
     session: ClientSession,
-    checks: ConflictChecks = ALL_CONFLICTS,
+    checks: ConflictChecks,
     exceptGameId?: string,
   ): Promise<void> {
     const window = gameConflictWindow(data.startsAt);
@@ -453,6 +527,21 @@ export class GamesService {
       );
       if (venueClash !== null) throw busy(BASEBALL_ERRORS.GAME_VENUE_BUSY, venueClash);
     }
+    if (checks.umpireIds.length > 0) {
+      const umpireClash = await this.repository.findUmpireConflict(
+        data.leagueId,
+        checks.umpireIds,
+        window,
+        session,
+        exceptGameId,
+      );
+      if (umpireClash !== null) throw umpireBusy(umpireClash);
+    }
+  }
+
+  /** The umpires of the league among `ids`, active or not; no query for none. */
+  private async umpiresOf(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<UmpireRecord[]> {
+    return ids.length === 0 ? [] : this.umpires.findByIds(leagueId, ids, session);
   }
 
   private async withReferences(
@@ -461,40 +550,54 @@ export class GamesService {
     games: readonly GameRecord[],
   ): Promise<GameView[]> {
     if (games.length === 0) return [];
-    const [sides, venues] = await Promise.all([
+    const [sides, venues, umpires] = await Promise.all([
       this.entries.findViews(
         leagueId,
         tournamentId,
         games.flatMap(({ homeEntryId, awayEntryId }) => [homeEntryId, awayEntryId]),
       ),
       this.venues.findByIds(leagueId, [...new Set(games.map(({ venueId }) => venueId))]),
+      this.umpiresOf(leagueId, [...new Set(games.flatMap(({ umpireIds }) => umpireIds))]),
     ]);
     const sideById = new Map(sides.map((side) => [side.id, side]));
     const venueById = new Map(venues.map((venue) => [venue.id, venue]));
     return games.map((game) =>
-      viewOf(game, sideById.get(game.homeEntryId), sideById.get(game.awayEntryId), venueById.get(game.venueId)),
+      viewOf(
+        game,
+        sideById.get(game.homeEntryId),
+        sideById.get(game.awayEntryId),
+        venueById.get(game.venueId),
+        umpires,
+      ),
     );
   }
 }
 
 /**
- * The game with its teams and venue. Entries and venues are never deleted and the game was written
- * with ones of the same league and tournament, so a missing one is a broken invariant (500), not a
- * client error.
+ * The game with its teams, venue and umpires (in the stored order, looked up in `umpires`, which may
+ * hold more). Entries, venues and umpires are never deleted and the game was written with ones of the
+ * same league and tournament, so a missing one is a broken invariant (500), not a client error.
  */
 function viewOf(
   game: GameRecord,
   home: TeamEntryView | undefined,
   away: TeamEntryView | undefined,
   venue: VenueRecord | undefined,
+  umpires: readonly UmpireRecord[],
 ): GameView {
   if (home === undefined || away === undefined) throw new Error('A game points to a missing team entry');
   if (venue === undefined) throw new Error('A game points to a missing venue');
+  const umpireById = new Map(umpires.map((umpire) => [umpire.id, umpire]));
   return {
     ...game,
     home: { entryId: home.id, team: home.team },
     away: { entryId: away.id, team: away.team },
     venue: { id: venue.id, name: venue.name },
+    umpires: game.umpireIds.map((umpireId) => {
+      const umpire = umpireById.get(umpireId);
+      if (umpire === undefined) throw new Error('A game points to a missing umpire');
+      return { id: umpire.id, name: umpire.name };
+    }),
   };
 }
 
@@ -503,7 +606,10 @@ interface PendingChange {
   readonly current: GameRecord;
   readonly write: GameUpdateData;
   readonly drafts: readonly GameChangeDraft[];
-  readonly reason: string;
+  /** Whether the umpire list changes: `umpires` joins `changedFields`, with no history item. */
+  readonly umpiresChanged: boolean;
+  /** The reason of the history items; absent only when no schedule field changes (`drafts` is empty). */
+  readonly reason: string | undefined;
   readonly actorId: string;
   readonly context: AuditContext;
   readonly session: ClientSession;
@@ -542,13 +648,31 @@ function assertScheduleRules(
   if (violation !== null && (violation !== 'dateOutsideTournament' || checks.date)) throw ruleError(violation);
 }
 
-/** Which double booking rules a write checks. */
+/** Which double booking rules a write checks, and for which umpires (none skips the umpire rule). */
 interface ConflictChecks {
   readonly teams: boolean;
   readonly venue: boolean;
+  readonly umpireIds: readonly string[];
 }
 
-const ALL_CONFLICTS: ConflictChecks = { teams: true, venue: true };
+/** Every rule, for a write that takes a new slot with `umpireIds`. */
+function allConflicts(umpireIds: readonly string[]): ConflictChecks {
+  return { teams: true, venue: true, umpireIds };
+}
+
+/** A valid umpire list as it is; too long or with an umpire twice → 400 GAME_UMPIRES_INVALID. */
+function umpireListOf(umpireIds: readonly string[]): readonly string[] {
+  if (!isValidGameUmpireList(umpireIds)) {
+    throw new AppError(BASEBALL_ERRORS.GAME_UMPIRES_INVALID, HttpStatus.BAD_REQUEST);
+  }
+  return umpireIds;
+}
+
+/** The new umpire list: the kept umpires in their stored order, then the added ones in the order asked. */
+function storedOrder(current: readonly string[], changes: GameUmpireChanges): string[] {
+  const kept = new Set(changes.kept);
+  return [...current.filter((umpireId) => kept.has(umpireId)), ...changes.added];
+}
 
 /**
  * The instant of a league date and time; a date that does not exist → 400 VALIDATION_FAILED on
@@ -598,6 +722,16 @@ function isVenueStartTaken(error: unknown): boolean {
 function busy(code: DomainErrorCode, clash: GameConflict): AppError {
   const details: GameConflictDetails = { gameId: clash.id, tournamentId: clash.tournamentId };
   return new AppError(code, HttpStatus.CONFLICT, details);
+}
+
+/** 409 GAME_UMPIRE_BUSY with the clashing game, its tournament and the busy umpire. */
+function umpireBusy(clash: GameUmpireConflict): AppError {
+  const details: GameUmpireConflictDetails = {
+    gameId: clash.id,
+    tournamentId: clash.tournamentId,
+    umpireId: clash.umpireId,
+  };
+  return new AppError(BASEBALL_ERRORS.GAME_UMPIRE_BUSY, HttpStatus.CONFLICT, details);
 }
 
 function teamEntryNotFound(): AppError {

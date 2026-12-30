@@ -37,9 +37,11 @@ function page(items: unknown[], total = items.length, pageNumber = 1) {
 
 describe('games api', () => {
   describe('isGameResponse', () => {
-    it('accepts a game with its teams, venue and umpire ids', () => {
+    it('accepts a game with its teams, venue and umpires with their names', () => {
       const game: unknown = buildGame();
-      const withUmpires: unknown = buildGame({ umpires: ['665f1c2a9b1e8a00aaaa0001'] });
+      const withUmpires: unknown = buildGame({
+        umpires: [{ id: '665f1c2a9b1e8a00aaaa0001', name: 'Fake Umpire Uno' }],
+      });
 
       expect(isGameResponse(game)).toBe(true);
       expect(isGameResponse(withUmpires)).toBe(true);
@@ -73,6 +75,9 @@ describe('games api', () => {
       { ...buildGame(), home: { entryId: 'fake-entry', team: null } },
       { ...buildGame(), away: undefined },
       { ...buildGame(), umpires: [{ umpireId: 'fake', position: 'plate' }] },
+      { ...buildGame(), umpires: ['665f1c2a9b1e8a00aaaa0001'] },
+      { ...buildGame(), umpires: [{ id: '', name: 'Fake Umpire Uno' }] },
+      { ...buildGame(), umpires: [{ id: '665f1c2a9b1e8a00aaaa0001' }] },
       { ...buildGame(), changeHistory: [{}] },
       { ...buildGame(), changeHistory: null },
       { ...buildGame(), changeHistory: [{ at: 1, field: 'venueId', from: 'a', to: 'b', reason: 'r' }] },

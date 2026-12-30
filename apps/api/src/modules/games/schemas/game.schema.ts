@@ -127,3 +127,15 @@ GameSchema.index(
   { leagueId: 1, venueId: 1, startsAt: 1 },
   { unique: true, partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
 );
+
+/**
+ * The window query of the umpire rule (`docs/domain/rules.md`, umpire assignment): a multikey index (one
+ * key per umpire of a game) with the start after it, so "a `scheduled` game of the league where one of
+ * these umpires starts inside the window" is an index range per umpire. Partial on `scheduled` like the
+ * venue index (the query repeats the filter) and not unique: the gap is checked by the service under
+ * the umpire locks, and a game without umpires adds no key.
+ */
+GameSchema.index(
+  { leagueId: 1, umpires: 1, startsAt: 1 },
+  { partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
+);

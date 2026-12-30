@@ -29,7 +29,10 @@ const CREATED_AT = new Date('2026-01-15T10:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const CONTEXT: AuditContext = { actor: { type: 'user', id: ACTOR_ID }, requestId: 'fake-request-1' };
 
-type RepositoryPort = Pick<UmpiresRepository, 'create' | 'findById' | 'findPage' | 'update' | 'bumpRevision'>;
+type RepositoryPort = Pick<
+  UmpiresRepository,
+  'create' | 'findById' | 'findByIds' | 'findPage' | 'update' | 'bumpRevision'
+>;
 
 function buildRecord(overrides: Partial<UmpireRecord> = {}): UmpireRecord {
   return {
@@ -50,6 +53,9 @@ function fakeRepository(): jest.Mocked<RepositoryPort> {
     ),
     findById: jest.fn((_leagueId: string, _id: string, _session?: ClientSession) =>
       Promise.resolve<UmpireRecord | null>(buildRecord()),
+    ),
+    findByIds: jest.fn((_leagueId: string, _ids: readonly string[], _session?: ClientSession) =>
+      Promise.resolve([buildRecord()]),
     ),
     findPage: jest.fn((_leagueId: string, _filter: UmpireListFilter, _request: PageRequest) =>
       Promise.resolve<Page<UmpireRecord>>({ items: [], total: 0 }),
@@ -297,6 +303,34 @@ describe('UmpiresService', () => {
 
       expect(error).toMatchObject({ code: 'UMPIRE_NOT_FOUND', status: 404 });
       expect(repository.bumpRevision).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lockUmpire', () => {
+    it('locks an inactive umpire too, with the session', async () => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ active: false }));
+
+      const locked = await service.lockUmpire(LEAGUE_ID, UMPIRE_ID, FAKE_SESSION);
+
+      expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, UMPIRE_ID, FAKE_SESSION);
+      expect(locked).toEqual(buildRecord({ active: false }));
+    });
+
+    it('answers 404 UMPIRE_NOT_FOUND for a missing umpire or one of another league', async () => {
+      repository.bumpRevision.mockResolvedValue(null);
+
+      const error = await errorOf(service.lockUmpire(LEAGUE_ID, UMPIRE_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'UMPIRE_NOT_FOUND', status: 404 });
+    });
+  });
+
+  describe('findByIds', () => {
+    it('reads the umpires of the league among the ids, with the session', async () => {
+      const found = await service.findByIds(LEAGUE_ID, [UMPIRE_ID], FAKE_SESSION);
+
+      expect(repository.findByIds).toHaveBeenCalledWith(LEAGUE_ID, [UMPIRE_ID], FAKE_SESSION);
+      expect(found).toEqual([buildRecord()]);
     });
   });
 });

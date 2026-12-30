@@ -7,7 +7,9 @@ import {
   type GameFormValues,
   gameFormValuesOf,
   gameProblemsOf,
+  gameUmpiresChanged,
   toCreateGameRequest,
+  toggleUmpire,
   toUpdateGameRequest,
 } from '../../../src/features/games/game-form';
 import { groupGamesByDate } from '../../../src/features/games/game-labels';
@@ -22,6 +24,7 @@ function values(overrides: Partial<GameFormValues> = {}): GameFormValues {
     startDate: '2027-03-07',
     startTime: '10:00',
     venueId: 'venue-1',
+    umpireIds: [],
     reason: '',
     ...overrides,
   };
@@ -114,8 +117,57 @@ describe('game edit form', () => {
       startDate: '2027-03-07',
       startTime: '10:00',
       venueId: GAME.venue.id,
+      umpireIds: [],
       reason: '',
     });
+  });
+
+  it('opens with the ids of the umpires of the game, in their order', () => {
+    const game = buildGame({
+      umpires: [
+        { id: 'umpire-2', name: 'Fake Umpire Dos' },
+        { id: 'umpire-1', name: 'Fake Umpire Uno' },
+      ],
+    });
+
+    expect(gameFormValuesOf(game).umpireIds).toEqual(['umpire-2', 'umpire-1']);
+  });
+
+  it('sends only the umpires, without a reason, when only the umpires change', () => {
+    const values = { ...gameFormValuesOf(GAME), umpireIds: ['umpire-1'] };
+
+    expect(checkGameForm(values, RANGE, GAME)).toEqual({});
+    expect(toUpdateGameRequest(GAME, values)).toEqual({ revision: 4, umpireIds: ['umpire-1'] });
+  });
+
+  it('sends the umpires and the reason when the start changes too', () => {
+    const body = toUpdateGameRequest(GAME, {
+      ...gameFormValuesOf(GAME),
+      startTime: '12:00',
+      umpireIds: ['umpire-1'],
+      reason: 'Fake reason',
+    });
+
+    expect(body).toEqual({
+      revision: 4,
+      startDate: '2027-03-07',
+      startTime: '12:00',
+      umpireIds: ['umpire-1'],
+      reason: 'Fake reason',
+    });
+  });
+
+  it('counts the same umpires in another order as no change', () => {
+    const game = buildGame({
+      umpires: [
+        { id: 'umpire-1', name: 'Fake Umpire Uno' },
+        { id: 'umpire-2', name: 'Fake Umpire Dos' },
+      ],
+    });
+    const values = { ...gameFormValuesOf(game), umpireIds: ['umpire-2', 'umpire-1'] };
+
+    expect(gameUmpiresChanged(game, values)).toBe(false);
+    expect(toUpdateGameRequest(game, values)).toBeUndefined();
   });
 
   it('asks for a reason once the time changes, and not while nothing changes', () => {
@@ -178,11 +230,25 @@ describe('game edit form', () => {
   });
 });
 
+describe('toggleUmpire', () => {
+  it('adds a checked umpire at the end and removes an unchecked one', () => {
+    expect(toggleUmpire(['umpire-1'], 'umpire-2', true)).toEqual(['umpire-1', 'umpire-2']);
+    expect(toggleUmpire(['umpire-1', 'umpire-2'], 'umpire-1', false)).toEqual(['umpire-2']);
+  });
+
+  it('never adds an umpire twice or a fifth one', () => {
+    const four = ['umpire-1', 'umpire-2', 'umpire-3', 'umpire-4'];
+
+    expect(toggleUmpire(['umpire-1'], 'umpire-1', true)).toEqual(['umpire-1']);
+    expect(toggleUmpire(four, 'umpire-5', true)).toEqual(four);
+  });
+});
+
 describe('gameConflictOf', () => {
   const GAME_ID = '665f1c2a9b1e8a00dddd0001';
   const TOURNAMENT_ID = '665f1c2a9b1e8a00cccc0002';
 
-  it.each(['GAME_TEAM_BUSY', 'GAME_VENUE_BUSY'])('reads the clashing game of %s', (code) => {
+  it.each(['GAME_TEAM_BUSY', 'GAME_VENUE_BUSY', 'GAME_UMPIRE_BUSY'])('reads the clashing game of %s', (code) => {
     const error = new ApiError({ status: 409, code, details: { gameId: GAME_ID, tournamentId: TOURNAMENT_ID } });
 
     expect(gameConflictOf(error)).toEqual({ gameId: GAME_ID, tournamentId: TOURNAMENT_ID });

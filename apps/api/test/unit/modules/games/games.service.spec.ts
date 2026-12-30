@@ -23,6 +23,7 @@ import type {
   GameChangeRecord,
   GameConflict,
   GameListFilter,
+  GameUmpireConflict,
   GameRecord,
   ChangeGameStatusInput,
   GameSchedule,
@@ -35,6 +36,8 @@ import { TeamEntriesService } from '../../../../src/modules/team-entries/team-en
 import type { TeamEntryView } from '../../../../src/modules/team-entries/team-entries.types';
 import { TournamentsService } from '../../../../src/modules/tournaments/tournaments.service';
 import type { TournamentRecord } from '../../../../src/modules/tournaments/tournaments.types';
+import { UmpiresService } from '../../../../src/modules/umpires/umpires.service';
+import type { UmpireRecord } from '../../../../src/modules/umpires/umpires.types';
 import { VenuesService } from '../../../../src/modules/venues/venues.service';
 import type { VenueRecord } from '../../../../src/modules/venues/venues.types';
 import { FakeClock } from '../../../helpers/fake-clock';
@@ -114,11 +117,31 @@ function buildVenue(overrides: Partial<VenueRecord> = {}): VenueRecord {
   };
 }
 
+const UMPIRE_A = '665f1c2e8a1b2c3d4e5f6a81';
+const UMPIRE_B = '665f1c2e8a1b2c3d4e5f6a82';
+const UMPIRE_C = '665f1c2e8a1b2c3d4e5f6a83';
+const BUSY_DETAILS = {
+  gameId: '665f1c2e8a1b2c3d4e5f6a79',
+  tournamentId: '665f1c2e8a1b2c3d4e5f6a7a',
+  umpireId: UMPIRE_A,
+};
+
+function buildUmpire(id: string, overrides: Partial<UmpireRecord> = {}): UmpireRecord {
+  return {
+    id,
+    leagueId: LEAGUE_ID,
+    name: `Fake Umpire ${id.slice(-2)}`,
+    active: true,
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+    ...overrides,
+  };
+}
+
 function buildGame(data: CreateGameData): GameRecord {
   return {
     id: GAME_ID,
     ...data,
-    umpires: [],
     status: 'scheduled',
     revision: 1,
     changeHistory: [],
@@ -137,6 +160,7 @@ function buildStoredGame(overrides: Partial<GameRecord> = {}): GameRecord {
       awayEntryId: AWAY_ID,
       venueId: VENUE_ID,
       startsAt: new Date('2027-03-07T16:00:00.000Z'),
+      umpireIds: [],
     }),
     revision: 3,
     ...overrides,
@@ -156,12 +180,16 @@ describe('GamesService', () => {
   /** Names of the collaborators the service called, in call order. */
   let calls: string[];
   let repository: jest.Mocked<
-    Pick<GamesRepository, 'create' | 'update' | 'findById' | 'findPage' | 'findTeamConflict' | 'findVenueConflict'>
+    Pick<
+      GamesRepository,
+      'create' | 'update' | 'findById' | 'findPage' | 'findTeamConflict' | 'findVenueConflict' | 'findUmpireConflict'
+    >
   >;
   let leagueContext: jest.Mocked<Pick<LeagueContextService, 'assertLeagueExists'>>;
   let tournaments: jest.Mocked<Pick<TournamentsService, 'lockOpenTournament' | 'findById'>>;
   let entries: jest.Mocked<Pick<TeamEntriesService, 'findViews'>>;
   let venues: jest.Mocked<Pick<VenuesService, 'lockActiveVenue' | 'findByIds'>>;
+  let umpires: jest.Mocked<Pick<UmpiresService, 'lockActiveUmpire' | 'lockUmpire' | 'findByIds'>>;
   let auditLog: jest.Mocked<Pick<AuditLogService, 'record'>>;
   let service: GamesService;
 
@@ -199,6 +227,7 @@ describe('GamesService', () => {
       ),
       findTeamConflict: jest.fn(() => track<GameConflict | null>('teamConflict', null)),
       findVenueConflict: jest.fn(() => track<GameConflict | null>('venueConflict', null)),
+      findUmpireConflict: jest.fn(() => track<GameUmpireConflict | null>('umpireConflict', null)),
     };
     leagueContext = { assertLeagueExists: jest.fn(() => track('league', undefined)) };
     tournaments = {
@@ -211,6 +240,20 @@ describe('GamesService', () => {
     venues = {
       lockActiveVenue: jest.fn(() => track('venue', buildVenue())),
       findByIds: jest.fn(() => track('venues', [buildVenue()])),
+    };
+    umpires = {
+      lockActiveUmpire: jest.fn((_leagueId: string, id: string, _session: ClientSession) =>
+        track(`lockActiveUmpire:${id}`, buildUmpire(id)),
+      ),
+      lockUmpire: jest.fn((_leagueId: string, id: string, _session: ClientSession) =>
+        track(`lockUmpire:${id}`, buildUmpire(id)),
+      ),
+      findByIds: jest.fn((_leagueId: string, ids: readonly string[], _session?: ClientSession) =>
+        track(
+          'umpires',
+          ids.map((id) => buildUmpire(id)),
+        ),
+      ),
     };
     auditLog = {
       record: jest.fn((entry: AuditLogEntry) =>
@@ -228,6 +271,7 @@ describe('GamesService', () => {
         { provide: TournamentsService, useValue: tournaments },
         { provide: TeamEntriesService, useValue: entries },
         { provide: VenuesService, useValue: venues },
+        { provide: UmpiresService, useValue: umpires },
         { provide: AuditLogService, useValue: auditLog },
         { provide: TransactionRunner, useValue: transactions },
         { provide: Clock, useValue: new FakeClock(CHANGED_AT) },
@@ -261,6 +305,7 @@ describe('GamesService', () => {
           awayEntryId: AWAY_ID,
           venueId: VENUE_ID,
           startsAt: new Date('2027-03-07T16:00:00.000Z'),
+          umpireIds: [],
         },
         FAKE_SESSION,
       );
@@ -1002,9 +1047,364 @@ describe('GamesService', () => {
     });
   });
 
+  describe('umpires', () => {
+    const WINDOW = {
+      after: new Date('2027-03-07T14:00:00.000Z'),
+      before: new Date('2027-03-07T18:00:00.000Z'),
+    };
+    const BUSY: GameUmpireConflict = { id: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID, umpireId: UMPIRE_A };
+
+    function storedWithUmpires(umpireIds: readonly string[], overrides: Partial<GameRecord> = {}): void {
+      repository.findById.mockImplementation(() =>
+        track<GameRecord | null>('findGame', buildStoredGame({ umpireIds, ...overrides })),
+      );
+    }
+
+    describe('create', () => {
+      it('locks the umpires in id order after the venue, checks their clash last and returns their names', async () => {
+        const result = await service.create(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          { ...INPUT, umpireIds: [UMPIRE_B, UMPIRE_A] },
+          CONTEXT,
+        );
+
+        expect(calls).toEqual([
+          'league',
+          'tournament',
+          'entries',
+          'venue',
+          `lockActiveUmpire:${UMPIRE_A}`,
+          `lockActiveUmpire:${UMPIRE_B}`,
+          'teamConflict',
+          'venueConflict',
+          'umpireConflict',
+          'create',
+          'audit',
+        ]);
+        expect(repository.findUmpireConflict).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          [UMPIRE_B, UMPIRE_A],
+          WINDOW,
+          FAKE_SESSION,
+          undefined,
+        );
+        expect(repository.create.mock.calls[0]?.[0]).toMatchObject({ umpireIds: [UMPIRE_B, UMPIRE_A] });
+        expect(result.umpires).toEqual([
+          { id: UMPIRE_B, name: 'Fake Umpire 82' },
+          { id: UMPIRE_A, name: 'Fake Umpire 81' },
+        ]);
+      });
+
+      it('neither locks nor looks for an umpire clash for a game without umpires', async () => {
+        const result = await service.create(LEAGUE_ID, TOURNAMENT_ID, INPUT, CONTEXT);
+
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).not.toHaveBeenCalled();
+        expect(result.umpires).toEqual([]);
+      });
+
+      it.each([
+        ['five umpires', [UMPIRE_A, UMPIRE_B, UMPIRE_C, THIRD_ID, OTHER_VENUE_ID]],
+        ['an umpire twice', [UMPIRE_A, UMPIRE_A]],
+      ])('answers 400 GAME_UMPIRES_INVALID for %s, before any read', async (_case, umpireIds) => {
+        const error = await errorOf(service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, umpireIds }, CONTEXT));
+
+        expect(error).toMatchObject({ code: 'GAME_UMPIRES_INVALID', status: HttpStatus.BAD_REQUEST });
+        expect(calls).toEqual([]);
+      });
+
+      it('stores nothing when an umpire is inactive', async () => {
+        umpires.lockActiveUmpire.mockRejectedValue(new AppError(BASEBALL_ERRORS.UMPIRE_INACTIVE, HttpStatus.CONFLICT));
+
+        const error = await errorOf(
+          service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, umpireIds: [UMPIRE_A] }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({ code: 'UMPIRE_INACTIVE' });
+        expect(repository.findTeamConflict).not.toHaveBeenCalled();
+        expect(repository.create).not.toHaveBeenCalled();
+      });
+
+      it('answers 409 GAME_UMPIRE_BUSY with the clashing game, its tournament and the umpire, and stores nothing', async () => {
+        repository.findUmpireConflict.mockResolvedValue(BUSY);
+
+        const error = await errorOf(
+          service.create(LEAGUE_ID, TOURNAMENT_ID, { ...INPUT, umpireIds: [UMPIRE_A] }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({
+          code: 'GAME_UMPIRE_BUSY',
+          status: HttpStatus.CONFLICT,
+          details: { gameId: CLASHING_GAME_ID, tournamentId: OTHER_TOURNAMENT_ID, umpireId: UMPIRE_A },
+        });
+        expect(repository.create).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('update', () => {
+      it('changes only the umpires without a reason: locks and checks only the new one, no history item', async () => {
+        storedWithUmpires([UMPIRE_A]);
+
+        const result = await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, umpireIds: [UMPIRE_B, UMPIRE_A] },
+          CONTEXT,
+        );
+
+        expect(calls).toEqual([
+          'league',
+          'tournament',
+          'findGame',
+          'entries',
+          `lockActiveUmpire:${UMPIRE_B}`,
+          'umpireConflict',
+          'update',
+          'audit',
+          'venues',
+          'umpires',
+        ]);
+        expect(umpires.lockUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          [UMPIRE_B],
+          WINDOW,
+          FAKE_SESSION,
+          GAME_ID,
+        );
+        expect(repository.update).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          3,
+          expect.objectContaining({ umpireIds: [UMPIRE_A, UMPIRE_B] }),
+          [],
+          FAKE_SESSION,
+        );
+        expect(auditLog.record.mock.calls[0]?.[0]).toMatchObject({
+          action: BASEBALL_AUDIT_ACTIONS.GAME_UPDATED,
+          changedFields: ['umpires'],
+        });
+        expect(result.umpires.map(({ id }) => id)).toEqual([UMPIRE_A, UMPIRE_B]);
+      });
+
+      it('keeps an umpire deactivated after it was assigned: it is neither locked nor checked again', async () => {
+        storedWithUmpires([UMPIRE_A]);
+        umpires.findByIds.mockResolvedValue([buildUmpire(UMPIRE_A, { active: false }), buildUmpire(UMPIRE_B)]);
+
+        const result = await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, umpireIds: [UMPIRE_A, UMPIRE_B] },
+          CONTEXT,
+        );
+
+        expect(umpires.lockActiveUmpire).toHaveBeenCalledTimes(1);
+        expect(umpires.lockActiveUmpire).toHaveBeenCalledWith(LEAGUE_ID, UMPIRE_B, FAKE_SESSION);
+        expect(result.umpires.map(({ id }) => id)).toEqual([UMPIRE_A, UMPIRE_B]);
+      });
+
+      it('removes an umpire without locking or checking any umpire', async () => {
+        storedWithUmpires([UMPIRE_A, UMPIRE_B]);
+
+        await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, umpireIds: [UMPIRE_B] }, CONTEXT);
+
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+        expect(umpires.lockUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).not.toHaveBeenCalled();
+        expect(repository.update.mock.calls[0]?.[4]).toMatchObject({ umpireIds: [UMPIRE_B] });
+      });
+
+      it('returns the game as it is for the same umpires in another order, writing and auditing nothing', async () => {
+        storedWithUmpires([UMPIRE_A, UMPIRE_B]);
+
+        const result = await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, umpireIds: [UMPIRE_B, UMPIRE_A], reason: REASON },
+          CONTEXT,
+        );
+
+        expect(repository.update).not.toHaveBeenCalled();
+        expect(auditLog.record).not.toHaveBeenCalled();
+        expect(result.umpires.map(({ id }) => id)).toEqual([UMPIRE_A, UMPIRE_B]);
+      });
+
+      it('locks every umpire of the game without the active check, and checks them all, when the start moves', async () => {
+        storedWithUmpires([UMPIRE_B, UMPIRE_A]);
+
+        await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, start: { date: '2027-03-07', time: '10:00' }, venueId: OTHER_VENUE_ID, reason: REASON },
+          CONTEXT,
+        );
+        await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, start: { date: '2027-03-07', time: '12:00' }, reason: REASON },
+          CONTEXT,
+        );
+
+        expect(umpires.lockUmpire.mock.calls.map(([, id]) => id)).toEqual([UMPIRE_A, UMPIRE_B]);
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).toHaveBeenCalledTimes(1);
+        expect(repository.findUmpireConflict.mock.calls[0]?.[1]).toEqual([UMPIRE_B, UMPIRE_A]);
+      });
+
+      it('adds an umpire to a postponed game without looking for its clash', async () => {
+        storedWithUmpires([], { status: 'postponed' });
+
+        await service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, umpireIds: [UMPIRE_A] }, CONTEXT);
+
+        expect(umpires.lockActiveUmpire).toHaveBeenCalledWith(LEAGUE_ID, UMPIRE_A, FAKE_SESSION);
+        expect(repository.findUmpireConflict).not.toHaveBeenCalled();
+        expect(repository.update).toHaveBeenCalled();
+      });
+
+      it('still needs a reason when the same edit changes the venue', async () => {
+        storedWithUmpires([]);
+
+        const error = await errorOf(
+          service.update(
+            LEAGUE_ID,
+            TOURNAMENT_ID,
+            GAME_ID,
+            { revision: 3, venueId: OTHER_VENUE_ID, umpireIds: [UMPIRE_A] },
+            CONTEXT,
+          ),
+        );
+
+        expect(error).toMatchObject({ code: 'GAME_REASON_REQUIRED' });
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+      });
+
+      it('lists the schedule fields, then umpires, and keeps history items only for the schedule', async () => {
+        storedWithUmpires([]);
+
+        await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, start: { date: '2027-03-07', time: '12:00' }, umpireIds: [UMPIRE_A], reason: REASON },
+          CONTEXT,
+        );
+
+        expect(repository.update.mock.calls[0]?.[5]?.map(({ field }) => field)).toEqual(['startsAt']);
+        expect(auditLog.record.mock.calls[0]?.[0]).toMatchObject({ changedFields: ['startsAt', 'umpires'] });
+      });
+
+      it('answers 409 GAME_UMPIRE_BUSY for a newly added umpire and writes nothing', async () => {
+        storedWithUmpires([]);
+        repository.findUmpireConflict.mockResolvedValue(BUSY);
+
+        const error = await errorOf(
+          service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, umpireIds: [UMPIRE_A] }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({ code: 'GAME_UMPIRE_BUSY', details: BUSY_DETAILS });
+        expect(repository.update).not.toHaveBeenCalled();
+      });
+
+      it('answers 400 GAME_UMPIRES_INVALID for an umpire twice, before any read', async () => {
+        const error = await errorOf(
+          service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, umpireIds: [UMPIRE_A, UMPIRE_A] }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({ code: 'GAME_UMPIRES_INVALID', status: HttpStatus.BAD_REQUEST });
+        expect(calls).toEqual([]);
+      });
+    });
+
+    describe('changeStatus', () => {
+      const RESCHEDULE: ChangeGameStatusInput = {
+        revision: 3,
+        status: 'scheduled',
+        start: { date: '2027-03-07', time: '10:00' },
+        reason: REASON,
+      };
+
+      it('locks every umpire of a rescheduled game without the active check and checks their clash', async () => {
+        storedWithUmpires([UMPIRE_B, UMPIRE_A], { status: 'postponed' });
+
+        await service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, RESCHEDULE, CONTEXT);
+
+        expect(umpires.lockUmpire.mock.calls.map(([, id]) => id)).toEqual([UMPIRE_A, UMPIRE_B]);
+        expect(umpires.lockActiveUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          [UMPIRE_B, UMPIRE_A],
+          WINDOW,
+          FAKE_SESSION,
+          GAME_ID,
+        );
+      });
+
+      it('answers 409 GAME_UMPIRE_BUSY for a reschedule into a slot where an umpire is busy', async () => {
+        storedWithUmpires([UMPIRE_A], { status: 'postponed' });
+        repository.findUmpireConflict.mockResolvedValue(BUSY);
+
+        const error = await errorOf(service.changeStatus(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, RESCHEDULE, CONTEXT));
+
+        expect(error).toMatchObject({ code: 'GAME_UMPIRE_BUSY', details: BUSY_DETAILS });
+        expect(repository.update).not.toHaveBeenCalled();
+      });
+
+      it('neither locks nor checks the umpires when postponing', async () => {
+        storedWithUmpires([UMPIRE_A]);
+
+        await service.changeStatus(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, status: 'postponed', reason: REASON },
+          CONTEXT,
+        );
+
+        expect(umpires.lockUmpire).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('reads', () => {
+      it('returns the umpire names in the stored order', async () => {
+        storedWithUmpires([UMPIRE_B, UMPIRE_A]);
+
+        const game = await service.findById(LEAGUE_ID, TOURNAMENT_ID, GAME_ID);
+
+        expect(umpires.findByIds).toHaveBeenCalledWith(LEAGUE_ID, [UMPIRE_B, UMPIRE_A], undefined);
+        expect(game.umpires).toEqual([
+          { id: UMPIRE_B, name: 'Fake Umpire 82' },
+          { id: UMPIRE_A, name: 'Fake Umpire 81' },
+        ]);
+      });
+
+      it('fails as a broken invariant when a stored game points to a missing umpire', async () => {
+        storedWithUmpires([UMPIRE_A]);
+        umpires.findByIds.mockResolvedValue([]);
+
+        const error = await errorOf(service.findById(LEAGUE_ID, TOURNAMENT_ID, GAME_ID));
+
+        expect(error).not.toBeInstanceOf(AppError);
+      });
+    });
+  });
+
   describe('reads', () => {
     it('checks the tournament, then reads one page with its entries and venues', async () => {
-      const game = buildGame({ ...INPUT, leagueId: LEAGUE_ID, tournamentId: TOURNAMENT_ID, startsAt: CREATED_AT });
+      const game = buildGame({
+        ...INPUT,
+        leagueId: LEAGUE_ID,
+        tournamentId: TOURNAMENT_ID,
+        startsAt: CREATED_AT,
+        umpireIds: [],
+      });
       repository.findPage.mockResolvedValue({ items: [game], total: 1 });
 
       const page = await service.findPage(LEAGUE_ID, TOURNAMENT_ID, { status: 'scheduled' }, { page: 1, limit: 20 });
@@ -1040,7 +1440,13 @@ describe('GamesService', () => {
     });
 
     it('fails as a broken invariant when a stored game points to a missing venue', async () => {
-      const game = buildGame({ ...INPUT, leagueId: LEAGUE_ID, tournamentId: TOURNAMENT_ID, startsAt: CREATED_AT });
+      const game = buildGame({
+        ...INPUT,
+        leagueId: LEAGUE_ID,
+        tournamentId: TOURNAMENT_ID,
+        startsAt: CREATED_AT,
+        umpireIds: [],
+      });
       repository.findById.mockResolvedValue(game);
       venues.findByIds.mockResolvedValue([]);
 

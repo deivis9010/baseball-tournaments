@@ -10,6 +10,7 @@ import type {
   GameChangeRecord,
   GameConflict,
   GameListFilter,
+  GameUmpireConflict,
   GameRecord,
   GameUpdateData,
 } from './games.types';
@@ -39,7 +40,7 @@ const DEFAULT_SORT = { startsAt: 1, _id: 1 } as const;
 export class GamesRepository {
   constructor(@InjectModel(Game.name) private readonly gameModel: Model<Game>) {}
 
-  /** Stores a `scheduled` game at its first revision, without umpires. */
+  /** Stores a `scheduled` game at its first revision, with its umpires (possibly none). */
   async create(data: CreateGameData, session?: ClientSession): Promise<GameRecord> {
     try {
       const created = await new this.gameModel({
@@ -49,6 +50,7 @@ export class GamesRepository {
         awayEntryId: data.awayEntryId,
         venueId: data.venueId,
         startsAt: data.startsAt,
+        umpires: [...data.umpireIds],
       }).save({ session });
       return toGameRecord(created.toObject<GameStored>());
     } catch (error) {
@@ -110,6 +112,43 @@ export class GamesRepository {
     );
   }
 
+  /**
+   * The first (by start, then id) `scheduled` game of the league, in any tournament, that has one of
+   * `umpireIds` and starts inside `window` (both ends excluded), with the first of `umpireIds` (in the
+   * given order) it has, or `null`; `exceptGameId` leaves out the game being edited. No ids → `null`
+   * without a query. It uses the partial multikey `{leagueId, umpires, startsAt}` index: the query
+   * repeats its `status: 'scheduled'` filter.
+   */
+  async findUmpireConflict(
+    leagueId: string,
+    umpireIds: readonly string[],
+    window: GameConflictWindow,
+    session?: ClientSession,
+    exceptGameId?: string,
+  ): Promise<GameUmpireConflict | null> {
+    if (umpireIds.length === 0) return null;
+    const found = await this.gameModel
+      .findOne(
+        {
+          leagueId,
+          umpires: mongoose.trusted({ $in: umpireIds.map((umpireId) => new Types.ObjectId(umpireId)) }),
+          startsAt: startsInside(window),
+          status: GAME_STATUSES.SCHEDULED,
+          ...exceptGame(exceptGameId),
+        },
+        { _id: 1, tournamentId: 1, umpires: 1 },
+        { session },
+      )
+      .sort(DEFAULT_SORT)
+      .lean<{ _id: Types.ObjectId; tournamentId: Types.ObjectId; umpires: Types.ObjectId[] }>()
+      .exec();
+    if (found === null) return null;
+    const assigned = new Set(found.umpires.map((umpireId) => umpireId.toHexString()));
+    const umpireId = umpireIds.find((id) => assigned.has(id));
+    if (umpireId === undefined) throw new Error('An umpire conflict without the umpire');
+    return { id: found._id.toHexString(), tournamentId: found.tournamentId.toHexString(), umpireId };
+  }
+
   private async findConflict(filter: QueryFilter<Game>, session?: ClientSession): Promise<GameConflict | null> {
     const found = await this.gameModel
       .findOne(filter, { _id: 1, tournamentId: 1 }, { session })
@@ -133,7 +172,8 @@ export class GamesRepository {
   }
 
   /**
-   * Sets the new schedule (and the new status of a status change), appends `changes` to
+   * Sets the new schedule (and the new status of a status change, and the new umpire list of an edit
+   * that changes it), appends `changes` to
    * `changeHistory` and adds one to `revision`, in one update, and returns the updated game. Only when the game of the league and tournament is still at
    * `revision`; otherwise (or when it is missing) it writes nothing and returns `null`. The schema
    * validators run on the history items (the reason's length).
@@ -159,6 +199,7 @@ export class GamesRepository {
               homeEntryId: schedule.homeEntryId,
               awayEntryId: schedule.awayEntryId,
               ...(schedule.status === undefined ? {} : { status: schedule.status }),
+              ...(schedule.umpireIds === undefined ? {} : { umpires: [...schedule.umpireIds] }),
             },
             $push: { changeHistory: { $each: history } },
             $inc: { revision: 1 },
@@ -231,7 +272,7 @@ function toGameRecord(stored: GameStored): GameRecord {
     awayEntryId: stored.awayEntryId.toHexString(),
     venueId: stored.venueId.toHexString(),
     startsAt: stored.startsAt,
-    umpires: stored.umpires.map((umpireId) => umpireId.toHexString()),
+    umpireIds: stored.umpires.map((umpireId) => umpireId.toHexString()),
     status: stored.status,
     revision: stored.revision,
     changeHistory: stored.changeHistory.map(toGameChangeRecord),

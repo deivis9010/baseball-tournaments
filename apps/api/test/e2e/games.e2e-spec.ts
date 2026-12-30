@@ -24,11 +24,13 @@ import { Season } from '../../src/modules/seasons/schemas/season.schema';
 import { TeamEntry } from '../../src/modules/team-entries/schemas/team-entry.schema';
 import { Team } from '../../src/modules/teams/schemas/team.schema';
 import { Tournament } from '../../src/modules/tournaments/schemas/tournament.schema';
+import { Umpire } from '../../src/modules/umpires/schemas/umpire.schema';
 import { Venue } from '../../src/modules/venues/schemas/venue.schema';
 import { buildCategoryInput } from '../builders/category.builder';
 import { buildOrganizationInput } from '../builders/organization.builder';
 import { buildTeamInput } from '../builders/team.builder';
 import { buildTournamentInput, type TournamentReferences } from '../builders/tournament.builder';
+import { buildUmpireInput } from '../builders/umpire.builder';
 import { buildUserInput } from '../builders/user.builder';
 import { buildVenueInput } from '../builders/venue.builder';
 import { createTestApp } from '../helpers/create-test-app';
@@ -57,7 +59,7 @@ function itemsOf(body: unknown): Record<string, unknown>[] {
   return (body.items as unknown[]).filter(isRecord);
 }
 
-type Resource = 'tournaments' | 'seasons' | 'categories' | 'teams' | 'venues';
+type Resource = 'tournaments' | 'seasons' | 'categories' | 'teams' | 'venues' | 'umpires';
 
 function under(organizationId: string, resource: Resource): string {
   return `/api/organizations/${organizationId}/${resource}`;
@@ -235,6 +237,7 @@ describe('Games (e2e)', () => {
       [
         Game.name,
         Venue.name,
+        Umpire.name,
         TeamEntry.name,
         Team.name,
         Tournament.name,
@@ -1749,6 +1752,351 @@ describe('Games (e2e)', () => {
       expect(changed.status).toBe(200);
       expect(missing.status).toBe(404);
       expect(missing.body).toStrictEqual({ code: 'ORGANIZATION_NOT_FOUND' });
+    });
+  });
+
+  describe('umpires', () => {
+    const REASON = 'Fake reason: rain';
+
+    async function umpire(organizationId = organizationA, token = boardToken): Promise<string> {
+      return createIn(organizationId, token, 'umpires', buildUmpireInput());
+    }
+
+    async function deactivate(umpireId: string): Promise<void> {
+      await asBoard()
+        .patch(`${under(organizationA, 'umpires')}/${umpireId}`)
+        .send({ active: false })
+        .expect(200);
+    }
+
+    async function scheduled(body: Record<string, unknown> = gameBody(), target = route): Promise<string> {
+      return idOf((await schedule(body, target).expect(201)).body as unknown);
+    }
+
+    function edit(gameId: string, body: Record<string, unknown>): request.Test {
+      return asBoard().patch(`${route}/${gameId}`).send(body);
+    }
+
+    /** Another tournament of the league, its games route, and a body for it at `startTime`. */
+    async function otherTournament(): Promise<{
+      readonly tournamentId: string;
+      readonly route: string;
+      readonly body: (time: string) => Record<string, unknown>;
+    }> {
+      const other = await createFixture();
+      return {
+        tournamentId: other.tournamentId,
+        route: gamesOf(organizationA, other.tournamentId),
+        body: (startTime) => gameBody({ startTime }, other),
+      };
+    }
+
+    it('answers 201 with the umpires and their names in the order sent, ids stored in lowercase', async () => {
+      const first = await umpire();
+      const second = await umpire();
+
+      const response = await schedule(gameBody({ umpireIds: [second.toUpperCase(), first] }));
+
+      expect(response.status).toBe(201);
+      expect((response.body as Record<string, unknown>).umpires).toStrictEqual([
+        { id: second, name: expect.any(String) },
+        { id: first, name: expect.any(String) },
+      ]);
+      const stored = await gameModel.collection.findOne({ _id: new Types.ObjectId(idOf(response.body as unknown)) });
+      expect((stored?.umpires as Types.ObjectId[]).map((id) => id.toHexString())).toEqual([second, first]);
+    });
+
+    it('lets every member of the league read the umpire names of a game', async () => {
+      const umpireId = await umpire();
+      await scheduled(gameBody({ umpireIds: [umpireId] }));
+
+      const list = await client(scorerToken).get(route).expect(200);
+
+      expect(itemsOf(list.body as unknown)[0]?.umpires).toStrictEqual([{ id: umpireId, name: expect.any(String) }]);
+    });
+
+    it.each([
+      ['five umpires', 5, false],
+      ['the same umpire twice', 1, true],
+    ])('answers 400 GAME_UMPIRES_INVALID for %s, storing nothing', async (_case, count, twice) => {
+      const ids = await Promise.all(Array.from({ length: count }, () => umpire()));
+      const umpireIds = twice ? [ids[0], ids[0]?.toUpperCase()] : ids;
+
+      const response = await schedule(gameBody({ umpireIds }));
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_UMPIRES_INVALID' });
+      expect(await gameModel.countDocuments().exec()).toBe(0);
+    });
+
+    it('answers 400 VALIDATION_FAILED on umpireIds for more than 50 items, on a new game and on an edit', async () => {
+      const umpireIds = Array.from({ length: 51 }, () => new Types.ObjectId().toHexString());
+      const gameId = await scheduled();
+
+      const created = await schedule(gameBody({ umpireIds }));
+      const edited = await edit(gameId, { revision: 1, umpireIds });
+
+      expect(created.status).toBe(400);
+      expectErrorBody(created.body as unknown, 'VALIDATION_FAILED');
+      expect(created.body).toMatchObject({ details: { fields: [{ field: 'umpireIds' }] } });
+      expect(edited.status).toBe(400);
+      expectErrorBody(edited.body as unknown, 'VALIDATION_FAILED');
+    });
+
+    it.each([
+      ['a value that is not an id', ['fake-umpire']],
+      ['null', null],
+      ['a text instead of a list', MISSING_ID],
+    ])('answers 400 VALIDATION_FAILED for %s', async (_case, umpireIds) => {
+      const response = await schedule(gameBody({ umpireIds }));
+
+      expect(response.status).toBe(400);
+      expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
+    });
+
+    it("answers 404 UMPIRE_NOT_FOUND for another league's umpire or an unknown id", async () => {
+      const ofB = await umpire(organizationB, boardOfBToken);
+
+      const other = await schedule(gameBody({ umpireIds: [ofB] }));
+      const missing = await schedule(gameBody({ umpireIds: [MISSING_ID] }));
+
+      expect(other.status).toBe(404);
+      expect(other.body).toStrictEqual({ code: 'UMPIRE_NOT_FOUND' });
+      expect(missing.status).toBe(404);
+      expect(missing.body).toStrictEqual({ code: 'UMPIRE_NOT_FOUND' });
+    });
+
+    it('answers 409 UMPIRE_INACTIVE for a deactivated umpire and stores nothing', async () => {
+      const umpireId = await umpire();
+      await deactivate(umpireId);
+
+      const response = await schedule(gameBody({ umpireIds: [umpireId] }));
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'UMPIRE_INACTIVE' });
+      expect(await gameModel.countDocuments().exec()).toBe(0);
+    });
+
+    it('answers 409 GAME_UMPIRE_BUSY with the game of another tournament 30 minutes away, but allows exactly 120', async () => {
+      const umpireId = await umpire();
+      const other = await otherTournament();
+      const taken = await scheduled({ ...other.body('10:30'), umpireIds: [umpireId] }, other.route);
+
+      const busy = await schedule(gameBody({ umpireIds: [umpireId] }));
+      const apart = await schedule(gameBody({ startTime: '12:30', umpireIds: [umpireId] }));
+
+      expect(busy.status).toBe(409);
+      expect(busy.body).toStrictEqual({
+        code: 'GAME_UMPIRE_BUSY',
+        details: { gameId: taken, tournamentId: other.tournamentId, umpireId },
+      });
+      expect(apart.status).toBe(201);
+    });
+
+    it.each(['postponed', 'cancelled'] as const)('ignores a %s game of the umpire', async (status) => {
+      const umpireId = await umpire();
+      const gameId = await scheduled(gameBody({ startTime: '10:30', umpireIds: [umpireId] }));
+      await gameModel.updateOne({ _id: gameId }, { $set: { status } }).exec();
+      const other = await otherTournament();
+
+      const response = await schedule({ ...other.body('10:00'), umpireIds: [umpireId] }, other.route);
+
+      expect(response.status).toBe(201);
+    });
+
+    it('changes only the umpires without a reason: 200, no history item, audited as umpires', async () => {
+      const umpireId = await umpire();
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, umpireIds: [umpireId] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        revision: 2,
+        umpires: [{ id: umpireId, name: expect.any(String) }],
+        changeHistory: [],
+      });
+      const audit = await auditLogModel.find({ entityId: gameId, action: 'game.updated' }).lean().exec();
+      expect(audit).toEqual([expect.objectContaining({ changedFields: ['umpires'] })]);
+    });
+
+    it('keeps an umpire deactivated after it was assigned while another is added, but never adds it again', async () => {
+      const kept = await umpire();
+      const added = await umpire();
+      const gameId = await scheduled(gameBody({ umpireIds: [kept] }));
+      await deactivate(kept);
+
+      const response = await edit(gameId, { revision: 1, umpireIds: [kept, added] });
+      const elsewhere = await schedule(gameBody({ startTime: '15:00', umpireIds: [kept] }));
+
+      expect(response.status).toBe(200);
+      expect((response.body as Record<string, unknown>).umpires).toStrictEqual([
+        { id: kept, name: expect.any(String) },
+        { id: added, name: expect.any(String) },
+      ]);
+      expect(elsewhere.status).toBe(409);
+      expect(elsewhere.body).toStrictEqual({ code: 'UMPIRE_INACTIVE' });
+    });
+
+    it('answers 409 GAME_UMPIRE_BUSY for an umpire added to a game next to another of the umpire', async () => {
+      const umpireId = await umpire();
+      const taken = await scheduled(gameBody({ startTime: '11:00', umpireIds: [umpireId] }));
+      const other = await otherTournament();
+      const target = await scheduled(other.body('12:00'), other.route);
+
+      const response = await asBoard()
+        .patch(`${other.route}/${target}`)
+        .send({ revision: 1, umpireIds: [umpireId] });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({
+        code: 'GAME_UMPIRE_BUSY',
+        details: { gameId: taken, tournamentId: fixture.tournamentId, umpireId },
+      });
+      expect(await gameModel.findById(target).lean().exec()).toMatchObject({ revision: 1, umpires: [] });
+    });
+
+    it('answers 409 GAME_UMPIRE_BUSY when moving the start brings a kept umpire next to another of its games', async () => {
+      const umpireId = await umpire();
+      const other = await otherTournament();
+      const taken = await scheduled({ ...other.body('14:00'), umpireIds: [umpireId] }, other.route);
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '13:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ code: 'GAME_UMPIRE_BUSY', details: { gameId: taken, umpireId } });
+    });
+
+    it('answers 409 GAME_UMPIRE_BUSY for a reschedule into a slot next to another game of its umpire', async () => {
+      const umpireId = await umpire();
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+      await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 1, status: 'postponed', reason: REASON })
+        .expect(200);
+      const other = await otherTournament();
+      const taken = await scheduled({ ...other.body('11:00'), umpireIds: [umpireId] }, other.route);
+
+      const response = await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 2, status: 'scheduled', startDate: '2027-03-07', startTime: '10:00', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ code: 'GAME_UMPIRE_BUSY', details: { gameId: taken, umpireId } });
+    });
+
+    it('lets one of two concurrent games of the same umpire in two tournaments commit; the other gets 409 GAME_UMPIRE_BUSY', async () => {
+      const umpireId = await umpire();
+      const other = await otherTournament();
+
+      const responses = await Promise.all([
+        schedule(gameBody({ umpireIds: [umpireId] })),
+        schedule({ ...other.body('11:00'), umpireIds: [umpireId] }, other.route),
+      ]);
+
+      const created = responses.find((response) => response.status === 201);
+      const rejected = responses.find((response) => response.status === 409);
+      expect(created).toBeDefined();
+      expect(rejected?.body).toMatchObject({
+        code: 'GAME_UMPIRE_BUSY',
+        details: { gameId: idOf(created?.body as unknown), umpireId },
+      });
+      expect(await gameModel.countDocuments().exec()).toBe(1);
+    });
+
+    it('moves the start of a game whose umpire was deactivated, without clashing with the game itself', async () => {
+      const umpireId = await umpire();
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+      await deactivate(umpireId);
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '10:30', reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        startTime: '10:30',
+        umpires: [{ id: umpireId, name: expect.any(String) }],
+      });
+    });
+
+    it('reschedules a postponed game whose umpire was deactivated, keeping the umpire', async () => {
+      const umpireId = await umpire();
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+      await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 1, status: 'postponed', reason: REASON })
+        .expect(200);
+      await deactivate(umpireId);
+
+      const response = await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 2, status: 'scheduled', startDate: '2027-03-08', startTime: '10:00', reason: REASON });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ status: 'scheduled', umpires: [{ id: umpireId }] });
+    });
+
+    it('allows a kept umpire whose game moves to exactly 120 minutes from another of its games', async () => {
+      const umpireId = await umpire();
+      const other = await otherTournament();
+      await scheduled({ ...other.body('14:00'), umpireIds: [umpireId] }, other.route);
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+
+      const response = await edit(gameId, { revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+
+      expect(response.status).toBe(200);
+    });
+
+    it("answers 404 UMPIRE_NOT_FOUND when an edit adds another league's umpire, writing nothing", async () => {
+      const ofB = await umpire(organizationB, boardOfBToken);
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, umpireIds: [ofB] });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'UMPIRE_NOT_FOUND' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ revision: 1, umpires: [] });
+    });
+
+    it('answers 400 GAME_UMPIRES_INVALID for an edit with five umpires, writing nothing', async () => {
+      const ids = await Promise.all(Array.from({ length: 5 }, () => umpire()));
+      const gameId = await scheduled();
+
+      const response = await edit(gameId, { revision: 1, umpireIds: ids });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ code: 'GAME_UMPIRES_INVALID' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ revision: 1, umpires: [] });
+    });
+
+    it('removes every umpire with an empty list, audited as umpires', async () => {
+      const umpireId = await umpire();
+      const gameId = await scheduled(gameBody({ umpireIds: [umpireId] }));
+
+      const response = await edit(gameId, { revision: 1, umpireIds: [] });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ revision: 2, umpires: [], changeHistory: [] });
+      const audit = await auditLogModel.find({ entityId: gameId, action: 'game.updated' }).lean().exec();
+      expect(audit).toEqual([expect.objectContaining({ changedFields: ['umpires'] })]);
+    });
+
+    it('lets one of two concurrent edits that add the same umpire to nearby games commit; the other gets 409', async () => {
+      const umpireId = await umpire();
+      const other = await otherTournament();
+      const first = await scheduled();
+      const second = await scheduled(other.body('11:00'), other.route);
+
+      const responses = await Promise.all([
+        edit(first, { revision: 1, umpireIds: [umpireId] }),
+        asBoard()
+          .patch(`${other.route}/${second}`)
+          .send({ revision: 1, umpireIds: [umpireId] }),
+      ]);
+
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(responses.find(({ status }) => status === 409)?.body).toMatchObject({ code: 'GAME_UMPIRE_BUSY' });
+      expect(await gameModel.countDocuments({ umpires: new Types.ObjectId(umpireId) }).exec()).toBe(1);
     });
   });
 });

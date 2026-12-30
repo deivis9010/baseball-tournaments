@@ -36,6 +36,7 @@ function buildData(overrides: Partial<CreateGameData> = {}): CreateGameData {
     awayEntryId: new Types.ObjectId().toHexString(),
     venueId: new Types.ObjectId().toHexString(),
     startsAt: new Date('2027-03-07T16:00:00.000Z'),
+    umpireIds: [],
     ...overrides,
   };
 }
@@ -82,7 +83,6 @@ describe('GamesRepository (integration)', () => {
     expect(created).toEqual({
       id: expect.any(String),
       ...data,
-      umpires: [],
       status: 'scheduled',
       revision: 1,
       changeHistory: [],
@@ -347,6 +347,105 @@ describe('GamesRepository (integration)', () => {
       expect(winningIndexOf(venuePlan)).toBe('leagueId_1_venueId_1_startsAt_1');
     });
   });
+
+  describe('umpire conflicts', () => {
+    const UMPIRE = new Types.ObjectId().toHexString();
+    const OTHER_UMPIRE = new Types.ObjectId().toHexString();
+
+    async function withStatus(data: CreateGameData, status: 'postponed' | 'cancelled'): Promise<void> {
+      const created = await repository.create(data);
+      await gameModel.updateOne({ _id: created.id }, { $set: { status } }).exec();
+    }
+
+    it('stores the umpires of a new game in the given order', async () => {
+      const created = await repository.create(buildData({ umpireIds: [OTHER_UMPIRE, UMPIRE] }));
+
+      const found = await repository.findById(LEAGUE_A, TOURNAMENT, created.id);
+
+      expect(found?.umpireIds).toEqual([OTHER_UMPIRE, UMPIRE]);
+    });
+
+    it('builds the partial multikey { leagueId, umpires, startsAt } index of scheduled games', async () => {
+      const indexes = await gameModel.collection.indexes();
+
+      const umpires = indexes.find((index) => index.name === 'leagueId_1_umpires_1_startsAt_1');
+
+      expect(umpires?.key).toEqual({ leagueId: 1, umpires: 1, startsAt: 1 });
+      expect(umpires?.unique).toBeUndefined();
+      expect(umpires?.partialFilterExpression).toEqual({ status: 'scheduled' });
+    });
+
+    it.each([
+      [-121, false],
+      [-120, false],
+      [-119, true],
+      [119, true],
+      [120, false],
+      [121, false],
+    ])('finds an umpire clash with a game %i minutes away: %s', async (minutes, clashes) => {
+      const other = await repository.create(
+        buildData({ umpireIds: [UMPIRE], tournamentId: OTHER_TOURNAMENT, startsAt: at(minutes) }),
+      );
+
+      const clash = await repository.findUmpireConflict(LEAGUE_A, [UMPIRE], gameConflictWindow(START));
+
+      expect(clash).toEqual(clashes ? { id: other.id, tournamentId: OTHER_TOURNAMENT, umpireId: UMPIRE } : null);
+    });
+
+    it('names the first of the asked umpires that the clashing game has', async () => {
+      const other = await repository.create(buildData({ umpireIds: [UMPIRE, OTHER_UMPIRE], startsAt: at(30) }));
+
+      const clash = await repository.findUmpireConflict(
+        LEAGUE_A,
+        [new Types.ObjectId().toHexString(), OTHER_UMPIRE, UMPIRE],
+        gameConflictWindow(START),
+      );
+
+      expect(clash).toEqual({ id: other.id, tournamentId: TOURNAMENT, umpireId: OTHER_UMPIRE });
+    });
+
+    it('ignores postponed and cancelled games, other leagues and the game itself', async () => {
+      await withStatus(buildData({ umpireIds: [UMPIRE] }), 'postponed');
+      await withStatus(buildData({ umpireIds: [UMPIRE], startsAt: at(30) }), 'cancelled');
+      await repository.create(buildData({ umpireIds: [UMPIRE], leagueId: LEAGUE_B }));
+      const self = await repository.create(buildData({ umpireIds: [UMPIRE], startsAt: at(60) }));
+
+      const clash = await repository.findUmpireConflict(
+        LEAGUE_A,
+        [UMPIRE],
+        gameConflictWindow(START),
+        undefined,
+        self.id,
+      );
+
+      expect(clash).toBeNull();
+    });
+
+    it('answers null without a query for no umpires', async () => {
+      await repository.create(buildData({ umpireIds: [UMPIRE] }));
+
+      const clash = await repository.findUmpireConflict(LEAGUE_A, [], gameConflictWindow(START));
+
+      expect(clash).toBeNull();
+    });
+
+    it('uses the umpire index for the umpire query', async () => {
+      const window = gameConflictWindow(START);
+      await repository.create(buildData({ umpireIds: [UMPIRE] }));
+
+      const plan: unknown = await gameModel
+        .findOne({
+          leagueId: LEAGUE_A,
+          umpires: mongoose.trusted({ $in: [new Types.ObjectId(UMPIRE)] }),
+          startsAt: mongoose.trusted({ $gt: window.after, $lt: window.before }),
+          status: 'scheduled',
+        })
+        .sort({ startsAt: 1, _id: 1 })
+        .explain('queryPlanner');
+
+      expect(winningIndexOf(plan)).toBe('leagueId_1_umpires_1_startsAt_1');
+    });
+  });
 });
 
 describe('GamesRepository updates (integration)', () => {
@@ -538,6 +637,27 @@ describe('GamesRepository updates (integration)', () => {
     expect(venueSelf).toBeNull();
     expect(teamOther).toEqual({ id: other.id, tournamentId: TOURNAMENT });
     expect(venueOther).toEqual({ id: other.id, tournamentId: TOURNAMENT });
+  });
+
+  it('replaces the umpires when an update sends them, and keeps them when it does not', async () => {
+    const umpire = new Types.ObjectId().toHexString();
+    const game = await repository.create(buildData({ umpireIds: [umpire] }));
+    const other = new Types.ObjectId().toHexString();
+
+    const replaced = await repository.update(
+      LEAGUE_A,
+      TOURNAMENT,
+      game.id,
+      1,
+      { ...scheduleOf(game, game.startsAt), umpireIds: [other] },
+      [],
+    );
+    const kept = await repository.update(LEAGUE_A, TOURNAMENT, game.id, 2, scheduleOf(game, at(120)), [
+      moveTo(game, at(120)),
+    ]);
+
+    expect(replaced).toMatchObject({ umpireIds: [other], revision: 2, changeHistory: [] });
+    expect(kept).toMatchObject({ umpireIds: [other], revision: 3 });
   });
 });
 

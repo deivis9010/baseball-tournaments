@@ -3,6 +3,7 @@ import {
   GAME_LIMITS,
   type GameConflictDetails,
   type GameResponse,
+  type GameUmpire,
   type GameVenue,
   type TeamEntryResponse,
 } from '@baseball-tournaments/contracts/baseball';
@@ -29,6 +30,7 @@ import {
   gameProblemsOf,
   gameProblemText,
   hasGameProblems,
+  toggleUmpire,
 } from '../game-form';
 
 export interface GameFormProps {
@@ -36,6 +38,11 @@ export interface GameFormProps {
   entries: readonly TeamEntryResponse[];
   /** The active venues of the league (plus, when editing, the game's own), in the order to show. */
   venues: readonly GameVenue[];
+  /**
+   * The active umpires of the league, in the order to show. When editing, the game's umpires that are
+   * not among them (deactivated since) are added, marked inactive, so they can stay or be removed.
+   */
+  umpires: readonly GameUmpire[];
   /** The tournament's dates: the game date must be between them. */
   range: GameDateRange;
   /**
@@ -66,25 +73,42 @@ const STALE_CODES: readonly string[] = [
 
 const NO_PROBLEMS: GameFormProblems = {};
 
+/** An umpire the picker offers; `inactive` for one the game keeps although it was deactivated. */
+interface UmpireOption extends GameUmpire {
+  readonly inactive: boolean;
+}
+
+/** The active umpires, then the edited game's umpires that are no longer among them. */
+function umpireOptionsOf(active: readonly GameUmpire[], original: GameResponse | undefined): UmpireOption[] {
+  const activeIds = new Set(active.map(({ id }) => id));
+  const kept = (original?.umpires ?? []).filter(({ id }) => !activeIds.has(id));
+  return [
+    ...active.map((umpire) => ({ id: umpire.id, name: umpire.name, inactive: false })),
+    ...kept.map((umpire) => ({ id: umpire.id, name: umpire.name, inactive: true })),
+  ];
+}
+
 type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /**
  * Form to schedule a game: home and away teams (the team chosen on one side is disabled on the other),
  * the league date (`type="date"`, limited to the tournament) and time (`type="time"`), and an active
- * venue. The rules are checked before sending; a problem is shown in text next to its field and the
+ * venue, and optionally up to `GAME_LIMITS.umpires.maxItems` umpires, chosen with checkboxes (so none is
+ * chosen twice; once the limit is reached the others are disabled). The rules are checked before sending; a problem is shown in text next to its field and the
  * first field with a problem receives the focus. Without two teams or an active venue it says why and
  * offers only "cancel". Its heading receives the focus when it opens; a second fast click does not send
  * twice. A double booking says which rule it breaks and, when the API names the clashing game, links to it
  * inside the alert (the alert keeps the focus; the link is the next stop of the Tab order).
  *
  * With `original` it edits that game: prefilled, plus a reason (required once the start, the venue or a
- * team changes; the API checks it again) whose help warns not to write personal data, since every
+ * team changes, never for the umpires alone; the API checks it again) whose help warns not to write personal data, since every
  * member of the league reads it. When someone else changed or cancelled the game meanwhile it says so
  * and offers "Recargar" instead of saving.
  */
 export function GameForm({
   entries,
   venues,
+  umpires,
   range,
   onSubmit,
   onCancel,
@@ -136,6 +160,10 @@ export function GameForm({
     if (first !== undefined) {
       refs[first].current?.focus();
     }
+  }
+
+  function changeUmpire(umpireId: string, checked: boolean) {
+    setValues((current) => ({ ...current, umpireIds: toggleUmpire(current.umpireIds, umpireId, checked) }));
   }
 
   function change(field: GameFormField, value: string) {
@@ -236,6 +264,9 @@ export function GameForm({
   const time = fieldProps('startTime');
   const venue = fieldProps('venueId');
   const reason = fieldProps('reason');
+  const umpireOptions = umpireOptionsOf(umpires, original);
+  const umpiresFull = values.umpireIds.length >= GAME_LIMITS.umpires.maxItems;
+  const umpiresHelpId = `${id}-umpires-help`;
   const conflict = gameConflictOf(error);
   const stale = editing && error instanceof ApiError && STALE_CODES.includes(error.code);
 
@@ -323,6 +354,43 @@ export function GameForm({
             </Form.Control.Feedback>
             <Form.Text id={venue.helpId}>{t('games.form.venueHelp')}</Form.Text>
           </Form.Group>
+          <fieldset className="mb-3" aria-describedby={umpiresHelpId}>
+            <legend className="form-label fs-6 mb-1">{t('games.form.umpires')}</legend>
+            {umpireOptions.length === 0 ? (
+              <p className="mb-1">{t('games.form.noUmpires')}</p>
+            ) : (
+              umpireOptions.map((option) => {
+                const checked = values.umpireIds.includes(option.id);
+                return (
+                  <Form.Check
+                    key={option.id}
+                    type="checkbox"
+                    id={`${id}-umpire-${option.id}`}
+                    className="game-umpire-check"
+                    checked={checked}
+                    disabled={!checked && umpiresFull}
+                    onChange={(event) => {
+                      changeUmpire(option.id, event.target.checked);
+                    }}
+                    label={
+                      <>
+                        <span className="text-break">{option.name}</span>
+                        {option.inactive ? (
+                          <span className="d-block small fw-semibold">{t('games.form.umpireInactive')}</span>
+                        ) : null}
+                      </>
+                    }
+                  />
+                );
+              })
+            )}
+            <Form.Text id={umpiresHelpId}>
+              {t('games.form.umpiresHelp', {
+                count: values.umpireIds.length,
+                max: GAME_LIMITS.umpires.maxItems,
+              })}
+            </Form.Text>
+          </fieldset>
           {editing ? (
             <Form.Group className="mb-3" controlId={`${id}-reason`}>
               <Form.Label>{t('games.form.reason')}</Form.Label>

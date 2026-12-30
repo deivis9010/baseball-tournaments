@@ -260,6 +260,7 @@ same start, and its duplicate key also answers `GAME_VENUE_BUSY` (without `detai
 
 - [P] The 120-minute slot is an assumption to confirm with the league; it may become a tournament
   setting.
+- The same window applies to the umpires of a game ([umpire assignment](#umpire-assignment-d)).
 - Not enforced in B3, deferred: the same club (`teamId`) in two tournaments at the same time; a scorer
   booked for two games at once; non-blocking warnings such as "this team already plays this day".
 
@@ -294,6 +295,37 @@ The board changes the start (league date and time), the venue or either team of 
   the change is stored but never returned. The form warns not to write personal data in the reason. The
   audit log (`game.updated`) names the fields only, never values or the reason text.
 
+## Umpire assignment [D]
+
+The board assigns umpires when it schedules a game (`POST …/games`, `umpireIds`) or edits one
+(`PATCH …/games/:id`, `umpireIds` replaces the whole list; `[]` removes them all). Umpires rotate, so
+there are no positions: a game has a plain list of distinct umpires, 0 to `GAME_LIMITS.umpires.maxItems`
+(4). Every member of the league sees their names on the game.
+
+- More than 4 or the same umpire twice → `400 GAME_UMPIRES_INVALID` (a rule of the service, like
+  `GAME_TEAMS_SAME`; a value that is not an id is `400 VALIDATION_FAILED`). An unknown umpire or one of
+  another league → `404 UMPIRE_NOT_FOUND`.
+- **A rule applies to what changes.** Only a newly added umpire must be active (`409 UMPIRE_INACTIVE`).
+  An umpire deactivated after it was assigned may stay on the game; it is only refused when it is added
+  again. Removing an umpire checks nothing. The order of the list is no change (no positions).
+- **Busy umpire** (`409 GAME_UMPIRE_BUSY`): across every tournament of the league, an umpire may not have
+  another `scheduled` game less than `GAME_MIN_GAP_MINUTES` (120) before or after; exactly 120 minutes is
+  allowed, and `postponed` or `cancelled` games do not count. `details` carry the clashing `gameId`,
+  its `tournamentId` and the `umpireId`, so the web links to it ("Ver partido"). Checked after the team
+  and venue rules, only for a `scheduled` game (a postponed game holds no slot):
+  - on a new game and on an edit, for each newly added umpire;
+  - for **every** umpire of the game when its start moves (an edit of the start, or a reschedule
+    `postponed` → `scheduled`), because moving the game moves the window of the umpires it keeps,
+    including a deactivated one, which stays.
+- Concurrency: every umpire whose window is checked is locked (its internal `revision` grows, in id
+  order, inside the transaction of the game), so two writes that put the same umpire in overlapping
+  games of any tournament conflict instead of both committing; a kept umpire is locked without the
+  `active` check. A multikey index `{leagueId, umpires, startsAt}` (partial on `scheduled`) serves the
+  window query; there is no unique barrier, an umpire may have two games at different times.
+- A change of the umpires needs no reason and adds no history item; the audit log (`game.updated`)
+  lists `umpires` among `changedFields`, never ids or names. If the same edit also changes the start,
+  the venue or a team, the reason rule for those still applies.
+
 ## Game status changes [D]
 
 The board moves a game along `GAME_STATUS_TRANSITIONS` (`PATCH …/games/:id/status`), always with a
@@ -313,8 +345,9 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
   `400 VALIDATION_FAILED` (`rescheduleOnly`). A reschedule without `startDate` and `startTime` →
   `400 VALIDATION_FAILED` (`isDefined`).
 - A postponed or cancelled game frees its slot. A reschedule takes a slot again, so every rule of
-  scheduling runs on the new start and venue: the date within the tournament, an active venue and both
-  [double booking](#scheduling-conflicts-d) rules, without the game itself.
+  scheduling runs on the new start and venue: the date within the tournament, an active venue, both
+  [double booking](#scheduling-conflicts-d) rules and the busy rule for every umpire of the game
+  ([umpire assignment](#umpire-assignment-d)), without the game itself.
 - Each change adds a `status` history item and, on a reschedule, `startsAt` and `venueId` items when
   they change, all with the same instant and reason. The audit log (`game.statusChanged`) names the
   fields and carries the target status as its reason code, never the free text.

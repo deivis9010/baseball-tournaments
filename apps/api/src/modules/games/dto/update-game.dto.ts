@@ -6,7 +6,7 @@ import { IsOptionalButNotNull } from '../../../common/validation/is-optional-but
 import { MaxTextLength } from '../../../common/validation/text-length.decorator';
 import { Trim } from '../../../common/validation/trim.decorator';
 import { FIRST_GAME_REVISION, type UpdateGameInput } from '../games.types';
-import { CreateGameDto } from './create-game.dto';
+import { CreateGameDto, lowerCaseIds } from './create-game.dto';
 import { startOf } from './game-start';
 
 /**
@@ -18,6 +18,8 @@ import { startOf } from './game-start';
  *
  * Whether a reason is needed (any real change of the start, venue or teams) is a rule of the service:
  * a reason of only spaces counts as absent, so it answers 400 GAME_REASON_REQUIRED, not a length error.
+ * `umpireIds` replaces the whole list (`[]` removes every umpire) and needs no reason; it inherits the
+ * `UMPIRE_IDS_REQUEST_CAP` abuse cap of `CreateGameDto`.
  */
 export class UpdateGameDto
   extends PartialType(CreateGameDto, { skipNullProperties: false })
@@ -36,7 +38,7 @@ export class UpdateGameDto
     maxLength: GAME_LIMITS.reason.maxLength,
     example: 'Fake reason: field maintenance',
     description:
-      'Why the start, venue or teams change; required when one of them really changes. Shown in the ' +
+      'Why the start, venue or teams change; required when one of them really changes (not for the umpires). Shown in the ' +
       "game's history to every member of the league; never written to the audit log.",
   })
   @IsOptionalButNotNull()
@@ -53,6 +55,7 @@ const UPDATABLE_FIELDS = [
   'venueId',
   'homeEntryId',
   'awayEntryId',
+  'umpireIds',
 ] as const satisfies readonly (keyof UpdateGameDto)[];
 
 /**
@@ -71,6 +74,7 @@ export function toUpdateGameInput(dto: UpdateGameDto): UpdateGameInput {
     ...(dto.venueId === undefined ? {} : { venueId: dto.venueId.toLowerCase() }),
     ...(dto.homeEntryId === undefined ? {} : { homeEntryId: dto.homeEntryId.toLowerCase() }),
     ...(dto.awayEntryId === undefined ? {} : { awayEntryId: dto.awayEntryId.toLowerCase() }),
+    ...(dto.umpireIds === undefined ? {} : { umpireIds: lowerCaseIds(dto.umpireIds) }),
     ...(reason === undefined || reason === '' ? {} : { reason }),
   };
 }

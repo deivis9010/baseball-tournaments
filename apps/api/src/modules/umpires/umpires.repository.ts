@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession, Model, UpdateQuery } from 'mongoose';
+import mongoose, { type ClientSession, type Model, type UpdateQuery } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import { type Page, type PageRequest, skipFor } from '../../common/database/page';
 import { NAME_COLLATION } from '../league/name-collation';
@@ -43,6 +43,20 @@ export class UmpiresRepository {
       .lean<UmpireStored>()
       .exec();
     return found === null ? null : toUmpireRecord(found);
+  }
+
+  /**
+   * The umpires of the league among `ids` (in no particular order; an id of another league or unknown is
+   * left out). The `$in` is ours (ids the service read from a game), so it is trusted under
+   * `sanitizeFilter`.
+   */
+  async findByIds(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<UmpireRecord[]> {
+    if (ids.length === 0) return [];
+    const found = await this.umpireModel
+      .find({ _id: mongoose.trusted({ $in: [...ids] }), leagueId }, undefined, { session })
+      .lean<UmpireStored[]>()
+      .exec();
+    return found.map(toUmpireRecord);
   }
 
   async findPage(leagueId: string, filter: UmpireListFilter, request: PageRequest): Promise<Page<UmpireRecord>> {
