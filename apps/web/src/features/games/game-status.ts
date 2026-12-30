@@ -10,13 +10,17 @@ import { textLength } from '@baseball-tournaments/contracts/core';
 
 import { dateProblem, type GameDateRange, type GameFormProblems, timeProblem } from './game-form';
 
-/** The status changes the board starts from a game: postpone, reschedule (back to `scheduled`) or cancel. */
-export type GameStatusTarget = GameStatus;
+/**
+ * The status changes the board starts from a game: postpone, reschedule (back to `scheduled`) or cancel.
+ * Taken from the targets of `GAME_STATUS_TRANSITIONS`, so a result status (`submitted`, `returned`,
+ * `published`) can never be offered here: the result flow has its own screens.
+ */
+export type GameStatusTarget = (typeof GAME_STATUS_TRANSITIONS)[GameStatus][number];
 
 /**
  * The status changes `game` allows, in the order of its buttons, from `GAME_STATUS_TRANSITIONS` (the
  * same map the API applies): a scheduled game is postponed or cancelled, a postponed one rescheduled or
- * cancelled, and a cancelled one has none.
+ * cancelled, and a cancelled one or one whose result is in review has none.
  */
 export function statusTargetsOf(game: Pick<GameResponse, 'status'>): readonly GameStatusTarget[] {
   return GAME_STATUS_TRANSITIONS[game.status];

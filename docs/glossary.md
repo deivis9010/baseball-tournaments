@@ -20,6 +20,9 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Calendario                   | `Schedule`            | Format and draft of games                                                      | Round robin, one round               |
 | Partido                      | `Game`                | A scheduled or played game                                                     | Tigers vs Hawks                      |
 | Pospuesto                    | `postponed`           | A game taken off the schedule; its date is to be defined again                 | Fake: lluvia                         |
+| Enviado                      | `submitted`           | A game whose result the scorer sent to the board for review; schedule locked   | —                                    |
+| Devuelto                     | `returned`            | A submitted result the board sent back to the scorer with a comment            | —                                    |
+| Publicado                    | `published`           | A game whose result the board approved; visible as final                       | —                                    |
 | Reprogramar                  | reschedule            | Put a postponed game back on the schedule (`scheduled`) at a new start         | Next Sunday 10:00                    |
 | Historial de cambios         | `changeHistory`       | Dated changes of a game or of tournament settings, each with its reason        | Fecha y hora: 10:00 → 12:00          |
 | Captura                      | `GameReport`          | One version of what was entered for a game                                     | Version 1, manual                    |

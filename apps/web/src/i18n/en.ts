@@ -140,6 +140,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       'Someone else changed this game while you were editing it. Reload the page to see how it is now.',
     GAME_STATUS_TRANSITION_INVALID: 'The game cannot move to that status. Reload the page and check its status.',
     GAME_CANCELLED: 'The game is cancelled and no longer accepts changes.',
+    GAME_RESULT_LOCKED:
+      'This game already has a submitted or published result: you can no longer change its date, venue, teams, umpires, scorer or status.',
     GAME_SCORER_INVALID:
       'That account is not an active scorer of the league. Reload the page and choose another scorer, or leave the game without one.',
   },

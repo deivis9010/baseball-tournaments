@@ -5,6 +5,7 @@ import {
   type GameConflictDetails,
   LEAGUE_ROLES,
   type GameUmpireConflictDetails,
+  isGameResultLocked,
   isValidGameUmpireList,
   leagueDateTimeOf,
   leagueDateTimeToInstant,
@@ -132,7 +133,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  * 4. The revision (409 GAME_REVISION_CONFLICT) before the status: a stale screen (for example one that
  *    has not seen the game cancelled) gets "someone changed this game, reload", which shows it as it is;
  *    with the current revision the caller saw the status, so it gets the status error.
- * 5. A `cancelled` game → 409 GAME_CANCELLED.
+ * 5. A `cancelled` game → 409 GAME_CANCELLED; a game whose result is in the review flow (`submitted`,
+ *    `returned` or `published`) → 409 GAME_RESULT_LOCKED, also for a change of its umpires or scorer
+ *    alone or a request that changes nothing.
  * 6. The diff of the resulting game (`game-changes.ts`): the schedule fields, and the umpire list as a
  *    set (`diffGameUmpires`). No real change → the game as it is: nothing is written to the game or the
  *    audit log, the revision stays and a reason sent is ignored (only the tournament lock's internal
@@ -169,8 +172,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    other target rejects them and `venueId`. Then the start date exists, before the transaction.
  * 2. to 4. As when editing: the league, `lockOpenTournament`, the game (404 GAME_NOT_FOUND), the revision
  *    (409 GAME_REVISION_CONFLICT) before the transition, for the same reason.
- * 5. The transition (409 GAME_STATUS_TRANSITION_INVALID): the same status, anything from `cancelled`, or
- *    `scheduled` → `scheduled`.
+ * 5. A game whose result is in the review flow → 409 GAME_RESULT_LOCKED, as when editing. Then the
+ *    transition (409 GAME_STATUS_TRANSITION_INVALID): the same status, anything from `cancelled`,
+ *    `scheduled` → `scheduled`, or a result status as the target (the result flow has its own moves).
  * 6. The reason, required for every change → 400 GAME_REASON_REQUIRED.
  * 7. Postpone (`scheduled` → `postponed`) and cancel: nothing else; the start stays, and a postponed or
  *    cancelled game holds no slot (the partial unique index ignores it).
@@ -277,6 +281,7 @@ export class GamesService {
       if (current.status === GAME_STATUSES.CANCELLED) {
         throw new AppError(BASEBALL_ERRORS.GAME_CANCELLED, HttpStatus.CONFLICT);
       }
+      assertNotResultLocked(current);
       const next = resultingSchedule(current, {
         startsAt,
         venueId: input.venueId,
@@ -355,6 +360,7 @@ export class GamesService {
     const startsAt = input.start === undefined ? undefined : instantOf(input.start.date, input.start.time);
     return this.transactions.run(async (session) => {
       const { tournament, current } = await this.openChange(leagueId, tournamentId, gameId, input.revision, session);
+      assertNotResultLocked(current);
       if (!canTransition(GAME_STATUS_TRANSITIONS, current.status, input.status)) {
         throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
       }
@@ -766,6 +772,11 @@ function instantOf(date: string, time: string): Date {
 /** A duplicate key of the venue and start index as 409 GAME_VENUE_BUSY; any other error as it is. */
 function toVenueBusy(error: unknown): never {
   throw isVenueStartTaken(error) ? new AppError(BASEBALL_ERRORS.GAME_VENUE_BUSY, HttpStatus.CONFLICT) : error;
+}
+
+/** A game whose result is in the review flow keeps its schedule → 409 GAME_RESULT_LOCKED. */
+function assertNotResultLocked(game: GameRecord): void {
+  if (isGameResultLocked(game.status)) throw new AppError(BASEBALL_ERRORS.GAME_RESULT_LOCKED, HttpStatus.CONFLICT);
 }
 
 function gameNotFound(): AppError {

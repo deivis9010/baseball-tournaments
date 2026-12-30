@@ -80,7 +80,7 @@ describe('games api', () => {
       null,
       [],
       { ...buildGame(), id: '' },
-      { ...buildGame(), status: 'published' },
+      { ...buildGame(), status: 'finished' },
       { ...buildGame(), revision: '1' },
       { ...buildGame(), revision: 1.5 },
       { ...buildGame(), startTime: undefined },

@@ -1,6 +1,6 @@
 /**
  * Baseball domain contracts: league roles, error codes, and the request and response shapes of
- * categories, seasons, tournaments (with their settings), venues, umpires, games, teams, team entries, team managers, players and their identity, roster entries, plus
+ * categories, seasons, tournaments (with their settings), venues, umpires, games and their result reports, teams, team entries, team managers, players and their identity, roster entries, plus
  * the shared date and status rules, the league calendar, the CURP helpers and the privacy notice version. This entry may import
  * `../core`, never the other way round.
  */
@@ -45,12 +45,24 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
+export { GAME_REPORT_STATUSES, GAME_RESULT_TYPES } from './game-reports.js';
+export type {
+  GameParticipant,
+  GameReportResponse,
+  GameReportStatus,
+  GameResult,
+  GameResultTiebreak,
+  GameResultType,
+} from './game-reports.js';
 export {
   GAME_CHANGE_FIELDS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
+  GAME_RESULT_STATUSES,
+  GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
+  isGameResultLocked,
   isValidGameUmpireList,
 } from './games.js';
 export type {

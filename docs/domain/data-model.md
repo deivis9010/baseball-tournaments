@@ -193,8 +193,11 @@ extraInningsThenCoin, maxExtraInnings}.
   never returned; the audit log entries (`game.updated`, `game.statusChanged`) only name the fields.
 - `games.umpires`: a plain list of 0 to 4 distinct umpire ids, no position (umpires rotate), in the order
   assigned ([umpire assignment](rules.md#umpire-assignment-d)). The API returns each with its name.
-- `games.status`: `scheduled` / `submitted` / `inReview` / `published` / `postponed` / `suspended` / `cancelled`.
-  Built so far: `scheduled`, `postponed`, `cancelled` (`GAME_STATUSES` grows with the capture).
+- `games.status`: `scheduled` / `postponed` / `cancelled` (schedule, `GAME_STATUS_TRANSITIONS`) and
+  `submitted` / `returned` / `published` (result, `GAME_RESULT_TRANSITIONS`; values introduced in B4 task
+  2, the flow that sets them comes later). `returned` replaces the earlier proposed `inReview`;
+  `suspended` is not modeled. A game in a result status has its schedule locked
+  (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.

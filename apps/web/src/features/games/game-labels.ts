@@ -9,12 +9,16 @@ import {
 } from '@baseball-tournaments/contracts/baseball';
 
 import type { TranslationKey } from '../../core/i18n/types';
+import type { GameStatusTarget } from './game-status';
 
 /** Text of each game status. A status without a text fails typecheck. */
 export const GAME_STATUS_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
   scheduled: 'games.status.scheduled',
   postponed: 'games.status.postponed',
   cancelled: 'games.status.cancelled',
+  submitted: 'games.status.submitted',
+  returned: 'games.status.returned',
+  published: 'games.status.published',
 };
 
 /** Text of the status badge of a game: a postponed game says its date is to be defined again. */
@@ -22,10 +26,13 @@ export const GAME_BADGE_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
   scheduled: 'games.status.scheduled',
   postponed: 'games.badge.postponed',
   cancelled: 'games.status.cancelled',
+  submitted: 'games.status.submitted',
+  returned: 'games.status.returned',
+  published: 'games.status.published',
 };
 
 /** Text of the button that moves a game to each status ("Reprogramar" puts a postponed one back). */
-export const GAME_STATUS_ACTION_TEXTS: Readonly<Record<GameStatus, TranslationKey>> = {
+export const GAME_STATUS_ACTION_TEXTS: Readonly<Record<GameStatusTarget, TranslationKey>> = {
   scheduled: 'games.statusChange.scheduled.action',
   postponed: 'games.statusChange.postponed.action',
   cancelled: 'games.statusChange.cancelled.action',
@@ -36,12 +43,23 @@ export function isGameStatus(value: string): value is GameStatus {
   return (Object.values(GAME_STATUSES) as readonly string[]).includes(value);
 }
 
-/** Bootstrap color of the status badge; the badge always carries its text too. */
-export const GAME_STATUS_VARIANTS: Readonly<Record<GameStatus, 'success' | 'warning' | 'secondary'>> = {
+/**
+ * Bootstrap color of the status badge; the badge always carries its text too. A result in review is
+ * `info` (submitted) or `warning` (returned to the scorer); a published one is `primary`.
+ */
+export const GAME_STATUS_VARIANTS: Readonly<
+  Record<GameStatus, 'success' | 'warning' | 'secondary' | 'info' | 'primary'>
+> = {
   scheduled: 'success',
   postponed: 'warning',
   cancelled: 'secondary',
+  submitted: 'info',
+  returned: 'warning',
+  published: 'primary',
 };
+
+/** Statuses whose badge color is light, so the badge needs dark text to keep its contrast. */
+export const GAME_DARK_TEXT_STATUSES: readonly GameStatus[] = ['postponed', 'submitted', 'returned'];
 
 /** The games of one league date. */
 export interface GameDay {

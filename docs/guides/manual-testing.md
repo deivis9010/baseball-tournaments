@@ -773,6 +773,21 @@ password (as in 4.16), then in "Roles de la liga" give it "Anotador" (as in 4.17
 | Phone view (360 px), keyboard only                                                                                             | The select is a full-width 44 px target, its help is read with it, focus always visible                                                                       |
 | Switch to English                                                                                                              | "Scorer", "No scorer", "Scorer: Fake Scorer Uno"                                                                                                              |
 
+### 4.26 Result statuses and schedule lock (B4, task 2)
+
+No screen produces these statuses yet: the scorer's capture comes in task 5, and then this section can
+be run from the browser. Until then it is done by setting the status in MongoDB on an invented game.
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00.
+
+| Step                                                                                                | Expected                                                                          |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| In MongoDB, set `status: "submitted"` on that game; as `board@example.com` reload "Partidos de …"   | The game shows the badge "Enviado" and no "Editar", "Posponer" or "Cancelar"      |
+| Repeat with `"returned"` and `"published"`                                                          | "Devuelto" and "Publicado", without actions                                       |
+| With the game `submitted`, open another tab that still showed it as `scheduled` and "Editar" → save | "Este partido ya tiene un resultado en proceso…" and "Recargar" instead of saving |
+| With the game `submitted`, "Nuevo partido" with the same teams, venue and time                      | It saves: a game whose result is in review no longer holds its slot               |
+| Switch to English                                                                                   | "Submitted", "Returned", "Published"                                              |
+| Set the game back to `status: "scheduled"` in MongoDB (or delete it) when done                      | The game shows "Programado" and its actions again                                 |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

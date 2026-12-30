@@ -1,5 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  GAME_RESULT_STATUSES,
+  GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameStatus,
@@ -105,21 +107,71 @@ describe('game status transitions', () => {
       scheduled: ['postponed', 'cancelled'],
       postponed: ['scheduled', 'cancelled'],
       cancelled: [],
+      submitted: [],
+      returned: [],
+      published: [],
     });
     expectTypeOf(GAME_STATUS_TRANSITIONS).toExtend<StatusTransitions<GameStatus>>();
   });
 
-  it('has an entry for every game status, each reachable from scheduled', () => {
+  it('has an entry for every game status', () => {
     expect(Object.keys(GAME_STATUS_TRANSITIONS).sort()).toEqual(Object.values(GAME_STATUSES).sort());
-    expect([...reachableFrom(GAME_STATUS_TRANSITIONS, 'scheduled')].sort()).toEqual(
-      Object.values(GAME_STATUSES).sort(),
-    );
+  });
+
+  it('reaches only the scheduling statuses from scheduled, never a result status', () => {
+    expect([...reachableFrom(GAME_STATUS_TRANSITIONS, 'scheduled')].sort()).toEqual([
+      'cancelled',
+      'postponed',
+      'scheduled',
+    ]);
+    for (const from of Object.values(GAME_STATUSES)) {
+      for (const to of GAME_RESULT_STATUSES) {
+        expect(canTransition(GAME_STATUS_TRANSITIONS, from, to)).toBe(false);
+      }
+    }
+  });
+
+  it('never moves a game out of a result status', () => {
+    for (const from of GAME_RESULT_STATUSES) {
+      expect(GAME_STATUS_TRANSITIONS[from]).toEqual([]);
+    }
   });
 
   it('never keeps a game in its own status and never brings back a cancelled one', () => {
     for (const status of Object.values(GAME_STATUSES)) {
       expect(canTransition(GAME_STATUS_TRANSITIONS, status, status)).toBe(false);
       expect(canTransition(GAME_STATUS_TRANSITIONS, 'cancelled', status)).toBe(false);
+    }
+  });
+});
+
+describe('game result transitions', () => {
+  it('submits a scheduled game, returns or publishes a submitted one, and submits a returned one again', () => {
+    expect(GAME_RESULT_TRANSITIONS).toEqual({
+      scheduled: ['submitted'],
+      postponed: [],
+      cancelled: [],
+      submitted: ['returned', 'published'],
+      returned: ['submitted'],
+      published: [],
+    });
+    expectTypeOf(GAME_RESULT_TRANSITIONS).toExtend<StatusTransitions<GameStatus>>();
+  });
+
+  it('has an entry for every game status and reaches the result statuses from scheduled', () => {
+    expect(Object.keys(GAME_RESULT_TRANSITIONS).sort()).toEqual(Object.values(GAME_STATUSES).sort());
+    expect([...reachableFrom(GAME_RESULT_TRANSITIONS, 'scheduled')].sort()).toEqual([
+      'published',
+      'returned',
+      'scheduled',
+      'submitted',
+    ]);
+  });
+
+  it('never keeps a game in its own status and never moves a published one', () => {
+    for (const status of Object.values(GAME_STATUSES)) {
+      expect(canTransition(GAME_RESULT_TRANSITIONS, status, status)).toBe(false);
+      expect(canTransition(GAME_RESULT_TRANSITIONS, 'published', status)).toBe(false);
     }
   });
 });

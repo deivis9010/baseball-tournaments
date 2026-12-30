@@ -602,7 +602,7 @@ describe('Games (e2e)', () => {
     });
 
     it('answers 400 VALIDATION_FAILED for an unknown status filter', async () => {
-      const response = await asBoard().get(route).query({ status: 'published' });
+      const response = await asBoard().get(route).query({ status: 'finished' });
 
       expect(response.status).toBe(400);
       expectErrorBody(response.body as unknown, 'VALIDATION_FAILED');
@@ -1450,7 +1450,7 @@ describe('Games (e2e)', () => {
         'rescheduleOnly',
       ],
       ['a cancellation with a venue', { status: 'cancelled', venueId: MISSING_ID }, ['venueId'], 'rescheduleOnly'],
-      ['an unknown status', { status: 'published' }, ['status'], 'isIn'],
+      ['an unknown status', { status: 'finished' }, ['status'], 'isIn'],
       ['a reason of 301 characters', { status: 'cancelled', reason: 'x'.repeat(301) }, ['reason'], 'maxLength'],
     ])('answers 400 VALIDATION_FAILED for %s', async (_case, body, fields, constraint) => {
       const gameId = await scheduled();
@@ -1752,6 +1752,170 @@ describe('Games (e2e)', () => {
       expect(changed.status).toBe(200);
       expect(missing.status).toBe(404);
       expect(missing.body).toStrictEqual({ code: 'ORGANIZATION_NOT_FOUND' });
+    });
+  });
+
+  describe('result lock', () => {
+    const REASON = 'Fake reason: field maintenance';
+
+    /** Schedules the default game, then stores it with `status` as the result flow would (the schema validates it). */
+    async function storedAs(status: 'submitted' | 'returned' | 'published', body = gameBody()): Promise<string> {
+      const gameId = idOf((await schedule(body).expect(201)).body as unknown);
+      await gameModel.updateOne({ _id: gameId }, { $set: { status } }, { runValidators: true }).exec();
+      return gameId;
+    }
+
+    it.each(['submitted', 'returned', 'published'] as const)(
+      'answers 409 GAME_RESULT_LOCKED to an edit of a %s game, changing nothing',
+      async (status) => {
+        const gameId = await storedAs(status);
+
+        const response = await asBoard()
+          .patch(`${route}/${gameId}`)
+          .send({ revision: 1, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+
+        expect(response.status).toBe(409);
+        expect(response.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+        expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({
+          status,
+          revision: 1,
+          startsAt: new Date('2027-03-07T16:00:00.000Z'),
+        });
+      },
+    );
+
+    it.each([
+      ['umpires', { umpireIds: [] }],
+      ['scorer', { scorerId: null }],
+    ])('answers 409 GAME_RESULT_LOCKED to a change of the %s of a submitted game', async (_name, change) => {
+      const gameId = await storedAs('submitted');
+
+      const response = await asBoard()
+        .patch(`${route}/${gameId}`)
+        .send({ revision: 1, ...change });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+    });
+
+    it.each(['submitted', 'published'] as const)(
+      'answers 409 GAME_RESULT_LOCKED to a status change of a %s game',
+      async (status) => {
+        const gameId = await storedAs(status);
+
+        const response = await asBoard()
+          .patch(`${route}/${gameId}/status`)
+          .send({ revision: 1, status: 'cancelled', reason: REASON });
+
+        expect(response.status).toBe(409);
+        expect(response.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+      },
+    );
+
+    it.each(['submitted', 'returned', 'published'] as const)(
+      'answers 409 GAME_STATUS_TRANSITION_INVALID to %s as the target of a status change',
+      async (status) => {
+        const gameId = idOf((await schedule().expect(201)).body as unknown);
+
+        const response = await asBoard()
+          .patch(`${route}/${gameId}/status`)
+          .send({ revision: 1, status, reason: REASON });
+
+        expect(response.status).toBe(409);
+        expect(response.body).toStrictEqual({ code: 'GAME_STATUS_TRANSITION_INVALID' });
+      },
+    );
+
+    it('lists a game in each result status with its status, also by status', async () => {
+      const submitted = await storedAs('submitted');
+      const published = await storedAs('published', gameBody({ startDate: '2027-03-14' }));
+
+      const all = await asBoard().get(route).expect(200);
+      const onlyPublished = await asBoard().get(route).query({ status: 'published' }).expect(200);
+
+      expect(itemsOf(all.body as unknown).map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: submitted, status: 'submitted' },
+        { id: published, status: 'published' },
+      ]);
+      expect(itemsOf(onlyPublished.body as unknown).map(({ id }) => id)).toEqual([published]);
+    });
+
+    it('lets a new game take the slot of a game whose result is in review', async () => {
+      await storedAs('submitted');
+
+      const response = await schedule();
+
+      expect(response.status).toBe(201);
+    });
+
+    it('answers 409 GAME_RESULT_LOCKED to a status change of a returned game', async () => {
+      const gameId = await storedAs('returned');
+
+      const response = await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 1, status: 'postponed', reason: REASON });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+      expect(await gameModel.findById(gameId).lean().exec()).toMatchObject({ status: 'returned', revision: 1 });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT before GAME_RESULT_LOCKED on both routes for a stale revision', async () => {
+      const gameId = await storedAs('published');
+
+      const edit = await asBoard()
+        .patch(`${route}/${gameId}`)
+        .send({ revision: 2, startDate: '2027-03-07', startTime: '12:00', reason: REASON });
+      const status = await asBoard()
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 2, status: 'cancelled', reason: REASON });
+
+      expect(edit.status).toBe(409);
+      expect(edit.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+      expect(status.status).toBe(409);
+      expect(status.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+    });
+
+    it("answers 403 FORBIDDEN to the board of another league on a locked game of this league's route", async () => {
+      const gameId = await storedAs('submitted');
+
+      const edit = await client(boardOfBToken).patch(`${route}/${gameId}`).send({ revision: 1, scorerId: null });
+      const status = await client(boardOfBToken)
+        .patch(`${route}/${gameId}/status`)
+        .send({ revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(edit.status).toBe(403);
+      expect(status.status).toBe(403);
+      expectErrorBody(edit.body as unknown, 'FORBIDDEN');
+    });
+
+    it("answers 404 GAME_NOT_FOUND for another league's locked game through this league's route", async () => {
+      const ofB = await createFixture(organizationB, boardOfBToken);
+      const gameOfB = idOf(
+        (await schedule(gameBody({}, ofB), gamesOf(organizationB, ofB.tournamentId), boardOfBToken).expect(201))
+          .body as unknown,
+      );
+      await gameModel.updateOne({ _id: gameOfB }, { $set: { status: 'submitted' } }).exec();
+
+      const response = await asBoard()
+        .patch(`${route}/${gameOfB}/status`)
+        .send({ revision: 1, status: 'cancelled', reason: REASON });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toStrictEqual({ code: 'GAME_NOT_FOUND' });
+    });
+
+    it('lets a new game take the umpire of a game whose result is in review at the same time', async () => {
+      const umpireId = await createIn(organizationA, boardToken, 'umpires', buildUmpireInput());
+      await storedAs('published', gameBody({ umpireIds: [umpireId] }));
+      const other = await createFixture();
+
+      const response = await schedule(
+        gameBody({ umpireIds: [umpireId] }, other),
+        gamesOf(organizationA, other.tournamentId),
+      );
+
+      expect(response.status).toBe(201);
     });
   });
 

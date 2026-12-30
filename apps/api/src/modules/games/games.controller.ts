@@ -171,7 +171,8 @@ export class GamesController {
   @ApiConflictResponse({
     description:
       'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_CANCELLED: a cancelled ' +
-      'game no longer changes. TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
+      'game no longer changes. GAME_RESULT_LOCKED: the result of the game is submitted, returned or ' +
+      'published, so nothing of it changes here (not even its umpires or scorer). TOURNAMENT_CLOSED. VENUE_INACTIVE: the new venue (or the venue of a new ' +
       'start) is deactivated. GAME_TEAM_BUSY and GAME_VENUE_BUSY, as when scheduling, only for a ' +
       'scheduled game and never against itself. GAME_SCORER_INVALID: a new `scorerId` is not an active ' +
       'account with a scorer membership of the league (an unchanged one is not checked again).',
@@ -218,7 +219,9 @@ export class GamesController {
   @ApiConflictResponse({
     description:
       'GAME_REVISION_CONFLICT: the game changed after the `revision` sent. GAME_STATUS_TRANSITION_INVALID: ' +
-      'not an edge of GAME_STATUS_TRANSITIONS (the same status, or anything from cancelled). ' +
+      'not an edge of GAME_STATUS_TRANSITIONS (the same status, anything from cancelled, or a result ' +
+      'status as the target). GAME_RESULT_LOCKED: the result of the game is submitted, returned or ' +
+      'published. ' +
       'TOURNAMENT_CLOSED. On a reschedule: VENUE_INACTIVE, GAME_TEAM_BUSY and GAME_VENUE_BUSY, never ' +
       'against the game itself.',
   })

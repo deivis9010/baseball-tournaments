@@ -162,6 +162,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
     `GET …/members` stays super admin only. The scorer of a game is returned only to the board and the
     super admin ([scorer assignment](domain/rules.md#scorer-assignment-d)).
 
+- **B4 — Result capture and review**, plan approved. Task 1 (refactor, shared organization admin check)
+  done. Task 2 done: `GAME_STATUSES` adds `submitted`, `returned` and `published` with their own
+  `GAME_RESULT_TRANSITIONS`; the board's status changes never reach them; a game in a result status has
+  its schedule locked (`409 GAME_RESULT_LOCKED`) and no longer blocks a slot. The report shapes
+  (`GameResult`, `GameParticipant`, `GameReportResponse`) are in the contracts, not used by an endpoint
+  yet. Browser steps in [manual testing](guides/manual-testing.md) 4.26 (through MongoDB until task 5).
+
 ## Pending (deferred on purpose)
 
 - **Scheduling, to confirm with the league:** the 120-minute gap between games is an assumption (it may
