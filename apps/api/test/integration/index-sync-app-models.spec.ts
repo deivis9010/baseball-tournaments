@@ -119,6 +119,7 @@ describe('sync-indexes on AppModule in production (integration)', () => {
     // The partial unique index of the venue rule needs `--apply` in production like any other.
     const games = connection.model(Game.name).collection;
     expect(await games.indexExists('leagueId_1_venueId_1_startsAt_1')).toBe(true);
+    expect(await games.indexExists('leagueId_1_umpires_1_startsAt_1')).toBe(true);
     const after = await service.run('diff');
     expect(
       after.models.every((model) => model.status === 'ok' && model.toCreate.length + model.toDrop.length === 0),

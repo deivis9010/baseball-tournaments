@@ -233,6 +233,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   within 120 minutes anywhere in the league (`409 GAME_VENUE_BUSY`) is refused, with the clashing game
   in `details`; a unique partial index stops the same venue and start. The web "Partidos" page groups
   games by date and links to the clashing game. New indexes need `sync-indexes --apply`.
+- Edit and reschedule a game with a reason (B3, PR3). `PATCH …/games/:id` lets the board change the
+  start, the venue or the teams; each real change needs a reason (`400 GAME_REASON_REQUIRED`) and adds
+  an item to the game's change history, which every member sees (who made it is never returned). The
+  request carries the `revision` it read (`409 GAME_REVISION_CONFLICT`, the web offers "Recargar").
+  Past dates are allowed; the tournament dates are checked only when the start changes.
+- Postpone, reschedule and cancel a game (B3, PR3). `PATCH …/games/:id/status` follows
+  `GAME_STATUS_TRANSITIONS`, always with a reason: a postponed game frees its slot and its date is to be
+  defined, a reschedule checks every scheduling rule again, and a cancellation is final. The web asks
+  in a dialog and shows "Pospuesto (fecha por definir)"; audited as `game.statusChanged`.
+- Umpires on games (B3, PR3). The board assigns up to 4 umpires per game, without positions, when it
+  schedules or edits it (`400 GAME_UMPIRES_INVALID`); an umpire with another scheduled game within 120
+  minutes anywhere in the league is refused (`409 GAME_UMPIRE_BUSY`, with the clashing game). Every
+  member sees the names. New multikey index `games {leagueId, umpires, startsAt}` needs
+  `sync-indexes --apply`.
+- Optional scorer on games (B3, PR3). The board picks one scorer of the league per game
+  (`GET …/organizations/:organizationId/scorers`, board only, `no-store`; `409 GAME_SCORER_INVALID`
+  otherwise). Only the board and the super admin see who it is; a scorer whose role is removed later
+  stays on the game until the board changes it.
 
 ### Changed
 

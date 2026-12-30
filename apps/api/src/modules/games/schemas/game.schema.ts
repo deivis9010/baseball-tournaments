@@ -1,9 +1,49 @@
-import { GAME_STATUSES, type GameStatus } from '@baseball-tournaments/contracts/baseball';
+import {
+  GAME_CHANGE_FIELDS,
+  GAME_LIMITS,
+  GAME_STATUSES,
+  type GameChangeField,
+  type GameStatus,
+} from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
+import { textLengthValidators } from '../../../common/database/text-length-validators';
 import { FIRST_GAME_REVISION } from '../games.types';
 
 export const GAME_COLLECTION = 'games';
+
+/**
+ * One item of `changeHistory` (`GameChange` of the contracts plus `actorId`): one change of one field
+ * with the previous and the new value as text (an ISO instant for `startsAt`, an id for the others),
+ * who made it (never returned) and why.
+ */
+@Schema({ _id: false, versionKey: false })
+export class GameChangeFields {
+  @Prop({ type: Date, required: true })
+  at!: Date;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  actorId!: Types.ObjectId;
+
+  @Prop({ type: String, required: true, enum: Object.values(GAME_CHANGE_FIELDS) })
+  field!: GameChangeField;
+
+  @Prop({ type: String, required: true })
+  from!: string;
+
+  @Prop({ type: String, required: true })
+  to!: string;
+
+  @Prop({
+    type: String,
+    required: true,
+    trim: true,
+    validate: textLengthValidators({ min: GAME_LIMITS.reason.minLength, max: GAME_LIMITS.reason.maxLength }),
+  })
+  reason!: string;
+}
+
+export const GameChangeSchema = SchemaFactory.createForClass(GameChangeFields);
 
 /**
  * A game of a tournament (`docs/domain/data-model.md`). `leagueId` is the organization of the route,
@@ -13,9 +53,10 @@ export const GAME_COLLECTION = 'games';
  * `startsAt` is the instant in UTC; the API derives the league's wall-clock date and time from it.
  * `status` starts `scheduled`; its enum is `GAME_STATUSES`, which grows with the capture statuses, so
  * no stored value changes. `umpires` is a plain list of distinct umpire ids (no position: umpires
- * rotate), empty until they are assigned. `revision` starts at 1 and grows with every change of the
- * game, for optimistic concurrency like `players.revision`. `changeHistory` stays empty until games can
- * be changed; its item shape comes with that change.
+ * rotate), empty until they are assigned. `scorerId` is the account of the scorer (a core membership of
+ * the league with the `scorer` role when it was assigned), absent until one is. `revision` starts at 1 and grows with every change of the
+ * game, for optimistic concurrency like `players.revision`. `changeHistory` keeps one
+ * `GameChangeFields` item per changed field of every edit, oldest first.
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -43,6 +84,10 @@ export class Game {
   @Prop({ type: [SchemaTypes.ObjectId], default: [] })
   umpires!: Types.ObjectId[];
 
+  /** The user id of the scorer's account; absent when none is assigned (`default: undefined` stores nothing). */
+  @Prop({ type: SchemaTypes.ObjectId, default: undefined })
+  scorerId?: Types.ObjectId;
+
   @Prop({
     type: String,
     required: true,
@@ -54,8 +99,8 @@ export class Game {
   @Prop({ type: Number, required: true, default: FIRST_GAME_REVISION, min: FIRST_GAME_REVISION })
   revision!: number;
 
-  @Prop({ type: [SchemaTypes.Mixed], default: [] })
-  changeHistory!: unknown[];
+  @Prop({ type: [GameChangeSchema], default: [] })
+  changeHistory!: GameChangeFields[];
 }
 
 export type GameDocument = HydratedDocument<Game>;
@@ -86,4 +131,16 @@ GameSchema.index({ leagueId: 1, tournamentId: 1, startsAt: 1, _id: 1 });
 GameSchema.index(
   { leagueId: 1, venueId: 1, startsAt: 1 },
   { unique: true, partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
+);
+
+/**
+ * The window query of the umpire rule (`docs/domain/rules.md`, umpire assignment): a multikey index (one
+ * key per umpire of a game) with the start after it, so "a `scheduled` game of the league where one of
+ * these umpires starts inside the window" is an index range per umpire. Partial on `scheduled` like the
+ * venue index (the query repeats the filter) and not unique: the gap is checked by the service under
+ * the umpire locks, and a game without umpires adds no key.
+ */
+GameSchema.index(
+  { leagueId: 1, umpires: 1, startsAt: 1 },
+  { partialFilterExpression: { status: GAME_STATUSES.SCHEDULED } },
 );

@@ -120,3 +120,15 @@ export interface DelegatedMembershipFilter {
   readonly role: string;
   readonly scope?: MembershipScope;
 }
+
+/** The public fields of an account, by its id (an account referenced by a domain document). */
+export interface PublicAccountRecord extends MembershipAccountRecord {
+  readonly id: string;
+}
+
+/** An active account that holds a membership of one role in an organization, what a domain list shows. */
+export interface RoleMemberRecord {
+  readonly userId: string;
+  readonly email: string;
+  readonly displayName?: string;
+}

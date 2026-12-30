@@ -45,15 +45,28 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { GAME_LIMITS, GAME_MIN_GAP_MINUTES, GAME_STATUSES } from './games.js';
+export {
+  GAME_CHANGE_FIELDS,
+  GAME_LIMITS,
+  GAME_MIN_GAP_MINUTES,
+  GAME_STATUS_TRANSITIONS,
+  GAME_STATUSES,
+  isValidGameUmpireList,
+} from './games.js';
 export type {
+  ChangeGameStatusRequest,
   CreateGameRequest,
+  GameChange,
+  GameChangeField,
   GameConflictDetails,
   GameResponse,
   GameSide,
   GameStatus,
+  GameUmpire,
+  GameUmpireConflictDetails,
   GameVenue,
   ListGamesQuery,
+  UpdateGameRequest,
 } from './games.js';
 export {
   LEAGUE_TIME_ZONE,
@@ -155,6 +168,7 @@ export type {
 } from './tournaments.js';
 export { canTransition } from './transitions.js';
 export type { StatusTransitions, UpdateStatusRequest } from './transitions.js';
+export type { ScorerResponse } from './scorers.js';
 export { UMPIRE_LIMITS } from './umpires.js';
 export type { CreateUmpireRequest, UmpireResponse, UpdateUmpireRequest } from './umpires.js';
 export { VENUE_LIMITS } from './venues.js';

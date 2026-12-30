@@ -681,8 +681,96 @@ Prerequisite: section 4.20 done, with one game at 10:00, and a second tournament
 | "Ver partido"                                                                                                                                             | The games of the first tournament open with the focus on the 10:00 game                                                            |
 | Back in the second tournament, the same game at 13:00 (3 hours later)                                                                                     | "Se programó el partido …"; it saves                                                                                               |
 | A game of the same team exactly 2 hours after (12:00)                                                                                                     | It saves: exactly 120 minutes apart is allowed                                                                                     |
-| In MongoDB, `games`, set the 10:00 game to `status: "postponed"`, then schedule another game at its venue and time                                        | It saves: a postponed game does not keep its slot                                                                                  |
+| "Posponer" the 10:00 game with a reason (4.23), then schedule another game at its venue and time                                                          | It saves: a postponed game does not keep its slot                                                                                  |
 | Switch to English                                                                                                                                         | "One of the teams already has a game less than 2 hours from this time…", "View game"                                               |
+
+### 4.22 Edit and reschedule (B3, PR3, task 6)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00 whose teams and venue have no other
+`scheduled` game between 08:01 and 13:59 that day (move or postpone the games of 4.21 if needed). Sign
+in as `board@example.com`. Use only invented names and reasons.
+
+| Step                                                                                         | Expected                                                                                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| "Partidos de …" → "Editar" on the 10:00 game                                                 | "Editar partido" with the teams, date, time and venue of the game and an empty "Motivo del cambio"; the heading gets the focus       |
+| "Motivo del cambio"                                                                          | Its help says it is required for a change of date, time, venue or team and warns not to write personal data (names, phones, CURP)    |
+| Change the time to 12:00 → "Guardar cambios" without a reason                                | "Escribe el motivo: cambiaste la fecha, la hora, el estadio o un equipo." under the reason, which gets the focus; nothing is sent    |
+| Type "Fake reason: field maintenance" → "Guardar cambios"                                    | "Se guardaron los cambios del partido … vs. …"; the game shows 12:00 and "Historial de cambios (1)"                                  |
+| Open "Historial de cambios (1)"                                                              | When it changed (league time), "Fecha y hora: … 10:00 → … 12:00" and "Motivo: Fake reason: field maintenance"                        |
+| "Editar" → "Guardar cambios" without changing anything                                       | The form closes; no new history item                                                                                                 |
+| Open the games in two tabs, "Editar" the same game in both, change the time and save in both | The second tab shows "Alguien más cambió este partido mientras lo editabas…" with "Recargar"; "Recargar" shows the game as it is now |
+| Sign in as the `scorer` or a `manager` account and open "Partidos de …"                      | The history is visible; there is no "Editar"                                                                                         |
+| In MongoDB, `games`                                                                          | `revision` grew by one per save; `changeHistory` items have `at`, `actorId`, `field`, `from`, `to`, `reason`                         |
+| In MongoDB, `auditLogs`                                                                      | `game.updated` with `changedFields: ["startsAt"]`, without the reason text                                                           |
+| "Cancelar" a game with a reason (4.23)                                                       | That game has no "Editar"                                                                                                            |
+| Phone view (360 px), keyboard only                                                           | "Editar", the history disclosure and the reason field are 44 px targets; focus always visible                                        |
+| Switch to English                                                                            | "Edit", "Edit game", "Reason for the change", "Change history (1)", "Reload"                                                         |
+
+### 4.23 Postpone, reschedule, cancel (B3, PR3, task 7)
+
+Prerequisite: section 4.20 done, with a `scheduled` game whose teams and venue are free next Sunday at
+10:00. Sign in as `board@example.com`. Use only invented reasons.
+
+| Step                                                         | Expected                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" on the game                                  | "Editar", "Posponer" and "Cancelar"; no "Reprogramar"                                                                           |
+| "Posponer"                                                   | A dialog "Posponer partido" with the game, "La fecha queda por definir…" and "Motivo"; the focus is inside the dialog           |
+| Tab and Shift+Tab through the dialog                         | The focus stays inside the dialog                                                                                               |
+| "Sí, posponer" without a reason                              | "Escribe el motivo…" under "Motivo", which gets the focus; nothing is sent                                                      |
+| Type "Fake: lluvia" → "Sí, posponer"                         | "Se pospuso el partido …"; the badge reads "Pospuesto (fecha por definir)"; the buttons are "Editar", "Reprogramar", "Cancelar" |
+| Schedule another game at the same venue, date and time       | It saves: a postponed game frees its slot (delete or move it before the next step)                                              |
+| "Reprogramar"                                                | "Reprogramar partido" with "Fecha", "Hora", "Estadio" (the current one selected) and "Motivo"                                   |
+| Next Sunday, 10:00, a reason → "Reprogramar"                 | "Se reprogramó el partido …"; the game shows under the new date as "Programado"                                                 |
+| "Historial de cambios (2)"                                   | Both changes, newest first: "Estado: Pospuesto → Programado" with the new date and time, and "Estado: Programado → Pospuesto"   |
+| "Cancelar" → "Volver"                                        | The dialog closes and the focus returns to "Cancelar"; nothing changes                                                          |
+| "Cancelar" → a reason → "Sí, cancelar el partido"            | The dialog says cancelling is final; then "Se canceló el partido …", "Cancelado" and no buttons on the game                     |
+| Open the games in two tabs, "Posponer" the same game in both | The second shows "Alguien más cambió este partido…" with "Recargar"                                                             |
+| In MongoDB, `auditLogs`                                      | `game.statusChanged` with `changedFields` and `reason: "postponed"`, `"scheduled"` or `"cancelled"`; no reason text             |
+| Sign in as the `scorer` or a `manager` account               | The statuses and the history are visible; no buttons                                                                            |
+| Phone view (360 px), keyboard only                           | The dialog fits without horizontal scroll; Esc closes it; buttons 44 px; focus always visible                                   |
+| Switch to English                                            | "Postpone", "Reschedule", "Cancel", "Postponed (date to be set)"                                                                |
+
+### 4.24 Umpire assignment (B3, PR3, task 8)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00 and another tournament of the league
+(or another day) where a second game can be scheduled. In "Árbitros", create "Fake Umpire Uno" and
+"Fake Umpire Dos". Sign in as `board@example.com`. Use only invented names.
+
+| Step                                                                                                                   | Expected                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| "Partidos de …" → "Editar" on the 10:00 game                                                                           | Under "Estadio", a group "Árbitros" with a checkbox per active umpire and the help "Opcional: hasta 4… Elegidos: 0 de 4."                 |
+| Check "Fake Umpire Uno" and "Fake Umpire Dos" → "Guardar cambios" without a reason                                     | "Se guardaron los cambios del partido …"; the game shows "Árbitros: Fake Umpire Uno, Fake Umpire Dos"; no new "Historial de cambios" item |
+| "Nuevo partido" (or "Editar" a game) 30 minutes later, in this or the other tournament, check "Fake Umpire Uno" → save | "Uno de los árbitros ya tiene un partido a menos de 2 horas de esta hora…" with "Ver partido", which leads to the 10:00 game              |
+| The same at 12:00 (exactly 2 hours later)                                                                              | It saves                                                                                                                                  |
+| With four umpires checked                                                                                              | The other checkboxes are disabled; "Elegidos: 4 de 4."                                                                                    |
+| "Árbitros" → deactivate "Fake Umpire Dos" → back to "Partidos de …"                                                    | The 10:00 game still shows "Fake Umpire Dos"                                                                                              |
+| "Nuevo partido"                                                                                                        | "Fake Umpire Dos" is not offered                                                                                                          |
+| "Editar" the 10:00 game                                                                                                | "Fake Umpire Dos" is checked and reads "Desactivado: puede quedarse en este partido"; unchecking it and saving removes it                 |
+| Sign in as the `scorer` or a `manager` account and open "Partidos de …"                                                | The umpire names are visible; no form                                                                                                     |
+| In MongoDB, `auditLogs`                                                                                                | `game.updated` with `changedFields: ["umpires"]`, without ids or names                                                                    |
+| Phone view (360 px), keyboard only                                                                                     | Each umpire row is a 44 px target, Space checks it, focus always visible; after a refused save the error gets the focus                   |
+| Switch to English                                                                                                      | "Umpires", "Umpires: Fake Umpire Uno", "One of the umpires already has a game…"                                                           |
+
+### 4.25 Scorer assignment (B3, PR3, task 9)
+
+Prerequisite: section 4.20 done, with a `scheduled` game at 10:00. As the super admin, in "Cuentas"
+create an account named "Fake Scorer Uno" with an invented `scorer.uno@example.test` email and set its
+password (as in 4.16), then in "Roles de la liga" give it "Anotador" (as in 4.17). Use only invented data.
+
+| Step                                                                                                                           | Expected                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in as `board@example.com`, "Partidos de …" → "Nuevo partido"                                                              | Under "Árbitros", a select "Anotador" with "Sin anotador" chosen and "Fake Scorer Uno (scorer.uno@example.test)"; the help says only the board sees who it is |
+| Fill the game, choose "Fake Scorer Uno" → "Programar partido"                                                                  | The new game shows "Anotador: Fake Scorer Uno"                                                                                                                |
+| "Editar" that game → "Sin anotador" → "Guardar cambios" without a reason                                                       | It saves; the "Anotador" line is gone; no new "Historial de cambios" item                                                                                     |
+| "Editar" again, choose "Fake Scorer Uno", save                                                                                 | "Anotador: Fake Scorer Uno" is back                                                                                                                           |
+| Sign in as the `scorer` account or a `manager` and open "Partidos de …"                                                        | No "Anotador" line on any game and no form                                                                                                                    |
+| As the super admin, "Roles de la liga" → "Quitar" the "Anotador" role of "Fake Scorer Uno"; back as the board, "Partidos de …" | The game still shows "Anotador: Fake Scorer Uno"                                                                                                              |
+| "Editar" that game                                                                                                             | The select keeps it, reading "Fake Scorer Uno (scorer.uno@example.test), ya no es anotador de la liga"; "Nuevo partido" no longer offers it                   |
+| In that edit, change only the time (with a reason) and save                                                                    | It saves and the stale scorer stays (it did not change)                                                                                                       |
+| In MongoDB, `auditLogs`                                                                                                        | `game.updated` with `scorerId` in `changedFields`, without ids or emails                                                                                      |
+| DevTools, Network: `GET …/scorers`                                                                                             | `Cache-Control: no-store`; each item only `userId`, `displayName`, `email`                                                                                    |
+| Phone view (360 px), keyboard only                                                                                             | The select is a full-width 44 px target, its help is read with it, focus always visible                                                                       |
+| Switch to English                                                                                                              | "Scorer", "No scorer", "Scorer: Fake Scorer Uno"                                                                                                              |
 
 ## 5. Clean up
 

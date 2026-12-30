@@ -61,7 +61,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(60);
+    expect(combinedCount).toBe(61);
   });
 
   it('does not repeat a core code', () => {

@@ -5,6 +5,7 @@ import { TransactionRunner } from '../../core/database/transaction-runner';
 import { LeagueModule } from '../league/league.module';
 import { TeamEntriesModule } from '../team-entries/team-entries.module';
 import { TournamentsModule } from '../tournaments/tournaments.module';
+import { UmpiresModule } from '../umpires/umpires.module';
 import { VenuesModule } from '../venues/venues.module';
 import { GamesController } from './games.controller';
 import { GamesRepository } from './games.repository';
@@ -13,8 +14,8 @@ import { Game, GameSchema } from './schemas/game.schema';
 
 /**
  * The games of a tournament. Imports `TournamentsModule` (`lockOpenTournament`), `TeamEntriesModule`
- * (both sides with their teams) and `VenuesModule` (`lockActiveVenue` and the venue's name); none of
- * them imports this one, so there is no module cycle.
+ * (both sides with their teams), `VenuesModule` (`lockActiveVenue` and the venue's name) and
+ * `UmpiresModule` (the umpire locks and names); none of them imports this one, so there is no module cycle.
  */
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { Game, GameSchema } from './schemas/game.schema';
     TournamentsModule,
     TeamEntriesModule,
     VenuesModule,
+    UmpiresModule,
   ],
   controllers: [GamesController],
   providers: [GamesRepository, GamesService, TransactionRunner],

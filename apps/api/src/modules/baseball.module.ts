@@ -4,6 +4,7 @@ import { GamesModule } from './games/games.module';
 import { LeagueModule } from './league/league.module';
 import { PlayersModule } from './players/players.module';
 import { RostersModule } from './rosters/rosters.module';
+import { ScorersModule } from './scorers/scorers.module';
 import { SeasonsModule } from './seasons/seasons.module';
 import { TeamEntriesModule } from './team-entries/team-entries.module';
 import { TeamManagersModule } from './team-managers/team-managers.module';
@@ -30,6 +31,7 @@ import { VenuesModule } from './venues/venues.module';
     PlayersModule,
     RostersModule,
     GamesModule,
+    ScorersModule,
   ],
 })
 export class BaseballModule {}

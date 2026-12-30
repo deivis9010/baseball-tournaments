@@ -124,7 +124,8 @@ export const ROSTER_ERROR_CODES = {
  * list repeats an umpire or is too long. `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`: a team,
  * the venue or an umpire already has a game at that time. `GAME_REVISION_CONFLICT`: the game changed
  * after the revision the change is based on. `GAME_STATUS_TRANSITION_INVALID`: the game cannot move to
- * that status. `GAME_CANCELLED`: a cancelled game no longer changes.
+ * that status. `GAME_CANCELLED`: a cancelled game no longer changes. `GAME_SCORER_INVALID`: the scorer
+ * set on a game is not an active account with a `scorer` membership of the league.
  */
 export const GAME_ERROR_CODES = {
   GAME_NOT_FOUND: 'GAME_NOT_FOUND',
@@ -138,6 +139,7 @@ export const GAME_ERROR_CODES = {
   GAME_REVISION_CONFLICT: 'GAME_REVISION_CONFLICT',
   GAME_STATUS_TRANSITION_INVALID: 'GAME_STATUS_TRANSITION_INVALID',
   GAME_CANCELLED: 'GAME_CANCELLED',
+  GAME_SCORER_INVALID: 'GAME_SCORER_INVALID',
 } as const;
 
 /** Every error code of the baseball domain, grouped by area above. */

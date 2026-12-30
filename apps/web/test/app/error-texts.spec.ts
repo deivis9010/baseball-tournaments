@@ -16,11 +16,19 @@ describe('baseball error texts', () => {
   });
 
   it.each(codes)('resolves %s to a text in Spanish and English', (code) => {
-    const key = baseballErrorText(code);
+    const text = baseballErrorText(code);
 
+    const key = typeof text === 'string' ? text : text?.key;
     expect(key).toBe(`baseballErrors.${code}`);
     expect(messages.es.baseballErrors[code]).toEqual(expect.any(String));
     expect(messages.en.baseballErrors[code]).toEqual(expect.any(String));
+  });
+
+  it('passes the umpire limit of the contracts to the text of GAME_UMPIRES_INVALID', () => {
+    expect(baseballErrorText('GAME_UMPIRES_INVALID')).toEqual({
+      key: 'baseballErrors.GAME_UMPIRES_INVALID',
+      params: { max: 4 },
+    });
   });
 
   it.each(['FORBIDDEN', 'ROSTER_DEADLINE_PASSED', '', 'toString'])('does not resolve %j', (code) => {

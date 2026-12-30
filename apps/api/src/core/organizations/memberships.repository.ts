@@ -142,6 +142,37 @@ export class MembershipsRepository {
     return found.map(toActiveMembershipRecord);
   }
 
+  /**
+   * Whether `userId` holds a membership of `role` in `organizationId`, with any scope. Plain equality on
+   * the `{ userId: 1 }` index (an account holds a handful of memberships).
+   */
+  async existsWithRole(
+    organizationId: string,
+    userId: string,
+    role: string,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    const found = await this.membershipModel
+      .findOne({ userId, organizationId, role }, { _id: 1 }, { session })
+      .lean()
+      .exec();
+    return found !== null;
+  }
+
+  /**
+   * The memberships of `role` in `organizationId`, with any scope, oldest first, at most `limit` (index
+   * `{ organizationId: 1 }`).
+   */
+  async findByOrganizationAndRole(organizationId: string, role: string, limit: number): Promise<MembershipRecord[]> {
+    const found = await this.membershipModel
+      .find({ organizationId, role })
+      .sort(DEFAULT_SORT)
+      .limit(limit)
+      .lean<MembershipStored[]>()
+      .exec();
+    return found.map(toMembershipRecord);
+  }
+
   async findPageByOrganization(organizationId: string, request: PageRequest): Promise<Page<MembershipRecord>> {
     const [found, total] = await Promise.all([
       this.membershipModel

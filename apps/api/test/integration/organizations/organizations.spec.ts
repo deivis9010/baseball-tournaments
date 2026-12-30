@@ -967,4 +967,85 @@ describe('Organizations and memberships (integration)', () => {
       ]);
     });
   });
+
+  describe('members of a role (for domain endpoints)', () => {
+    async function memberOf(
+      organizationId: string,
+      role: string,
+      overrides: Parameters<typeof buildUserInput>[0] = {},
+    ) {
+      const user = await users.create(buildUserInput(overrides));
+      await service.addMembership(organizationId, { userId: user.id, role }, SYSTEM_CONTEXT);
+      return user;
+    }
+
+    it('says whether an account holds the role in the organization with an active account', async () => {
+      const [organizationId, otherId] = await Promise.all([createOrganizationId(), createOrganizationId()]);
+      const member = await memberOf(organizationId, 'roleB');
+      const admin = await memberOf(organizationId, 'roleA');
+      const inactive = await memberOf(organizationId, 'roleB');
+      await users.setStatus(inactive.id, 'inactive');
+
+      expect(await service.hasActiveMembership(organizationId, member.id, 'roleB')).toBe(true);
+      expect(await service.hasActiveMembership(otherId, member.id, 'roleB')).toBe(false);
+      expect(await service.hasActiveMembership(organizationId, admin.id, 'roleB')).toBe(false);
+      expect(await service.hasActiveMembership(organizationId, inactive.id, 'roleB')).toBe(false);
+      expect(await service.hasActiveMembership(organizationId, MISSING_ID, 'roleB')).toBe(false);
+    });
+
+    it('counts a membership of the role with a scope as holding the role', async () => {
+      const organizationId = await createOrganizationId();
+      const user = await users.create(buildUserInput());
+      await service.addMembership(
+        organizationId,
+        { userId: user.id, role: 'roleB', scope: TEAM_SCOPE },
+        SYSTEM_CONTEXT,
+      );
+
+      const holds = await service.hasActiveMembership(organizationId, user.id, 'roleB');
+
+      expect(holds).toBe(true);
+    });
+
+    it('stops answering true once the membership is removed', async () => {
+      const organizationId = await createOrganizationId();
+      const member = await memberOf(organizationId, 'roleB');
+      const [membership] = await memberships.findByUser(member.id);
+      if (membership === undefined) throw new Error('expected a membership');
+
+      await service.removeMembership(organizationId, membership.id, SYSTEM_CONTEXT);
+
+      expect(await service.hasActiveMembership(organizationId, member.id, 'roleB')).toBe(false);
+    });
+
+    it('lists the active accounts of a role once each, by display name then email, with public fields only', async () => {
+      const organizationId = await createOrganizationId();
+      const zed = await memberOf(organizationId, 'roleB', { email: 'zed@example.test', displayName: 'Fake Ana' });
+      const ana = await memberOf(organizationId, 'roleB', { email: 'ana@example.test', displayName: 'fake ana' });
+      const nameless = await memberOf(organizationId, 'roleB', { email: 'aaa@example.test', displayName: undefined });
+      const inactive = await memberOf(organizationId, 'roleB');
+      await users.setStatus(inactive.id, 'inactive');
+      await memberOf(organizationId, 'roleA');
+      await service.addMembership(organizationId, { userId: ana.id, role: 'roleB', scope: TEAM_SCOPE }, SYSTEM_CONTEXT);
+
+      const listed = await service.listMembershipsOfRole(organizationId, 'roleB');
+
+      expect(listed).toStrictEqual([
+        { userId: ana.id, email: 'ana@example.test', displayName: 'fake ana' },
+        { userId: zed.id, email: 'zed@example.test', displayName: 'Fake Ana' },
+        { userId: nameless.id, email: 'aaa@example.test' },
+      ]);
+    });
+
+    it('reads the public fields of accounts by id, active or not, leaving unknown ids out', async () => {
+      const user = await users.create(buildUserInput({ email: 'public1@example.test', displayName: 'Fake Public' }));
+      await users.setStatus(user.id, 'inactive');
+
+      const accounts = await service.findAccounts([user.id, MISSING_ID]);
+
+      expect(accounts).toStrictEqual([
+        { id: user.id, email: 'public1@example.test', displayName: 'Fake Public', active: false },
+      ]);
+    });
+  });
 });

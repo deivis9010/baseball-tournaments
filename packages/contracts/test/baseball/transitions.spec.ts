@@ -1,5 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  GAME_STATUS_TRANSITIONS,
+  GAME_STATUSES,
+  type GameStatus,
   SEASON_STATUS_TRANSITIONS,
   SEASON_STATUSES,
   TOURNAMENT_STATUS_TRANSITIONS,
@@ -93,6 +96,31 @@ describe('status transitions', () => {
     expectTypeOf<SeasonStatus>().toEqualTypeOf<'planned' | 'active' | 'finished'>();
     expectTypeOf<TournamentStatus>().toEqualTypeOf<'draft' | 'active' | 'finished' | 'cancelled'>();
     expectTypeOf<UpdateStatusRequest<SeasonStatus>['status']>().toEqualTypeOf<SeasonStatus>();
+  });
+});
+
+describe('game status transitions', () => {
+  it('postpones or cancels a scheduled game, reschedules or cancels a postponed one, and ends at cancelled', () => {
+    expect(GAME_STATUS_TRANSITIONS).toEqual({
+      scheduled: ['postponed', 'cancelled'],
+      postponed: ['scheduled', 'cancelled'],
+      cancelled: [],
+    });
+    expectTypeOf(GAME_STATUS_TRANSITIONS).toExtend<StatusTransitions<GameStatus>>();
+  });
+
+  it('has an entry for every game status, each reachable from scheduled', () => {
+    expect(Object.keys(GAME_STATUS_TRANSITIONS).sort()).toEqual(Object.values(GAME_STATUSES).sort());
+    expect([...reachableFrom(GAME_STATUS_TRANSITIONS, 'scheduled')].sort()).toEqual(
+      Object.values(GAME_STATUSES).sort(),
+    );
+  });
+
+  it('never keeps a game in its own status and never brings back a cancelled one', () => {
+    for (const status of Object.values(GAME_STATUSES)) {
+      expect(canTransition(GAME_STATUS_TRANSITIONS, status, status)).toBe(false);
+      expect(canTransition(GAME_STATUS_TRANSITIONS, 'cancelled', status)).toBe(false);
+    }
   });
 });
 

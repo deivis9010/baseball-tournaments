@@ -1,9 +1,14 @@
 import {
+  type ChangeGameStatusRequest,
   type CreateGameRequest,
+  GAME_CHANGE_FIELDS,
   GAME_STATUSES,
+  type GameChange,
   type GameResponse,
   type GameSide,
+  type GameUmpire,
   type GameVenue,
+  type UpdateGameRequest,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
 
@@ -12,6 +17,7 @@ import { WEB_ERROR_CODES } from '../../../core/http/error-codes';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import type { HttpClient } from '../../../core/http/http-client';
 import { isPaginatedResponse } from '../../../core/http/is-paginated-response';
+import { isScorerResponse } from '../../scorers/services/scorers-api';
 import { isTeamEntryTeam } from '../../team-entries/services/team-entries-api';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -19,6 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const STATUSES: readonly unknown[] = Object.values(GAME_STATUSES);
+const CHANGE_FIELDS: readonly unknown[] = Object.values(GAME_CHANGE_FIELDS);
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
@@ -32,13 +39,32 @@ function isGameVenue(value: unknown): value is GameVenue {
   return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
 }
 
+function isGameUmpire(value: unknown): value is GameUmpire {
+  return isRecord(value) && isNonEmptyString(value.id) && typeof value.name === 'string';
+}
+
+/** Narrows an untrusted value to one item of a game's history. The values are drawn as text, so their format is not checked here. */
+export function isGameChange(value: unknown): value is GameChange {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { at, field, from, to, reason } = value;
+  return (
+    typeof at === 'string' &&
+    CHANGE_FIELDS.includes(field) &&
+    typeof from === 'string' &&
+    typeof to === 'string' &&
+    typeof reason === 'string'
+  );
+}
+
 /** Narrows an untrusted value to a `GameResponse`. The date and time are drawn as text, so their format is not checked here. */
 export function isGameResponse(value: unknown): value is GameResponse {
   if (!isRecord(value)) {
     return false;
   }
   const { id, leagueId, tournamentId, status, revision, startsAt, startDate, startTime, venue, home, away } = value;
-  const { umpires, changeHistory, createdAt, updatedAt } = value;
+  const { umpires, scorer, changeHistory, createdAt, updatedAt } = value;
   return (
     isNonEmptyString(id) &&
     typeof leagueId === 'string' &&
@@ -53,9 +79,11 @@ export function isGameResponse(value: unknown): value is GameResponse {
     isGameSide(home) &&
     isGameSide(away) &&
     Array.isArray(umpires) &&
-    umpires.every((umpireId) => typeof umpireId === 'string') &&
+    umpires.every(isGameUmpire) &&
+    // Only the board and the super admin receive the scorer.
+    (scorer === undefined || isScorerResponse(scorer)) &&
     Array.isArray(changeHistory) &&
-    changeHistory.length === 0 &&
+    changeHistory.every(isGameChange) &&
     typeof createdAt === 'string' &&
     typeof updatedAt === 'string'
   );
@@ -90,9 +118,10 @@ export function fetchAllGames(
 }
 
 /**
- * Schedules a game (board). Rejects with `400 GAME_TEAMS_SAME`, `GAME_DATE_OUTSIDE_TOURNAMENT` or
- * `VALIDATION_FAILED`, `404 TEAM_ENTRY_NOT_FOUND` or `VENUE_NOT_FOUND`, `409 VENUE_INACTIVE` or
- * `TOURNAMENT_CLOSED`.
+ * Schedules a game (board), optionally with its umpires and its scorer. Rejects with `400 GAME_TEAMS_SAME`,
+ * `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404 TEAM_ENTRY_NOT_FOUND`,
+ * `VENUE_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 VENUE_INACTIVE`, `UMPIRE_INACTIVE`, `GAME_TEAM_BUSY`,
+ * `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`, `GAME_SCORER_INVALID` or `TOURNAMENT_CLOSED`.
  */
 export async function createGame(
   client: HttpClient,
@@ -101,6 +130,50 @@ export async function createGame(
   body: CreateGameRequest,
 ): Promise<GameResponse> {
   const response = await client.post(gamesPath(leagueId, tournamentId), { body });
+  if (!isGameResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Edits the start, the venue, the teams, the umpires or the scorer of a game (board), from the `revision` it read.
+ * Answers the game with its new revision and history. Rejects with `400 GAME_REASON_REQUIRED`,
+ * `GAME_TEAMS_SAME`, `GAME_DATE_OUTSIDE_TOURNAMENT`, `GAME_UMPIRES_INVALID` or `VALIDATION_FAILED`, `404
+ * GAME_NOT_FOUND` or `UMPIRE_NOT_FOUND`, `409 GAME_REVISION_CONFLICT` (someone changed the game since),
+ * `GAME_CANCELLED`, `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY`, `GAME_UMPIRE_BUSY`, `VENUE_INACTIVE`,
+ * `UMPIRE_INACTIVE`, `GAME_SCORER_INVALID` or `TOURNAMENT_CLOSED`.
+ */
+export async function updateGame(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: UpdateGameRequest,
+): Promise<GameResponse> {
+  const response = await client.patch(`${gamesPath(leagueId, tournamentId)}/${encodeURIComponent(gameId)}`, { body });
+  if (!isGameResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Moves a game along `GAME_STATUS_TRANSITIONS` (board): postpone, reschedule a postponed game with a new
+ * start, or cancel. Answers the game with its new status, revision and history. Rejects with `400
+ * GAME_REASON_REQUIRED`, `GAME_DATE_OUTSIDE_TOURNAMENT` or `VALIDATION_FAILED`, `404 GAME_NOT_FOUND`, `409
+ * GAME_STATUS_TRANSITION_INVALID`, `GAME_REVISION_CONFLICT`, `TOURNAMENT_CLOSED`, and on a reschedule
+ * `VENUE_INACTIVE`, `GAME_TEAM_BUSY`, `GAME_VENUE_BUSY` or `GAME_UMPIRE_BUSY`.
+ */
+export async function changeGameStatus(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: ChangeGameStatusRequest,
+): Promise<GameResponse> {
+  const path = `${gamesPath(leagueId, tournamentId)}/${encodeURIComponent(gameId)}/status`;
+  const response = await client.patch(path, { body });
   if (!isGameResponse(response)) {
     throw unexpectedResponse();
   }

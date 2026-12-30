@@ -15,6 +15,13 @@ export const gamesEs = {
   home: 'Local',
   away: 'Visitante',
   venue: 'Estadio: {name}',
+  umpires: 'Árbitros: {names}',
+  scorer: 'Anotador: {name}',
+  edit: 'Editar',
+  editLabel: 'Editar {home} vs. {away}',
+  badge: {
+    postponed: 'Pospuesto (fecha por definir)',
+  },
   status: {
     scheduled: 'Programado',
     postponed: 'Pospuesto',
@@ -22,6 +29,13 @@ export const gamesEs = {
   },
   form: {
     title: 'Nuevo partido',
+    editTitle: 'Editar partido',
+    reason: 'Motivo del cambio',
+    reasonHelp:
+      'Obligatorio si cambias la fecha, la hora, el estadio o un equipo; hasta {max} caracteres. Lo ve toda la liga: no escribas datos personales (nombres, teléfonos, CURP).',
+    editSave: 'Guardar cambios',
+    editSaving: 'Guardando…',
+    reload: 'Recargar',
     home: 'Equipo local',
     away: 'Equipo visitante',
     chooseTeam: 'Elige un equipo',
@@ -33,6 +47,17 @@ export const gamesEs = {
     venue: 'Estadio',
     chooseVenue: 'Elige un estadio',
     venueHelp: 'Solo aparecen los estadios activos.',
+    umpires: 'Árbitros',
+    umpiresHelp:
+      'Opcional: hasta {max}, sin posiciones (se rotan). Solo aparecen los árbitros activos. Elegidos: {count} de {max}.',
+    umpireInactive: 'Desactivado: puede quedarse en este partido',
+    noUmpires: 'No hay árbitros activos. Crea o reactiva uno en Árbitros para asignarlo.',
+    scorer: 'Anotador',
+    noScorer: 'Sin anotador',
+    scorerOption: '{name} ({email})',
+    scorerStale: '{label}, ya no es anotador de la liga',
+    scorerHelp:
+      'Opcional: la cuenta que capturará el partido. Solo aparecen los anotadores activos de la liga; solo la directiva ve quién es.',
     notEnoughTeams: 'Hacen falta al menos dos equipos inscritos para programar un partido. Inscríbelos en Equipos.',
     noVenues: 'No hay estadios activos. Crea o reactiva uno en Estadios para programar un partido.',
     problems: {
@@ -45,6 +70,8 @@ export const gamesEs = {
       timeRequired: 'Escribe la hora del partido.',
       timeInvalid: 'Escribe una hora válida, de 00:00 a 23:59.',
       venueRequired: 'Elige el estadio.',
+      reasonRequired: 'Escribe el motivo: cambiaste la fecha, la hora, el estadio o un equipo.',
+      reasonTooLong: 'El motivo puede tener hasta {max} caracteres.',
     },
     save: 'Programar partido',
     saving: 'Programando…',
@@ -52,6 +79,58 @@ export const gamesEs = {
     viewConflict: 'Ver partido',
   },
   done: 'Se programó el partido {home} vs. {away}.',
+  updated: 'Se guardaron los cambios del partido {home} vs. {away}.',
+  history: {
+    title: 'Historial de cambios ({count})',
+    dateTime: '{date}, {time}',
+    fromTo: '{from} → {to}',
+    reason: 'Motivo:',
+    unknownTime: 'Fecha desconocida',
+    unknownTeam: 'Otro equipo',
+    unknownVenue: 'Otro estadio',
+    unknownStatus: 'Estado desconocido',
+    fields: {
+      startsAt: 'Fecha y hora',
+      venueId: 'Estadio',
+      homeEntryId: 'Equipo local',
+      awayEntryId: 'Equipo visitante',
+      status: 'Estado',
+    },
+  },
+  statusChange: {
+    actionLabel: '{action} {home} vs. {away}',
+    close: 'Cerrar',
+    game: '{home} vs. {away}',
+    when: '{date}, {time} · {venue}',
+    reason: 'Motivo',
+    reasonHelp:
+      'Obligatorio, hasta {max} caracteres. Lo ve toda la liga en el historial: no escribas datos personales (nombres, teléfonos, CURP).',
+    reasonRequired: 'Escribe el motivo del cambio.',
+    venueHelp: 'Queda el estadio actual si no eliges otro. Solo aparecen los estadios activos.',
+    saving: 'Guardando…',
+    back: 'Volver',
+    postponed: {
+      action: 'Posponer',
+      title: 'Posponer partido',
+      explain: 'La fecha queda por definir y el horario se libera. Podrás reprogramarlo después.',
+      confirm: 'Sí, posponer',
+      done: 'Se pospuso el partido {home} vs. {away}.',
+    },
+    scheduled: {
+      action: 'Reprogramar',
+      title: 'Reprogramar partido',
+      explain: 'Elige la nueva fecha y hora. Se revisa que los equipos, el estadio y los árbitros estén libres.',
+      confirm: 'Reprogramar',
+      done: 'Se reprogramó el partido {home} vs. {away}.',
+    },
+    cancelled: {
+      action: 'Cancelar',
+      title: 'Cancelar partido',
+      explain: 'Cancelar es definitivo: el partido ya no se podrá editar, posponer ni reprogramar.',
+      confirm: 'Sí, cancelar el partido',
+      done: 'Se canceló el partido {home} vs. {away}.',
+    },
+  },
 };
 
 export type GamesMessages = typeof gamesEs;

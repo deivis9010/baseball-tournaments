@@ -5,11 +5,18 @@ import {
   checkGameForm,
   gameConflictOf,
   type GameFormValues,
+  gameFormValuesOf,
   gameProblemsOf,
+  gameScorerChanged,
+  gameUmpiresChanged,
   toCreateGameRequest,
+  toggleUmpire,
+  toUpdateGameRequest,
 } from '../../../src/features/games/game-form';
 import { groupGamesByDate } from '../../../src/features/games/game-labels';
 import { buildGame } from '../../builders/game-response';
+
+const SCORER = { userId: '665f1c2a9b1e8a00cccc0001', displayName: 'Fake Scorer Uno', email: 'scorer.uno@example.test' };
 
 const RANGE = { startsOn: '2027-03-01', endsOn: '2027-07-31' };
 
@@ -20,6 +27,9 @@ function values(overrides: Partial<GameFormValues> = {}): GameFormValues {
     startDate: '2027-03-07',
     startTime: '10:00',
     venueId: 'venue-1',
+    umpireIds: [],
+    scorerId: '',
+    reason: '',
     ...overrides,
   };
 }
@@ -63,8 +73,23 @@ describe('game form', () => {
     expect(checkGameForm(values({ startTime: '25:00' }), RANGE)).toEqual({ startTime: 'invalid' });
   });
 
-  it('sends the values as the body', () => {
-    expect(toCreateGameRequest(values())).toEqual(values());
+  it('sends the values as the body, without the reason of an edit', () => {
+    expect(toCreateGameRequest(values({ reason: 'Fake reason' }))).toEqual({
+      homeEntryId: 'entry-1',
+      awayEntryId: 'entry-2',
+      startDate: '2027-03-07',
+      startTime: '10:00',
+      venueId: 'venue-1',
+    });
+  });
+
+  it('sends the chosen scorer, and no scorer field when none was chosen', () => {
+    expect(toCreateGameRequest(values({ scorerId: SCORER.userId }))).toMatchObject({ scorerId: SCORER.userId });
+    expect(toCreateGameRequest(values())).not.toHaveProperty('scorerId');
+  });
+
+  it('reads a GAME_REASON_REQUIRED of the API as a problem of the reason', () => {
+    expect(gameProblemsOf(new ApiError({ status: 400, code: 'GAME_REASON_REQUIRED' }))).toEqual({ reason: 'required' });
   });
 
   it('maps the fields of a VALIDATION_FAILED to their problems', () => {
@@ -91,11 +116,175 @@ describe('game form', () => {
   });
 });
 
+describe('game edit form', () => {
+  const GAME = buildGame({ revision: 4 });
+
+  it('opens with the values of the game and an empty reason', () => {
+    expect(gameFormValuesOf(GAME)).toEqual({
+      homeEntryId: GAME.home.entryId,
+      awayEntryId: GAME.away.entryId,
+      startDate: '2027-03-07',
+      startTime: '10:00',
+      venueId: GAME.venue.id,
+      umpireIds: [],
+      scorerId: '',
+      reason: '',
+    });
+  });
+
+  it('opens with the ids of the umpires of the game, in their order', () => {
+    const game = buildGame({
+      umpires: [
+        { id: 'umpire-2', name: 'Fake Umpire Dos' },
+        { id: 'umpire-1', name: 'Fake Umpire Uno' },
+      ],
+    });
+
+    expect(gameFormValuesOf(game).umpireIds).toEqual(['umpire-2', 'umpire-1']);
+  });
+
+  it('sends only the umpires, without a reason, when only the umpires change', () => {
+    const values = { ...gameFormValuesOf(GAME), umpireIds: ['umpire-1'] };
+
+    expect(checkGameForm(values, RANGE, GAME)).toEqual({});
+    expect(toUpdateGameRequest(GAME, values)).toEqual({ revision: 4, umpireIds: ['umpire-1'] });
+  });
+
+  it('sends the umpires and the reason when the start changes too', () => {
+    const body = toUpdateGameRequest(GAME, {
+      ...gameFormValuesOf(GAME),
+      startTime: '12:00',
+      umpireIds: ['umpire-1'],
+      reason: 'Fake reason',
+    });
+
+    expect(body).toEqual({
+      revision: 4,
+      startDate: '2027-03-07',
+      startTime: '12:00',
+      umpireIds: ['umpire-1'],
+      reason: 'Fake reason',
+    });
+  });
+
+  it('counts the same umpires in another order as no change', () => {
+    const game = buildGame({
+      umpires: [
+        { id: 'umpire-1', name: 'Fake Umpire Uno' },
+        { id: 'umpire-2', name: 'Fake Umpire Dos' },
+      ],
+    });
+    const values = { ...gameFormValuesOf(game), umpireIds: ['umpire-2', 'umpire-1'] };
+
+    expect(gameUmpiresChanged(game, values)).toBe(false);
+    expect(toUpdateGameRequest(game, values)).toBeUndefined();
+  });
+
+  it('asks for a reason once the time changes, and not while nothing changes', () => {
+    const unchanged = gameFormValuesOf(GAME);
+
+    expect(checkGameForm(unchanged, RANGE, GAME)).toEqual({});
+    expect(checkGameForm({ ...unchanged, startTime: '12:00' }, RANGE, GAME)).toEqual({ reason: 'required' });
+    expect(checkGameForm({ ...unchanged, startTime: '12:00', reason: '   ' }, RANGE, GAME)).toEqual({
+      reason: 'required',
+    });
+    expect(checkGameForm({ ...unchanged, startTime: '12:00', reason: 'Fake reason' }, RANGE, GAME)).toEqual({});
+  });
+
+  it.each([
+    ['the date', { startDate: '2027-03-08' }],
+    ['the venue', { venueId: 'venue-other' }],
+    ['the home team', { homeEntryId: 'entry-3' }],
+    ['the away team', { awayEntryId: 'entry-3' }],
+  ])('asks for a reason when only %s changes', (_case, change) => {
+    const values = { ...gameFormValuesOf(GAME), ...change };
+
+    const problems = checkGameForm(values, RANGE, GAME);
+
+    expect(problems).toEqual({ reason: 'required' });
+  });
+
+  it('never asks the new game form for a reason', () => {
+    const values = { ...gameFormValuesOf(GAME), startTime: '12:00' };
+
+    const problems = checkGameForm(values, RANGE);
+
+    expect(problems).toEqual({});
+  });
+
+  it('rejects a reason longer than 300 characters, counted after trimming', () => {
+    const unchanged = gameFormValuesOf(GAME);
+
+    expect(checkGameForm({ ...unchanged, reason: ` ${'x'.repeat(300)} ` }, RANGE, GAME)).toEqual({});
+    expect(checkGameForm({ ...unchanged, reason: 'x'.repeat(301) }, RANGE, GAME)).toEqual({ reason: 'tooLong' });
+  });
+
+  it('sends the revision, only the fields that change and the trimmed reason', () => {
+    const body = toUpdateGameRequest(GAME, {
+      ...gameFormValuesOf(GAME),
+      awayEntryId: 'entry-3',
+      reason: ' Fake reason: field maintenance ',
+    });
+
+    expect(body).toEqual({ revision: 4, awayEntryId: 'entry-3', reason: 'Fake reason: field maintenance' });
+  });
+
+  it('sends the date and the time together when only the time changes', () => {
+    const body = toUpdateGameRequest(GAME, { ...gameFormValuesOf(GAME), startTime: '12:00', reason: 'Fake reason' });
+
+    expect(body).toEqual({ revision: 4, startDate: '2027-03-07', startTime: '12:00', reason: 'Fake reason' });
+  });
+
+  it('opens with the scorer of the game', () => {
+    expect(gameFormValuesOf(buildGame({ scorer: SCORER })).scorerId).toBe(SCORER.userId);
+  });
+
+  it('sends only the new scorer, without a reason, when only the scorer changes', () => {
+    const values = { ...gameFormValuesOf(GAME), scorerId: SCORER.userId };
+
+    expect(checkGameForm(values, RANGE, GAME)).toEqual({});
+    expect(toUpdateGameRequest(GAME, values)).toEqual({ revision: 4, scorerId: SCORER.userId });
+  });
+
+  it('sends a null scorer to remove it', () => {
+    const game = buildGame({ revision: 4, scorer: SCORER });
+
+    const body = toUpdateGameRequest(game, { ...gameFormValuesOf(game), scorerId: '' });
+
+    expect(body).toEqual({ revision: 4, scorerId: null });
+  });
+
+  it('has nothing to send when the scorer stays the same', () => {
+    const game = buildGame({ scorer: SCORER });
+
+    expect(gameScorerChanged(game, gameFormValuesOf(game))).toBe(false);
+    expect(toUpdateGameRequest(game, gameFormValuesOf(game))).toBeUndefined();
+  });
+
+  it('has nothing to send when only the reason was typed', () => {
+    expect(toUpdateGameRequest(GAME, { ...gameFormValuesOf(GAME), reason: 'Fake reason' })).toBeUndefined();
+  });
+});
+
+describe('toggleUmpire', () => {
+  it('adds a checked umpire at the end and removes an unchecked one', () => {
+    expect(toggleUmpire(['umpire-1'], 'umpire-2', true)).toEqual(['umpire-1', 'umpire-2']);
+    expect(toggleUmpire(['umpire-1', 'umpire-2'], 'umpire-1', false)).toEqual(['umpire-2']);
+  });
+
+  it('never adds an umpire twice or a fifth one', () => {
+    const four = ['umpire-1', 'umpire-2', 'umpire-3', 'umpire-4'];
+
+    expect(toggleUmpire(['umpire-1'], 'umpire-1', true)).toEqual(['umpire-1']);
+    expect(toggleUmpire(four, 'umpire-5', true)).toEqual(four);
+  });
+});
+
 describe('gameConflictOf', () => {
   const GAME_ID = '665f1c2a9b1e8a00dddd0001';
   const TOURNAMENT_ID = '665f1c2a9b1e8a00cccc0002';
 
-  it.each(['GAME_TEAM_BUSY', 'GAME_VENUE_BUSY'])('reads the clashing game of %s', (code) => {
+  it.each(['GAME_TEAM_BUSY', 'GAME_VENUE_BUSY', 'GAME_UMPIRE_BUSY'])('reads the clashing game of %s', (code) => {
     const error = new ApiError({ status: 409, code, details: { gameId: GAME_ID, tournamentId: TOURNAMENT_ID } });
 
     expect(gameConflictOf(error)).toEqual({ gameId: GAME_ID, tournamentId: TOURNAMENT_ID });

@@ -115,11 +115,30 @@ export class UmpiresService {
    * UMPIRE_INACTIVE (the caller's transaction aborts, so the increase is not kept).
    */
   async lockActiveUmpire(leagueId: string, umpireId: string, session: ClientSession): Promise<UmpireRecord> {
+    const locked = await this.lockUmpire(leagueId, umpireId, session);
+    if (!locked.active) throw new AppError(BASEBALL_ERRORS.UMPIRE_INACTIVE, HttpStatus.CONFLICT);
+    return locked;
+  }
+
+  /**
+   * The same lock without the `active` check, for an umpire the caller already references (an umpire
+   * kept on a game whose start moves): two transactions that put the same umpire in overlapping games
+   * conflict on it, whether it is still active or not. An invalid id, a missing umpire or one of another
+   * league → 404 UMPIRE_NOT_FOUND.
+   */
+  async lockUmpire(leagueId: string, umpireId: string, session: ClientSession): Promise<UmpireRecord> {
     if (!OBJECT_ID_PATTERN.test(umpireId)) throw umpireNotFound();
     const locked = await this.repository.bumpRevision(leagueId, umpireId, session);
     if (locked === null) throw umpireNotFound();
-    if (!locked.active) throw new AppError(BASEBALL_ERRORS.UMPIRE_INACTIVE, HttpStatus.CONFLICT);
     return locked;
+  }
+
+  /**
+   * For the modules that show umpires (the games): the umpires of the league among `ids`, active or not,
+   * in no particular order. An unknown id or one of another league is left out.
+   */
+  findByIds(leagueId: string, ids: readonly string[], session?: ClientSession): Promise<UmpireRecord[]> {
+    return this.repository.findByIds(leagueId, ids, session);
   }
 
   private async record(
