@@ -17,7 +17,8 @@ import { RosterEntry, RosterEntrySchema } from './schemas/roster-entry.schema';
  * The roster entries of a team entry. Imports `TournamentsModule` (`lockOpenTournament`),
  * `TeamEntriesModule` (the entry), `TeamsModule` (team names of a player's history) and `PlayersModule` (players and their CURP created with a proposal,
  * `lockForRoster`); none imports this one. The players module gets its roster check from
- * `RosterUsageModule`, so there is no module cycle.
+ * `RosterUsageModule`, so there is no module cycle. Exports `RostersService` for the result capture
+ * (`GameReportsModule`), which this module does not import.
  */
 @Module({
   imports: [
@@ -31,5 +32,6 @@ import { RosterEntry, RosterEntrySchema } from './schemas/roster-entry.schema';
   ],
   controllers: [RostersController, PlayerRosterEntriesController],
   providers: [RostersRepository, RostersService, TransactionRunner],
+  exports: [RostersService],
 })
 export class RostersModule {}

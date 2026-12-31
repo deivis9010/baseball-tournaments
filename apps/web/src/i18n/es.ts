@@ -3,6 +3,7 @@ import type { BaseballErrorCode } from '@baseball-tournaments/contracts/baseball
 import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
+import { gameCaptureEs } from '../features/game-capture/i18n/es';
 import { gamesEs } from '../features/games/i18n/es';
 import { leagueRolesEs } from '../features/league-roles/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
@@ -66,6 +67,7 @@ export const es = mergeMessages(coreEs, {
   teamEntries: teamEntriesEs,
   games: gamesEs,
   myGames: myGamesEs,
+  gameCapture: gameCaptureEs,
   teamManagers: teamManagersEs,
   players: playersEs,
   rosters: rostersEs,
@@ -154,6 +156,18 @@ export const es = mergeMessages(coreEs, {
       'Este partido ya tiene un resultado enviado o publicado: ya no puedes cambiar su fecha, estadio, equipos, árbitros, anotador ni estado.',
     GAME_SCORER_INVALID:
       'Esa cuenta no es anotadora activa de la liga. Recarga la página y elige otro anotador, o deja el partido sin anotador.',
+    GAME_NOT_CAPTURABLE:
+      'Este partido ya no se puede capturar: está pospuesto, cancelado, enviado o publicado. Recarga para ver cómo quedó.',
+    GAME_NOT_STARTED: 'El partido aún no se juega. Podrás capturarlo a partir del día del partido.',
+    GAME_REPORT_NOT_FOUND: 'Este partido todavía no tiene resultado capturado.',
+    GAME_REPORT_REVISION_CONFLICT:
+      'Alguien más guardó este borrador mientras lo editabas. Recarga para ver la última versión antes de guardar.',
+    GAME_RESULT_TIED: 'El partido no puede quedar empatado: elige qué equipo ganó el volado.',
+    GAME_TIEBREAK_NOT_ALLOWED:
+      'Este torneo no decide empates por volado: el partido debe seguir en entradas extra hasta que haya ganador.',
+    GAME_PARTICIPANTS_INVALID: 'Marca al menos un jugador de cada equipo y no repitas a ninguno.',
+    GAME_PARTICIPANT_INVALID:
+      'Uno de los jugadores marcados ya no puede jugar este partido con su equipo. Recarga la nómina y quítalo.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

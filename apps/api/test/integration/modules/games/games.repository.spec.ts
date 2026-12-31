@@ -452,6 +452,7 @@ describe('GamesRepository (integration)', () => {
     const SCORER = new Types.ObjectId().toHexString();
     const OTHER_SCORER = new Types.ObjectId().toHexString();
     const ALL = { statuses: ['scheduled', 'returned', 'submitted', 'published'] } as const;
+    const OPEN = [TOURNAMENT, OTHER_TOURNAMENT] as const;
 
     async function storedWith(data: CreateGameData, status: GameStatus): Promise<GameRecord> {
       const created = await repository.create(data);
@@ -475,8 +476,8 @@ describe('GamesRepository (integration)', () => {
       const secondAtStart = await repository.create(buildData({ scorerId: SCORER }));
       const early = await repository.create(buildData({ scorerId: SCORER, startsAt: at(-120) }));
 
-      const first = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 1, limit: 3 });
-      const second = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 2, limit: 3 });
+      const first = await repository.findPageOfScorer(LEAGUE_A, SCORER, OPEN, ALL, { page: 1, limit: 3 });
+      const second = await repository.findPageOfScorer(LEAGUE_A, SCORER, OPEN, ALL, { page: 2, limit: 3 });
 
       expect(first.items.map(({ id }) => id)).toEqual([early.id, firstAtStart.id, secondAtStart.id]);
       expect(second.items.map(({ id }) => id)).toEqual([late.id]);
@@ -490,9 +491,19 @@ describe('GamesRepository (integration)', () => {
       await repository.create(buildData({ startsAt: at(360) }));
       await repository.create(buildData({ scorerId: SCORER, leagueId: LEAGUE_B }));
 
-      const page = await repository.findPageOfScorer(LEAGUE_A, SCORER, ALL, { page: 1, limit: 20 });
+      const page = await repository.findPageOfScorer(LEAGUE_A, SCORER, OPEN, ALL, { page: 1, limit: 20 });
 
       expect(page.items.map(({ id }) => id)).toEqual([mine.id]);
+      expect(page.total).toBe(1);
+    });
+
+    it('keeps only the games of the tournaments asked (the open ones)', async () => {
+      const open = await repository.create(buildData({ scorerId: SCORER }));
+      await repository.create(buildData({ scorerId: SCORER, tournamentId: OTHER_TOURNAMENT, startsAt: at(180) }));
+
+      const page = await repository.findPageOfScorer(LEAGUE_A, SCORER, [TOURNAMENT], ALL, { page: 1, limit: 20 });
+
+      expect(page.items.map(({ id }) => id)).toEqual([open.id]);
       expect(page.total).toBe(1);
     });
 
@@ -505,6 +516,7 @@ describe('GamesRepository (integration)', () => {
       const page = await repository.findPageOfScorer(
         LEAGUE_A,
         SCORER,
+        OPEN,
         { statuses: ['scheduled', 'returned'] },
         { page: 1, limit: 20 },
       );
@@ -513,19 +525,21 @@ describe('GamesRepository (integration)', () => {
       expect(page.total).toBe(2);
     });
 
-    it('uses the scorer index for the query of a scorer', async () => {
+    it('answers the query of a scorer with an index scan, never a collection scan', async () => {
       await repository.create(buildData({ scorerId: SCORER }));
 
       const plan: unknown = await gameModel
         .find({
           leagueId: LEAGUE_A,
           scorerId: SCORER,
+          tournamentId: mongoose.trusted({ $in: [new Types.ObjectId(TOURNAMENT)] }),
           status: mongoose.trusted({ $in: ['scheduled', 'returned', 'submitted'] }),
         })
         .sort({ startsAt: 1, _id: 1 })
         .explain('queryPlanner');
 
-      expect(winningIndexOf(plan)).toBe('leagueId_1_scorerId_1_startsAt_1__id_1');
+      expect(winningStagesOf(plan)).toContain('IXSCAN');
+      expect(winningStagesOf(plan)).not.toContain('COLLSCAN');
     });
   });
 });
@@ -747,6 +761,17 @@ describe('GamesRepository updates (integration)', () => {
 function winningIndexOf(plan: unknown): string | undefined {
   const winning = findKey(plan, 'winningPlan');
   return typeof winning === 'object' ? findIndexName(winning) : undefined;
+}
+
+/** Every `stage` of the winning plan of an `explain('queryPlanner')`, from the root to the leaves. */
+function winningStagesOf(plan: unknown): string[] {
+  return stagesOf(findKey(plan, 'winningPlan'));
+}
+
+function stagesOf(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  const own = 'stage' in value && typeof value.stage === 'string' ? [value.stage] : [];
+  return [...own, ...Object.values(value).flatMap((child) => stagesOf(child))];
 }
 
 function findKey(value: unknown, key: string): unknown {

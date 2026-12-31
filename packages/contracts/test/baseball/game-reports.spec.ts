@@ -1,8 +1,17 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  GAME_CAPTURABLE_STATUSES,
+  GAME_CAPTURE_RESULT_TYPES,
+  GAME_REPORT_LIMITS,
   GAME_REPORT_STATUSES,
   GAME_RESULT_TYPES,
-  type GameParticipant,
+  GAME_STATUSES,
+  isGameCapturable,
+  type GameParticipantInput,
+  type GameReportParticipant,
+  type GameReportPlayer,
+  type GameReportRosterResponse,
+  type SaveGameReportDraftRequest,
   type GameReportResponse,
   type GameReportStatus,
   type GameResult,
@@ -49,20 +58,47 @@ describe('game report shapes', () => {
     expectTypeOf<GameResult['winnerEntryId']>().toEqualTypeOf<string | undefined>();
   });
 
-  it('names a participant by entry, roster entry and player, with its number', () => {
-    expectTypeOf<GameParticipant['teamEntryId']>().toEqualTypeOf<string>();
-    expectTypeOf<GameParticipant['rosterEntryId']>().toEqualTypeOf<string>();
-    expectTypeOf<GameParticipant['playerId']>().toEqualTypeOf<string>();
-    expectTypeOf<GameParticipant['number']>().toEqualTypeOf<number>();
-    expectTypeOf<GameParticipant['sheetNumber']>().toEqualTypeOf<number | undefined>();
+  it('names a participant by entry, roster entry and number, with the player hidden as null', () => {
+    expectTypeOf<GameReportParticipant['teamEntryId']>().toEqualTypeOf<string>();
+    expectTypeOf<GameReportParticipant['rosterEntryId']>().toEqualTypeOf<string>();
+    expectTypeOf<GameReportParticipant['number']>().toEqualTypeOf<number>();
+    expectTypeOf<GameReportParticipant['sheetNumber']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<GameReportParticipant['player']>().toEqualTypeOf<GameReportPlayer | null>();
+  });
+
+  it('takes from the client only the side, the roster entry and the sheet number of a participant', () => {
+    expectTypeOf<keyof GameParticipantInput>().toEqualTypeOf<'teamEntryId' | 'rosterEntryId' | 'sheetNumber'>();
+    expectTypeOf<SaveGameReportDraftRequest['revision']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<keyof SaveGameReportDraftRequest['result']>().toEqualTypeOf<
+      'homeRuns' | 'awayRuns' | 'inningsPlayed' | 'type' | 'tiebreak'
+    >();
+  });
+
+  it('offers the roster of both sides to the capture', () => {
+    expectTypeOf<keyof GameReportRosterResponse>().toEqualTypeOf<'home' | 'away'>();
   });
 
   it('returns a version of a report with its result, participants and revision', () => {
     expectTypeOf<GameReportResponse['status']>().toEqualTypeOf<GameReportStatus>();
     expectTypeOf<GameReportResponse['result']>().toEqualTypeOf<GameResult>();
-    expectTypeOf<GameReportResponse['participants']>().toEqualTypeOf<readonly GameParticipant[]>();
+    expectTypeOf<GameReportResponse['participants']>().toEqualTypeOf<readonly GameReportParticipant[]>();
     expectTypeOf<GameReportResponse['reviewComment']>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<GameReportResponse['version']>().toEqualTypeOf<number>();
+    expectTypeOf<GameReportResponse['version']>().toEqualTypeOf<number | undefined>();
     expectTypeOf<GameReportResponse['revision']>().toEqualTypeOf<number>();
+  });
+});
+
+describe('isGameCapturable', () => {
+  it('lets the scorer capture a scheduled or returned game only', () => {
+    expect(GAME_CAPTURABLE_STATUSES).toEqual(['scheduled', 'returned']);
+    expect(Object.values(GAME_STATUSES).filter(isGameCapturable)).toEqual(['scheduled', 'returned']);
+  });
+});
+
+describe('capture limits', () => {
+  it('takes runs 0-99, innings 1-20 and only regular results from the scorer', () => {
+    expect(GAME_REPORT_LIMITS.runs).toEqual({ min: 0, max: 99 });
+    expect(GAME_REPORT_LIMITS.innings).toEqual({ min: 1, max: 20 });
+    expect(GAME_CAPTURE_RESULT_TYPES).toEqual(['regular']);
   });
 });

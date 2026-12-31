@@ -532,6 +532,17 @@ export class GamesService {
     return this.viewOne(leagueId, tournamentId, found);
   }
 
+  /**
+   * For the modules that work on a game of a tournament (the result capture): the game as stored, read
+   * with `session` when given. A missing one, or one of another league or tournament → 404
+   * GAME_NOT_FOUND. The caller checks the tournament first.
+   */
+  async findRecord(leagueId: string, tournamentId: string, id: string, session?: ClientSession): Promise<GameRecord> {
+    const found = await this.repository.findById(leagueId, tournamentId, id, session);
+    if (found === null) throw gameNotFound();
+    return found;
+  }
+
   private async viewOne(leagueId: string, tournamentId: string, game: GameRecord): Promise<GameView> {
     const [view] = await this.withReferences(leagueId, tournamentId, [game]);
     if (view === undefined) throw new Error('A game lost its view');

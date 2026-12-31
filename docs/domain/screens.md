@@ -83,10 +83,21 @@ Not built: assigning games in bulk and the D7 generator.
 | N2  | Game capture | **Quick:** score, innings, umpires, participants. **Full:** box score per player. Score sheet photo [D]. Provisional players |
 
 Built for N1 (B4, task 3): the league home shows a "Mis partidos" card only to a scorer of the league;
-it opens the list of the games the board assigned to them in every tournament, grouped under "Por
+it opens the list of the games the board assigned to them in every open tournament (games of a finished
+or cancelled tournament are hidden), grouped under "Por
 capturar" (scheduled), "Devueltos" and "Enviados", each with its empty state. Each game shows its league
 date and time, both teams, the venue and the tournament. Anyone else opening the address gets the 403
-page. Not built yet: the capture action (N2) and the published games.
+page. Not built yet: the published games.
+
+Built for N2 (B4, task 4, quick capture as a draft): "Capturar" on a game to capture or returned opens
+the game (teams, date, time, venue), the runs of each team with − and + buttons (44 px) and a typed
+field, the innings played, a "Desempate" block with the coin-toss winner only while the runs are equal,
+and a fieldset per team with a checkbox per player who may play that day and, under each checked one,
+the optional number as written on the sheet. "Guardar borrador" checks the form first (the focus goes
+to the first problem), then saves and announces the time; a returned game shows the board's comment; a
+conflict or a changed game offers "Recargar". A game that can no longer be captured, or whose day has
+not come, shows a notice instead of the form. Not built yet: submitting, umpires, the photo and the full
+capture.
 
 ### Manager
 

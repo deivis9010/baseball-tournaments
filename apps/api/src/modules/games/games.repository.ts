@@ -245,20 +245,25 @@ export class GamesRepository {
   }
 
   /**
-   * One page of the league's games assigned to `scorerId`, in every tournament, in start order, with
-   * one of `filter.statuses`. It uses the partial `{leagueId, scorerId, startsAt, _id}` index: the
-   * equality on `scorerId` implies its `$exists` filter, and the sort follows the key, so no sort runs
-   * in memory. The `$in` is ours (statuses validated by the DTO), so it is trusted.
+   * One page of the league's games assigned to `scorerId`, in the tournaments `tournamentIds` (the
+   * league's open ones), in start order, with one of `filter.statuses`. It is meant for the partial
+   * `{leagueId, scorerId, startsAt, _id}` index (the equality on `scorerId` implies its `$exists` filter,
+   * and the sort follows the key). It is not hinted: a hint on an index that does not exist yet (production
+   * before `sync-indexes`) fails the query, while without it the planner falls back to another index of
+   * the league, such as the tournament one. Both `$in` are ours (statuses validated by the DTO, stored
+   * tournament ids), so they are trusted.
    */
   async findPageOfScorer(
     leagueId: string,
     scorerId: string,
+    tournamentIds: readonly string[],
     filter: MyGamesFilter,
     request: PageRequest,
   ): Promise<Page<GameRecord>> {
     const query = {
       leagueId,
       scorerId,
+      tournamentId: mongoose.trusted({ $in: tournamentIds.map((id) => new Types.ObjectId(id)) }),
       status: mongoose.trusted({ $in: [...filter.statuses] }),
     };
     const [found, total] = await Promise.all([

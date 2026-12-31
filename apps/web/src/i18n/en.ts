@@ -2,6 +2,7 @@ import { coreEn } from '../core/i18n/locales/en';
 import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
+import { gameCaptureEn } from '../features/game-capture/i18n/en';
 import { gamesEn } from '../features/games/i18n/en';
 import { leagueRolesEn } from '../features/league-roles/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
@@ -62,6 +63,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   teamEntries: teamEntriesEn,
   games: gamesEn,
   myGames: myGamesEn,
+  gameCapture: gameCaptureEn,
   teamManagers: teamManagersEn,
   players: playersEn,
   rosters: rostersEn,
@@ -146,5 +148,17 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       'This game already has a submitted or published result: you can no longer change its date, venue, teams, umpires, scorer or status.',
     GAME_SCORER_INVALID:
       'That account is not an active scorer of the league. Reload the page and choose another scorer, or leave the game without one.',
+    GAME_NOT_CAPTURABLE:
+      'This game can no longer be captured: it is postponed, cancelled, submitted or published. Reload to see it as it is.',
+    GAME_NOT_STARTED: 'The game has not been played yet. You can capture it from the day of the game.',
+    GAME_REPORT_NOT_FOUND: 'This game has no captured result yet.',
+    GAME_REPORT_REVISION_CONFLICT:
+      'Someone else saved this draft while you were editing it. Reload to see the latest one before saving.',
+    GAME_RESULT_TIED: 'The game cannot end tied: choose which team won the coin toss.',
+    GAME_TIEBREAK_NOT_ALLOWED:
+      'This tournament does not break ties with a coin toss: the game must go on in extra innings until there is a winner.',
+    GAME_PARTICIPANTS_INVALID: 'Check at least one player of each team and do not repeat any.',
+    GAME_PARTICIPANT_INVALID:
+      'One of the checked players can no longer play this game for their team. Reload the roster and remove them.',
   },
 });

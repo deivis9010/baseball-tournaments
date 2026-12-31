@@ -25,5 +25,7 @@ export const myGamesEn: MyGamesMessages = {
   home: 'Home',
   away: 'Away',
   venue: 'Venue: {name}',
+  capture: 'Capture',
+  captureLabel: 'Capture {away} at {home}, {date}',
   tournament: 'Tournament: {name}',
 };

@@ -17,6 +17,7 @@ import { ExampleController } from '../../src/core/example/example.controller';
 import { HealthController } from '../../src/core/health/health.controller';
 import { OrganizationsController } from '../../src/core/organizations/organizations.controller';
 import { UsersController } from '../../src/core/users/users.controller';
+import { GameReportsController } from '../../src/modules/game-reports/game-reports.controller';
 import { GamesController } from '../../src/modules/games/games.controller';
 import { MyGamesController } from '../../src/modules/games/my-games.controller';
 import { PlayerCurpSearchController } from '../../src/modules/players/identity/player-curp-search.controller';
@@ -175,7 +176,7 @@ class FakeClassPolicyCoverageController {
 }
 
 describe('Route access coverage', () => {
-  it('finds the routes of the app, including the auth, account, administration, health, example, player identity, CURP search, team entries, team managers, my teams, umpires, games and my games controllers', async () => {
+  it('finds the routes of the app, including the auth, account, administration, health, example, player identity, CURP search, team entries, team managers, my teams, umpires, games, my games and game reports controllers', async () => {
     const routes = await routeAccessOfApp();
 
     const names = routes.map(({ route }) => route);
@@ -216,6 +217,9 @@ describe('Route access coverage', () => {
         `${GamesController.name}.findPage`,
         `${GamesController.name}.findById`,
         `${MyGamesController.name}.findPage`,
+        `${GameReportsController.name}.saveDraft`,
+        `${GameReportsController.name}.findReport`,
+        `${GameReportsController.name}.findRoster`,
       ]),
     );
   });

@@ -17,6 +17,8 @@ import { RequireSession } from '../core/session/RequireSession';
 import { AccountsCard } from '../core/users/components/AccountsCard';
 import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
+import { CAPTURE_SEGMENT, GAME_ID_PARAM } from '../features/game-capture/game-capture-paths';
+import { GameCapturePage } from '../features/game-capture/pages/GameCapturePage';
 import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
@@ -253,9 +255,16 @@ export const routes: RouteObject[] = [
                         ],
                       },
                       {
-                        // A scorer of the league only: their own games; anyone else sees the 403.
+                        // A scorer of the league only: their own games and their capture; anyone else sees the
+                        // 403. The API also checks that the scorer is the game's.
                         element: <RequireLeagueScorer />,
-                        children: [{ path: MY_GAMES_SEGMENT, element: <MyGamesPage /> }],
+                        children: [
+                          { path: MY_GAMES_SEGMENT, element: <MyGamesPage /> },
+                          {
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${CAPTURE_SEGMENT}`,
+                            element: <GameCapturePage />,
+                          },
+                        ],
                       },
                       {
                         // Super admin only (the list carries account emails); the board sees the 403.

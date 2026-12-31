@@ -61,7 +61,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(62);
+    expect(combinedCount).toBe(70);
   });
 
   it('does not repeat a core code', () => {
@@ -72,7 +72,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     expect(repeated).toEqual([]);
   });
 
-  it('lists the game codes, with the lock of a game whose result is in review', () => {
+  it('lists the game codes, with the lock of a game whose result is in review and the capture codes', () => {
     expect(Object.values(GAME_ERROR_CODES)).toEqual([
       'GAME_NOT_FOUND',
       'GAME_TEAMS_SAME',
@@ -87,6 +87,14 @@ describe('BASEBALL_ERROR_CODES', () => {
       'GAME_CANCELLED',
       'GAME_RESULT_LOCKED',
       'GAME_SCORER_INVALID',
+      'GAME_NOT_CAPTURABLE',
+      'GAME_NOT_STARTED',
+      'GAME_REPORT_NOT_FOUND',
+      'GAME_REPORT_REVISION_CONFLICT',
+      'GAME_RESULT_TIED',
+      'GAME_TIEBREAK_NOT_ALLOWED',
+      'GAME_PARTICIPANTS_INVALID',
+      'GAME_PARTICIPANT_INVALID',
     ]);
   });
 

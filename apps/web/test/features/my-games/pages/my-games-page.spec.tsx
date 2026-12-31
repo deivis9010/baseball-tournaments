@@ -147,6 +147,26 @@ describe('my games page', () => {
     ]);
   });
 
+  it('offers "Capturar" on the games to capture and returned, not on the submitted ones', async () => {
+    myGamesApi.fetchAllMyGames.mockResolvedValue([
+      buildMyGame({ id: '665f1c2a9b1e8a00ffff0001' }),
+      buildMyGame({ id: '665f1c2a9b1e8a00ffff0002', status: 'returned' }),
+      buildMyGame({ id: '665f1c2a9b1e8a00ffff0003', status: 'submitted' }),
+    ]);
+    renderAppRoute(PAGE_PATH, 'es', signedInWith([SCORER]));
+
+    const submitted = await screen.findByRole('region', { name: 'Enviados' });
+    const links = screen.getAllByRole('link', { name: /^Capturar Fake Bears en Fake Lions, / });
+
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveTextContent('Capturar');
+    expect(links[0]).toHaveAttribute(
+      'href',
+      `${HOME_PATH}/tournaments/${buildMyGame().tournament.id}/games/665f1c2a9b1e8a00ffff0001/capture`,
+    );
+    expect(within(submitted).queryByRole('link', { name: /^Capturar/ })).not.toBeInTheDocument();
+  });
+
   it('shows the empty state of each group without games', async () => {
     myGamesApi.fetchAllMyGames.mockResolvedValue([buildMyGame({ status: 'returned' })]);
     renderAppRoute(PAGE_PATH, 'es', signedInWith([SCORER]));

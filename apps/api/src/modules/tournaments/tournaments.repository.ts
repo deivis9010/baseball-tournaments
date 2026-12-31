@@ -77,6 +77,19 @@ export class TournamentsRepository {
     return found.map(toTournamentRecord);
   }
 
+  /**
+   * The ids of the league's tournaments with one of `statuses`, in no particular order. A league has a
+   * few dozen tournaments, so it reads only the ids on the `{leagueId, ...}` prefix of the slug index.
+   * The `$in` is wrapped with `mongoose.trusted()`; the statuses are constants of the caller.
+   */
+  async findIdsByStatus(leagueId: string, statuses: readonly TournamentStatus[]): Promise<string[]> {
+    const found = await this.tournamentModel
+      .find({ leagueId, status: mongoose.trusted({ $in: [...statuses] }) }, { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return found.map(({ _id }) => _id.toHexString());
+  }
+
   async findPage(
     leagueId: string,
     filter: TournamentListFilter,

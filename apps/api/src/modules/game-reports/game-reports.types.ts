@@ -1,0 +1,98 @@
+import type {
+  GameParticipantInput,
+  GameReportPlayer,
+  GameReportStatus,
+  GameResult,
+  GameResultInput,
+} from '@baseball-tournaments/contracts/baseball';
+
+/*
+ * Plain types shared by the layers of the `game-reports` module. They live apart from the repository so
+ * the DTO mappers and the service depend on these shapes, not on the class that queries Mongo.
+ */
+
+/** `revision` of a new draft. A first save sends none (or `0`, `NO_DRAFT_REVISION`). */
+export const FIRST_GAME_REPORT_REVISION = 1;
+
+/** The revision a save sends when it read no draft. */
+export const NO_DRAFT_REVISION = 0;
+
+/** Who wrote a report: the scorer by hand. Only grows (`ai` is planned). Stored, never returned. */
+export const GAME_REPORT_SOURCES = { MANUAL: 'manual' } as const;
+
+export type GameReportSource = (typeof GAME_REPORT_SOURCES)[keyof typeof GAME_REPORT_SOURCES];
+
+/** How much a report holds: the score and the participants. Only grows (`full` is planned). Stored, never returned. */
+export const GAME_REPORT_LEVELS = { QUICK: 'quick' } as const;
+
+export type GameReportLevel = (typeof GAME_REPORT_LEVELS)[keyof typeof GAME_REPORT_LEVELS];
+
+/** A participant as stored: the player and the team number are copied from the roster entry. */
+export interface GameReportParticipantRecord {
+  readonly teamEntryId: string;
+  readonly rosterEntryId: string;
+  readonly playerId: string;
+  readonly number: number;
+  readonly sheetNumber?: string;
+}
+
+/** A report (draft or version) as the rest of the app sees it: a plain object, ids as strings. */
+export interface GameReportRecord {
+  readonly id: string;
+  readonly leagueId: string;
+  readonly tournamentId: string;
+  readonly gameId: string;
+  /** Absent on a draft; 1, 2... on the submitted versions. */
+  readonly version?: number;
+  readonly source: GameReportSource;
+  readonly level: GameReportLevel;
+  readonly status: GameReportStatus;
+  readonly result: GameResult;
+  readonly participants: readonly GameReportParticipantRecord[];
+  readonly submittedBy?: string;
+  readonly reviewComment?: string;
+  readonly revision: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** A save of the draft as the service receives it: ids in lowercase, sheet numbers trimmed. */
+export interface SaveGameReportDraftInput {
+  /** The draft's revision as it was read; `NO_DRAFT_REVISION` when there was none. */
+  readonly revision: number;
+  readonly result: GameResultInput;
+  readonly participants: readonly GameParticipantInput[];
+}
+
+/** What the repository writes on a draft: the whole score and participants. */
+export interface GameReportDraftData {
+  readonly result: GameResult;
+  readonly participants: readonly GameReportParticipantRecord[];
+}
+
+/** The game of a new draft. */
+export interface GameReportDraftOwner {
+  readonly leagueId: string;
+  readonly tournamentId: string;
+  readonly gameId: string;
+}
+
+/** Who reads or saves a report: the account and whether it is the league's board (or a super admin). */
+export interface GameReportCaller {
+  readonly userId: string;
+  readonly isBoard: boolean;
+}
+
+/** A participant as the service returns it: `player` is `null` when the caller may not know who it is. */
+export interface GameReportParticipantView {
+  readonly teamEntryId: string;
+  readonly rosterEntryId: string;
+  readonly number: number;
+  readonly sheetNumber?: string;
+  readonly player: GameReportPlayer | null;
+}
+
+/** A report with its participants named (or hidden), what the service returns to the controller. */
+export interface GameReportView extends Omit<GameReportRecord, 'participants'> {
+  readonly participants: readonly GameReportParticipantView[];
+}

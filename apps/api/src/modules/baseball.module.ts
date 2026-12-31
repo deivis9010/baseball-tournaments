@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CategoriesModule } from './categories/categories.module';
+import { GameReportsModule } from './game-reports/game-reports.module';
 import { GamesModule } from './games/games.module';
 import { LeagueModule } from './league/league.module';
 import { PlayersModule } from './players/players.module';
@@ -31,6 +32,7 @@ import { VenuesModule } from './venues/venues.module';
     PlayersModule,
     RostersModule,
     GamesModule,
+    GameReportsModule,
     ScorersModule,
   ],
 })

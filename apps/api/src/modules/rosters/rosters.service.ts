@@ -408,6 +408,19 @@ export class RostersService {
     };
   }
 
+  /**
+   * For the result capture: every entry of these team entries (the two sides of a game), whatever its
+   * status, by team entry then number, read with `session` when given. No access check and no
+   * redaction: the caller decides who sees what (`isRosterPlayerHidden`).
+   */
+  findInTeamEntries(
+    leagueId: string,
+    teamEntryIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<RosterEntryRecord[]> {
+    return this.repository.findInTeamEntries(leagueId, teamEntryIds, session);
+  }
+
   /** The team entry of the route: the tournament first (404 TOURNAMENT_NOT_FOUND), then the entry. */
   private async readableEntry(leagueId: string, tournamentId: string, teamEntryId: string): Promise<TeamEntryRecord> {
     await this.tournaments.findById(leagueId, tournamentId);

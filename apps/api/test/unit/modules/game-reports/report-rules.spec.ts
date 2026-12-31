@@ -1,0 +1,118 @@
+import type { GameParticipantInput, GameResultInput } from '@baseball-tournaments/contracts/baseball';
+import { describe, expect, it } from '@jest/globals';
+import {
+  findIneligibleParticipant,
+  findReportRuleViolation,
+  mayPlayOn,
+  type ParticipantRosterEntry,
+  type ReportRuleInput,
+} from '../../../../src/modules/game-reports/report-rules';
+
+const HOME = '665f1c2e8a1b2c3d4e5f6a01';
+const AWAY = '665f1c2e8a1b2c3d4e5f6a02';
+const OTHER = '665f1c2e8a1b2c3d4e5f6a03';
+const SIDES = { homeEntryId: HOME, awayEntryId: AWAY };
+const GAME_DATE = '2027-03-07';
+
+function participant(teamEntryId: string, rosterEntryId: string): GameParticipantInput {
+  return { teamEntryId, rosterEntryId };
+}
+
+const BOTH_SIDES = [participant(HOME, 'r1'), participant(AWAY, 'r2')];
+
+function input(result: Partial<GameResultInput> = {}, participants = BOTH_SIDES): ReportRuleInput {
+  return { result: { homeRuns: 5, awayRuns: 3, inningsPlayed: 7, type: 'regular', ...result }, participants };
+}
+
+const COIN_FOR_HOME = { method: 'coinToss', winnerEntryId: HOME } as const;
+
+describe('findReportRuleViolation', () => {
+  it('accepts a decided game with participants on both sides', () => {
+    expect(findReportRuleViolation(input(), SIDES, 'extraInnings')).toBeNull();
+  });
+
+  it('accepts a tie decided by a coin toss won by one of the sides', () => {
+    const tied = input({ homeRuns: 4, awayRuns: 4, tiebreak: { method: 'coinToss', winnerEntryId: AWAY } });
+
+    expect(findReportRuleViolation(tied, SIDES, 'extraInningsThenCoin')).toBeNull();
+    expect(findReportRuleViolation(tied, SIDES, 'coinToss')).toBeNull();
+  });
+
+  it('refuses a tiebreak when the runs differ', () => {
+    expect(findReportRuleViolation(input({ tiebreak: COIN_FOR_HOME }), SIDES, 'coinToss')).toBe('tiebreakWithoutTie');
+  });
+
+  it('refuses a tie without a tiebreak', () => {
+    expect(findReportRuleViolation(input({ homeRuns: 2, awayRuns: 2 }), SIDES, 'coinToss')).toBe('tied');
+  });
+
+  it('refuses a tie won by a team entry that is neither side', () => {
+    const tied = input({ homeRuns: 0, awayRuns: 0, tiebreak: { method: 'coinToss', winnerEntryId: OTHER } });
+
+    expect(findReportRuleViolation(tied, SIDES, 'coinToss')).toBe('tied');
+  });
+
+  it('refuses a coin toss when the tournament only plays extra innings, after the input rules', () => {
+    const tied = input({ homeRuns: 1, awayRuns: 1, tiebreak: COIN_FOR_HOME });
+
+    expect(findReportRuleViolation(tied, SIDES, 'extraInnings')).toBe('tiebreakNotAllowed');
+    expect(findReportRuleViolation({ ...tied, participants: [] }, SIDES, 'extraInnings')).toBe('participantsInvalid');
+  });
+
+  it.each([
+    ['no participants', []],
+    ['only the home side', [participant(HOME, 'r1')]],
+    ['only the away side', [participant(AWAY, 'r2')]],
+    ['a participant of another team entry', [...BOTH_SIDES, participant(OTHER, 'r3')]],
+    ['a roster entry twice', [...BOTH_SIDES, participant(HOME, 'r1')]],
+    ['a roster entry on both sides', [...BOTH_SIDES, participant(AWAY, 'r1')]],
+  ])('refuses %s', (_case, participants) => {
+    expect(findReportRuleViolation(input({}, participants), SIDES, 'coinToss')).toBe('participantsInvalid');
+  });
+});
+
+describe('mayPlayOn', () => {
+  it.each(['proposed', 'approved'] as const)('lets a %s entry play', (status) => {
+    expect(mayPlayOn({ status }, GAME_DATE)).toBe(true);
+  });
+
+  it.each(['rejected', 'provisional'] as const)('never lets a %s entry play', (status) => {
+    expect(mayPlayOn({ status }, GAME_DATE)).toBe(false);
+  });
+
+  it('lets an entry released on the game day or later play', () => {
+    expect(mayPlayOn({ status: 'released', to: GAME_DATE }, GAME_DATE)).toBe(true);
+    expect(mayPlayOn({ status: 'released', to: '2027-03-08' }, GAME_DATE)).toBe(true);
+  });
+
+  it('refuses an entry released before the game day, or without a release date', () => {
+    expect(mayPlayOn({ status: 'released', to: '2027-03-06' }, GAME_DATE)).toBe(false);
+    expect(mayPlayOn({ status: 'released' }, GAME_DATE)).toBe(false);
+  });
+});
+
+describe('findIneligibleParticipant', () => {
+  const ENTRIES: ParticipantRosterEntry[] = [
+    { id: 'r1', teamEntryId: HOME, status: 'approved' },
+    { id: 'r2', teamEntryId: AWAY, status: 'proposed' },
+    { id: 'r3', teamEntryId: HOME, status: 'rejected' },
+  ];
+
+  it('passes when every participant is an entry of its side that may play', () => {
+    expect(findIneligibleParticipant(BOTH_SIDES, ENTRIES, GAME_DATE)).toBeNull();
+  });
+
+  it('names an entry of the other side', () => {
+    expect(findIneligibleParticipant([participant(AWAY, 'r1')], ENTRIES, GAME_DATE)).toBe('r1');
+  });
+
+  it('names an unknown entry', () => {
+    expect(findIneligibleParticipant([participant(HOME, 'r9')], ENTRIES, GAME_DATE)).toBe('r9');
+  });
+
+  it('names the first entry that may not play, in the order sent', () => {
+    const participants = [participant(HOME, 'r1'), participant(HOME, 'r3'), participant(HOME, 'r9')];
+
+    expect(findIneligibleParticipant(participants, ENTRIES, GAME_DATE)).toBe('r3');
+  });
+});

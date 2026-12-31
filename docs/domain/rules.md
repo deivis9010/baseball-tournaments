@@ -444,7 +444,8 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
 
 The scorer assigned to a game finds it in "Mis partidos" (N1), the start of the capture.
 `GET /api/organizations/:organizationId/my-games` (scorer role of the league; `Cache-Control: no-store`)
-lists the games of the league whose `scorerId` is the caller, in every tournament, by start then id,
+lists the games of the league whose `scorerId` is the caller, in every open tournament (`draft` or
+`active`: a finished or cancelled tournament can no longer be captured, so its games are hidden), by start then id,
 paged with `?page&limit` like every list.
 
 - Without `status` it lists `scheduled` (to capture), `returned` (sent back by the board) and
@@ -459,6 +460,42 @@ paged with `?page&limit` like every list.
   whose role was removed, gets an empty page even if games still name it ([a stale scorer
   stays](#scorer-assignment-d)).
 - Index: `games {leagueId, scorerId, startsAt, _id}`, partial on `scorerId` existing, not unique.
+
+## Result capture (scorer) [D] (built: draft)
+
+From "Mis partidos" the assigned scorer opens "Capturar" on a `scheduled` or `returned` game (N2, quick
+capture) and saves a draft as many times as needed; submitting it for review comes next.
+
+- **Save the draft.** `PUT /api/organizations/:organizationId/tournaments/:tournamentId/games/:gameId/report`
+  (scorer role; `Cache-Control: no-store`) with `{revision?, result, participants}`. Checks, in order:
+  the tournament of the league (`404 TOURNAMENT_NOT_FOUND`), open (`409 TOURNAMENT_CLOSED`), the game
+  (`404 GAME_NOT_FOUND`), the caller is the game's `scorerId` with an active `scorer` membership
+  (otherwise `403 FORBIDDEN`: a stale scorer and a super admin are refused), the draft's `revision`
+  (absent or `0` for the first save; a mismatch → `409 GAME_REPORT_REVISION_CONFLICT`), the game is
+  `scheduled` or `returned` (`409 GAME_NOT_CAPTURABLE`) and its league date has arrived
+  (`409 GAME_NOT_STARTED`). The tournament is locked in the transaction, so two saves are serialized.
+- **One draft per game.** It belongs to the game, not to the person: a scorer assigned later finds and
+  continues it. A draft has no version number; it gets one when it is submitted. No audit entry for a
+  draft.
+- **Result.** Only `type: regular` for now. Runs 0–99 per team and innings 1–20, integers
+  (`400 VALIDATION_FAILED`). Equal runs need `tiebreak: {method: coinToss, winnerEntryId}` with one of
+  the two teams (`400 GAME_RESULT_TIED`); a tiebreak with different runs → `400 VALIDATION_FAILED`
+  (`result.tiebreak`). A coin toss in a tournament whose tiebreak is `extraInnings` →
+  `409 GAME_TIEBREAK_NOT_ALLOWED` (the winner of extra innings is the one with more runs).
+- **Participants.** At least one per team and each roster entry once (`400 GAME_PARTICIPANTS_INVALID`);
+  more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team that may play on the game's
+  date: `proposed` or `approved`, or `released` on or after that date; anything else →
+  `409 GAME_PARTICIPANT_INVALID` with `details.rosterEntryId`. The player and the team number are copied
+  from the entry; the client sends only `sheetNumber` (optional text, 1–10 characters, as written on the
+  sheet).
+- **Read.** `GET …/report` returns the draft or, without one, the latest version (`404
+GAME_REPORT_NOT_FOUND` when there is neither). `GET …/report/roster` returns, per side, the entries
+  that may play on the game's date. Both answer the board (and super admin) and the assigned scorer;
+  anyone else of the league → `403 FORBIDDEN`. For anyone but the board a player linked by CURP and not
+  approved yet is hidden (`player: null`), as on the roster ([CURP privacy](#curp-privacy)).
+- **Screen.** Steppers for the runs, the innings, the coin-toss winner only while the runs are equal,
+  and a checklist of players per team with the optional sheet number. A returned game shows the board's
+  comment. A conflict offers "Recargar".
 
 ## Schedule generation
 

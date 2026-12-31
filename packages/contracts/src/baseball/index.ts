@@ -45,14 +45,29 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { GAME_REPORT_STATUSES, GAME_RESULT_TYPES } from './game-reports.js';
+export {
+  GAME_CAPTURABLE_STATUSES,
+  GAME_CAPTURE_RESULT_TYPES,
+  GAME_REPORT_LIMITS,
+  GAME_REPORT_STATUSES,
+  GAME_RESULT_TYPES,
+  isGameCapturable,
+} from './game-reports.js';
 export type {
-  GameParticipant,
+  GameParticipantInput,
+  GameParticipantInvalidDetails,
+  GameReportParticipant,
+  GameReportPlayer,
   GameReportResponse,
+  GameReportRosterPlayer,
+  GameReportRosterResponse,
+  GameReportRosterSide,
   GameReportStatus,
   GameResult,
+  GameResultInput,
   GameResultTiebreak,
   GameResultType,
+  SaveGameReportDraftRequest,
 } from './game-reports.js';
 export {
   GAME_CHANGE_FIELDS,

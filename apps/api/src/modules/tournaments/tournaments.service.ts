@@ -58,6 +58,9 @@ export const SETTINGS_CHANGE_AUDIT_REASON = 'settingsChange';
 /** Statuses whose settings no longer change. */
 const CLOSED_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.FINISHED, TOURNAMENT_STATUSES.CANCELLED];
 
+/** Statuses of a tournament whose games may still change (the complement of `CLOSED_STATUSES`). */
+const OPEN_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.DRAFT, TOURNAMENT_STATUSES.ACTIVE];
+
 /**
  * Business rules of the league's tournaments (one category in one season). It takes plain inputs,
  * string ids and the caller's `AuditContext`, returns plain records and throws `AppError` with a code.
@@ -137,6 +140,11 @@ export class TournamentsService {
   /** The tournaments of the league with these ids (a missing id or one of another league is left out). */
   findByIds(leagueId: string, ids: readonly string[]): Promise<TournamentRecord[]> {
     return this.repository.findByIds(leagueId, ids);
+  }
+
+  /** The ids of the league's open tournaments (`draft` or `active`), where games may still change. */
+  findOpenIds(leagueId: string): Promise<string[]> {
+    return this.repository.findIdsByStatus(leagueId, OPEN_STATUSES);
   }
 
   async findById(leagueId: string, id: string): Promise<TournamentRecord> {

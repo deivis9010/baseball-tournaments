@@ -1,8 +1,8 @@
 # Status
 
 Updated: 2026-12-30. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
-1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is done,
-pending merge.
+1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is merged
+(#43). B4 PR2 in progress: task 4 (draft capture) done.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -176,6 +176,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   card only to scorers; the page groups "Por capturar", "Devueltos" and "Enviados". New index
   `games {leagueId, scorerId, startsAt, _id}` (partial on `scorerId`, not unique). Browser steps in
   [manual testing](guides/manual-testing.md) 4.27.
+  PR2 (tasks 4–8) in progress. Task 4 done: the scorer saves a draft of a `scheduled` or `returned` game
+  (`PUT …/games/:gameId/report`, one draft per game with its `revision`; reads `GET …/report` and
+  `GET …/report/roster`), with the [capture rules](domain/rules.md#result-capture-scorer-d-built-draft)
+  (score, innings, coin toss only on a tie and when the tournament allows it, players who may play that
+  day). New collection `gameReports` and 8 error codes. "Mis partidos" hides the games of finished or
+  cancelled tournaments (decided 2026-12-30) and offers "Capturar". Screen N2 built as a draft. Browser
+  steps in [manual testing](guides/manual-testing.md) 4.28.
 
 ## Pending (deferred on purpose)
 
@@ -188,14 +195,14 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `games {leagueId, tournamentId, startsAt, _id}` and `games {leagueId, venueId, startsAt}` (unique,
   partial). PR3: `games {leagueId, umpires, startsAt}` (multikey, partial, not unique);
   without it the "umpire busy" check scans the league's games.
-- **Production indexes for B4 (after PR1 merges):** run `sync-indexes` (diff, `--apply`, diff) as in
+- **Production indexes for B4 (PR1 merged):** run `sync-indexes` (diff, `--apply`, diff) as in
   [deploy guide](guides/deploy.md) 4.5 for `games {leagueId, scorerId, startsAt, _id}` (partial on
-  `scorerId` existing, not unique); without it "my games" scans the league's games.
-- **To decide before B4 PR2 (capture):** "Mis partidos" still lists a `scheduled` game of a finished
-  or cancelled tournament under "Por capturar". Proposed: cancelling a tournament cancels its games (or
-  the list hides games of a cancelled tournament); a game of a finished tournament stays listed with a
-  mark of the tournament status so the board settles it.
-- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.27, phone view (360 px) and keyboard.
+  `scorerId` existing, not unique); the query is not hinted, so without it "my games" still answers,
+  reading every game of the league's open tournaments through another index.
+- **Production indexes for B4 PR2 (after it merges):** run `sync-indexes` for
+  `gameReports {leagueId, gameId, version}` (unique, partial on `version` existing) and
+  `gameReports {leagueId, gameId}` (unique, partial `status: draft`); without the second one two first saves at once could create two drafts.
+- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.28, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
@@ -303,10 +310,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------ |
-| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                        |
-| B4        | Merge PR1, apply its index; PR2 (tasks 4–8): draft, submit, return or approve with appearances, corrections. |
+| Milestone | Content                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                              |
+| B4        | Apply the PR1 index; PR2 tasks 5–8: submit, return or approve with appearances, corrections (task 4, draft, done). |
 
 ## Open questions with the league
 

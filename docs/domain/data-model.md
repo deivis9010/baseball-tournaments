@@ -198,6 +198,16 @@ extraInningsThenCoin, maxExtraInnings}.
   2, the flow that sets them comes later). `returned` replaces the earlier proposed `inReview`;
   `suspended` is not modeled. A game in a result status has its schedule locked
   (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
+- `gameReports` **[D] built in B4 (draft capture):** `leagueId`, `tournamentId`, `gameId`, `version`
+  (absent on the draft; 1, 2… on submitted versions), `source` (`manual`), `level` (`quick`), `status`
+  (`draft` / `submitted` / `returned` / `approved` / `superseded`), `result` (`type` `regular`, `homeRuns`, `awayRuns` 0–99,
+  `inningsPlayed` 1–20, optional `tiebreak` `{method: coinToss, winnerEntryId}`), `participants[]`
+  (`teamEntryId`, `rosterEntryId`, `playerId`, `number`, optional `sheetNumber` text of 1–10 characters),
+  `submittedBy` and `reviewComment` (with the review), `revision` (starts at 1, optimistic concurrency of the
+  draft), timestamps. One draft per game, whoever the scorer is: a scorer assigned later continues it.
+  `playerId` and `number` are copied from the roster entry, never sent by the client; `leagueId`,
+  `source`, `level`, `playerId` and `submittedBy` are never returned. `linescore`, `lines[]` and
+  `photos[]` come with the full capture.
 - `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.
@@ -219,7 +229,8 @@ extraInningsThenCoin, maxExtraInnings}.
 | Team registered once            | `teamEntries {leagueId, tournamentId, teamId}`                              |
 | One line per player and game    | `boxScoreLines {gameId, playerId}`                                          |
 | One appearance per game         | `appearances {gameId, playerId}`                                            |
-| Capture version                 | `gameReports {gameId, version}`                                             |
+| Capture version                 | `gameReports {leagueId, gameId, version}`, partial when `version` exists    |
+| One draft per game              | `gameReports {leagueId, gameId}`, partial `status: draft`                   |
 | Unique email                    | `users {email}`                                                             |
 | Category name in the league     | `categories {leagueId, name}`, name collation                               |
 | Category slug in the league     | `categories {leagueId, slug}`, partial when `slug` exists                   |
