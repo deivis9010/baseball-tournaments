@@ -487,8 +487,10 @@ capture), saves a draft as many times as needed and submits it to the board's re
   each player once too: a player transferred between the two teams of the game may be on both rosters
   that day but plays for one, so two of their entries → `400 GAME_PARTICIPANTS_INVALID` with
   `details.rosterEntryIds`, checked after the eligibility (the unique appearances index only defends
-  against a race); more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team that may play on the game's
-  date: `proposed` or `approved`, or `released` on or after that date; anything else →
+  against a race); more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team
+  that may play on the game's date: `proposed` or `approved`, or `released` on or after that date;
+  the entry may have been added after the game (decided 2026-12-31: no `from` check), but its
+  appearance only counts once the player is approved at some point; anything else →
   `409 GAME_PARTICIPANT_INVALID` with `details.rosterEntryId`. The player and the team number are copied
   from the entry; the client sends only `sheetNumber` (optional text, 1–10 characters, as written on the
   sheet).
