@@ -3,6 +3,8 @@ import type {
   GameReportRosterResponse,
   GameResponse,
   SaveGameReportDraftRequest,
+  SubmitGameReportRequest,
+  SubmitGameReportResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import type { OrganizationResponse } from '@baseball-tournaments/contracts/core';
 import { screen, within } from '@testing-library/react';
@@ -39,6 +41,16 @@ const api = vi.hoisted(() => ({
         body: SaveGameReportDraftRequest,
       ) => Promise<GameReportResponse>
     >(),
+  submitGameReport:
+    vi.fn<
+      (
+        client: unknown,
+        leagueId: string,
+        tournamentId: string,
+        gameId: string,
+        body: SubmitGameReportRequest,
+      ) => Promise<SubmitGameReportResponse>
+    >(),
 }));
 
 const leaguesApi = vi.hoisted(() => ({
@@ -54,6 +66,9 @@ vi.mock('../../../../src/features/leagues/services/leagues-api', () => leaguesAp
 function playedGame(overrides: Partial<GameResponse> = {}): GameResponse {
   return buildGame({ startDate: '2026-03-07', ...overrides });
 }
+
+/** 12:00 in Mérida on March 10, 2027. */
+const SUBMITTED_AT = '2027-03-10T18:00:00.000Z';
 
 const PAGE_PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games/${FAKE_GAME_ID}/capture`;
 
@@ -74,6 +89,17 @@ beforeEach(() => {
   api.fetchCaptureGame.mockResolvedValue(playedGame());
   api.fetchGameReportRoster.mockResolvedValue(buildGameReportRoster());
   api.fetchGameReport.mockResolvedValue(null);
+  api.submitGameReport.mockImplementation((_client, _league, _tournament, _game, body) =>
+    Promise.resolve({
+      report: buildGameReport({
+        status: 'submitted',
+        version: 1,
+        revision: body.reportRevision + 1,
+        submittedAt: SUBMITTED_AT,
+      }),
+      game: { status: 'submitted', revision: body.gameRevision + 1 },
+    }),
+  );
   api.saveGameReportDraft.mockImplementation((_client, _league, _tournament, _game, body) =>
     Promise.resolve(buildGameReport({ revision: (body.revision ?? 0) + 1 })),
   );
@@ -305,5 +331,177 @@ describe('game capture page', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Capture game' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeInTheDocument();
     expect(screen.getByText('Fake Bears at Fake Lions')).toBeInTheDocument();
+  });
+});
+
+describe('game capture page, submission', () => {
+  it('keeps "Enviar a revisión" disabled until there is a saved draft, saying why', async () => {
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    const send = await screen.findByRole('button', { name: 'Enviar a revisión' });
+
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription('Guarda el borrador antes de enviarlo a revisión.');
+  });
+
+  it('disables it again while the form has unsaved changes, and enables it after saving', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    const send = await screen.findByRole('button', { name: 'Enviar a revisión' });
+    expect(send).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Sumar una carrera a Fake Lions' }));
+    expect(send).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+
+    await screen.findByText('Borrador guardado a las 13:30.');
+    expect(send).toBeEnabled();
+  });
+
+  it('confirms with the summary of the draft, then shows the page read-only and announces it', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport({ revision: 4 }));
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar a revisión' }));
+    const dialog = screen.getByRole('dialog', { name: '¿Enviar a revisión?' });
+    expect(within(dialog).getByText('Marcador: Fake Bears 3, Fake Lions 5')).toBeInTheDocument();
+    expect(within(dialog).getByText('Entradas jugadas: 7')).toBeInTheDocument();
+    expect(within(dialog).getByText('Jugadores: Fake Lions 1, Fake Bears 1')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Una vez enviado no podrás cambiarlo/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, enviar' }));
+
+    const status = await screen.findByText('Enviado a revisión el 10 de marzo de 2027, 12:00.');
+    expect(api.submitGameReport).toHaveBeenCalledWith(
+      expect.anything(),
+      FAKE_ORGANIZATION_ID,
+      FAKE_TOURNAMENT_ID,
+      FAKE_GAME_ID,
+      { gameRevision: playedGame().revision, reportRevision: 4 },
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(status.closest('[role="status"]')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Guardar borrador' })).not.toBeInTheDocument();
+    expect(screen.getByText('Marcador: Fake Bears 3, Fake Lions 5')).toBeInTheDocument();
+  });
+
+  it('names the coin-toss winner of a tie in the confirmation', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(
+      buildGameReport({
+        result: {
+          homeRuns: 2,
+          awayRuns: 2,
+          inningsPlayed: 9,
+          type: 'regular',
+          tiebreak: { method: 'coinToss', winnerEntryId: FAKE_AWAY_ENTRY_ID },
+        },
+      }),
+    );
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar a revisión' }));
+
+    expect(within(screen.getByRole('dialog')).getByText('Ganó el volado: Fake Bears')).toBeInTheDocument();
+  });
+
+  it('closes the confirmation with "Volver", sending nothing and returning the focus', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    const send = await screen.findByRole('button', { name: 'Enviar a revisión' });
+    await user.click(send);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Volver' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(send).toHaveFocus();
+    expect(api.submitGameReport).not.toHaveBeenCalled();
+  });
+
+  it('closes the confirmation with Escape, sending nothing and returning the focus', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    const send = await screen.findByRole('button', { name: 'Enviar a revisión' });
+    await user.click(send);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(send).toHaveFocus();
+    expect(api.submitGameReport).not.toHaveBeenCalled();
+  });
+
+  it('moves the focus into the confirmation when it opens', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar a revisión' }));
+
+    const dialog = screen.getByRole('dialog', { name: '¿Enviar a revisión?' });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('offers "Recargar" in the dialog when the game changed meanwhile, and reloads', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    api.submitGameReport.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_REVISION_CONFLICT' }));
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar a revisión' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, enviar' }));
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('Alguien más cambió este partido');
+    expect(within(dialog).queryByRole('button', { name: 'Sí, enviar' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Recargar' }));
+
+    await screen.findByRole('button', { name: 'Enviar a revisión' });
+    expect(api.fetchCaptureGame).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows a refused rule in the dialog and lets the scorer try again', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    api.submitGameReport.mockRejectedValueOnce(new ApiError({ status: 409, code: 'GAME_TIEBREAK_NOT_ALLOWED' }));
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Enviar a revisión' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, enviar' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Este torneo no decide empates por volado');
+    expect(within(dialog).getByRole('button', { name: 'Sí, enviar' })).toBeEnabled();
+  });
+
+  it('shows a game already submitted read-only, with when it was sent', async () => {
+    api.fetchCaptureGame.mockResolvedValue(playedGame({ status: 'submitted' }));
+    api.fetchGameReport.mockResolvedValue(
+      buildGameReport({ status: 'submitted', version: 1, submittedAt: SUBMITTED_AT }),
+    );
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    expect(await screen.findByText('Enviado a revisión el 10 de marzo de 2027, 12:00.')).toBeInTheDocument();
+    expect(screen.getByText(/La directiva lo revisará/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar a revisión' })).not.toBeInTheDocument();
+  });
+
+  it('works in English', async () => {
+    const user = userEvent.setup();
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    renderAppRoute(PAGE_PATH, 'en', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Submit for review?' })).getByRole('button', { name: 'Yes, submit' }),
+    );
+
+    expect(await screen.findByText('Submitted for review on March 10, 2027, 12:00.')).toBeInTheDocument();
   });
 });

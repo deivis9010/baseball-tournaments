@@ -1,5 +1,6 @@
 import {
   GAME_REPORT_STATUSES,
+  GAME_STATUSES,
   GAME_RESULT_TYPES,
   ROSTER_ENTRY_STATUSES,
   type GameReportParticipant,
@@ -9,12 +10,14 @@ import {
   type GameReportRosterResponse,
   type GameReportRosterSide,
   type GameReportStatus,
+  type GameStatus,
+  type SubmitGameReportResponse,
   type GameResult,
   type GameResultType,
   type RosterEntryStatus,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { GameReportView } from '../game-reports.types';
+import type { GameReportSubmissionView, GameReportView } from '../game-reports.types';
 import { GameResultTiebreakDto } from './save-game-report-draft.dto';
 
 /** OpenAPI description of `GameReportPlayer`: names only. */
@@ -98,6 +101,13 @@ export class GameReportResponseDto implements GameReportResponse {
   @ApiProperty({ example: 1, description: 'The revision of the draft, for the next save to send back.' })
   readonly revision!: number;
 
+  @ApiPropertyOptional({
+    format: 'date-time',
+    example: '2027-03-07T20:00:00.000Z',
+    description: 'When the scorer submitted this version; absent on the draft.',
+  })
+  readonly submittedAt?: string;
+
   @ApiProperty({ format: 'date-time', example: '2027-03-07T19:30:00.000Z' })
   readonly updatedAt!: string;
 }
@@ -165,6 +175,33 @@ export function toGameReportResponse(view: GameReportView): GameReportResponse {
     })),
     ...(view.reviewComment === undefined ? {} : { reviewComment: view.reviewComment }),
     revision: view.revision,
+    ...(view.submittedAt === undefined ? {} : { submittedAt: view.submittedAt.toISOString() }),
     updatedAt: view.updatedAt.toISOString(),
+  };
+}
+
+/** OpenAPI description of the game part of `SubmitGameReportResponse`. */
+export class SubmittedGameDto {
+  @ApiProperty({ enum: Object.values(GAME_STATUSES), example: GAME_STATUSES.SUBMITTED })
+  readonly status!: GameStatus;
+
+  @ApiProperty({ example: 2, description: 'The new revision of the game.' })
+  readonly revision!: number;
+}
+
+/** OpenAPI description of `SubmitGameReportResponse`. */
+export class SubmitGameReportResponseDto implements SubmitGameReportResponse {
+  @ApiProperty({ type: GameReportResponseDto })
+  readonly report!: GameReportResponseDto;
+
+  @ApiProperty({ type: SubmittedGameDto })
+  readonly game!: SubmittedGameDto;
+}
+
+/** The submission answer, field by field. */
+export function toSubmitGameReportResponse(view: GameReportSubmissionView): SubmitGameReportResponse {
+  return {
+    report: toGameReportResponse(view.report),
+    game: { status: view.game.status, revision: view.game.revision },
   };
 }

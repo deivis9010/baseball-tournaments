@@ -6,6 +6,7 @@ import {
   mayPlayOn,
   type ParticipantRosterEntry,
   type ReportRuleInput,
+  winnerOf,
 } from '../../../../src/modules/game-reports/report-rules';
 
 const HOME = '665f1c2e8a1b2c3d4e5f6a01';
@@ -114,5 +115,32 @@ describe('findIneligibleParticipant', () => {
     const participants = [participant(HOME, 'r1'), participant(HOME, 'r3'), participant(HOME, 'r9')];
 
     expect(findIneligibleParticipant(participants, ENTRIES, GAME_DATE)).toBe('r3');
+  });
+});
+
+describe('winnerOf', () => {
+  const SIDES = { homeEntryId: HOME, awayEntryId: AWAY };
+
+  it.each([
+    ['the home team with more runs', { homeRuns: 5, awayRuns: 3 }, HOME],
+    ['the away team with more runs', { homeRuns: 2, awayRuns: 6 }, AWAY],
+  ])('names %s', (_case, runs, winner) => {
+    expect(winnerOf({ ...runs, inningsPlayed: 7, type: 'regular' }, SIDES)).toBe(winner);
+  });
+
+  it('names the coin-toss winner of a tie', () => {
+    const result: GameResultInput = {
+      homeRuns: 4,
+      awayRuns: 4,
+      inningsPlayed: 9,
+      type: 'regular',
+      tiebreak: { method: 'coinToss', winnerEntryId: AWAY },
+    };
+
+    expect(winnerOf(result, SIDES)).toBe(AWAY);
+  });
+
+  it('throws on a tie without a tiebreak, which the rules refuse first', () => {
+    expect(() => winnerOf({ homeRuns: 1, awayRuns: 1, inningsPlayed: 7, type: 'regular' }, SIDES)).toThrow();
   });
 });

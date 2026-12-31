@@ -51,4 +51,22 @@ export const gameCaptureEn: GameCaptureMessages = {
   saving: 'Saving…',
   saved: 'Draft saved at {time}.',
   problems: 'Check the marked fields before saving.',
+  submit: {
+    button: 'Submit for review',
+    needsSave: 'Save the draft before submitting it for review.',
+    title: 'Submit for review?',
+    score: 'Score: {away} {awayRuns}, {home} {homeRuns}',
+    innings: 'Innings played: {innings}',
+    coinToss: 'Coin toss won by: {team}',
+    players: 'Players: {home} {homeCount}, {away} {awayCount}',
+    final: 'Once submitted you cannot change it: the board will review it and publish it or send it back to you.',
+    confirm: 'Yes, submit',
+    sending: 'Submitting…',
+    back: 'Back',
+    close: 'Close',
+  },
+  submitted: {
+    at: 'Submitted for review on {date}, {time}.',
+    help: 'The board will review it. If it is sent back, you can correct it from My games.',
+  },
 };

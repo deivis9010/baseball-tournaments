@@ -198,13 +198,16 @@ extraInningsThenCoin, maxExtraInnings}.
   2, the flow that sets them comes later). `returned` replaces the earlier proposed `inReview`;
   `suspended` is not modeled. A game in a result status has its schedule locked
   (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
-- `gameReports` **[D] built in B4 (draft capture):** `leagueId`, `tournamentId`, `gameId`, `version`
+- `gameReports` **[D] built in B4 (draft and submission):** `leagueId`, `tournamentId`, `gameId`, `version`
   (absent on the draft; 1, 2… on submitted versions), `source` (`manual`), `level` (`quick`), `status`
   (`draft` / `submitted` / `returned` / `approved` / `superseded`), `result` (`type` `regular`, `homeRuns`, `awayRuns` 0–99,
   `inningsPlayed` 1–20, optional `tiebreak` `{method: coinToss, winnerEntryId}`), `participants[]`
   (`teamEntryId`, `rosterEntryId`, `playerId`, `number`, optional `sheetNumber` text of 1–10 characters),
-  `submittedBy` and `reviewComment` (with the review), `revision` (starts at 1, optimistic concurrency of the
-  draft), timestamps. One draft per game, whoever the scorer is: a scorer assigned later continues it.
+  `submittedBy` and `submittedAt` (set by the submission), `reviewComment` (with the review), `revision`
+  (starts at 1, optimistic concurrency of the draft; the submission adds one), timestamps. One draft per
+  game, whoever the scorer is: a scorer assigned later continues it. Status flow: the `draft` becomes the
+  next version (`version` = highest + 1), `submitted` and immutable, with `result.winnerEntryId` set;
+  `returned`, `approved` and `superseded` come with the review, and a returned game gets a new draft.
   `playerId` and `number` are copied from the roster entry, never sent by the client; `leagueId`,
   `source`, `level`, `playerId` and `submittedBy` are never returned. `linescore`, `lines[]` and
   `photos[]` come with the full capture.

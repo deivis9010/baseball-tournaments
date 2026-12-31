@@ -461,10 +461,11 @@ paged with `?page&limit` like every list.
   stays](#scorer-assignment-d)).
 - Index: `games {leagueId, scorerId, startsAt, _id}`, partial on `scorerId` existing, not unique.
 
-## Result capture (scorer) [D] (built: draft)
+## Result capture (scorer) [D] (built: draft and submission)
 
 From "Mis partidos" the assigned scorer opens "Capturar" on a `scheduled` or `returned` game (N2, quick
-capture) and saves a draft as many times as needed; submitting it for review comes next.
+capture), saves a draft as many times as needed and submits it to the board's review; the review comes
+next.
 
 - **Save the draft.** `PUT /api/organizations/:organizationId/tournaments/:tournamentId/games/:gameId/report`
   (scorer role; `Cache-Control: no-store`) with `{revision?, result, participants}`. Checks, in order:
@@ -488,14 +489,36 @@ capture) and saves a draft as many times as needed; submitting it for review com
   `409 GAME_PARTICIPANT_INVALID` with `details.rosterEntryId`. The player and the team number are copied
   from the entry; the client sends only `sheetNumber` (optional text, 1–10 characters, as written on the
   sheet).
-- **Read.** `GET …/report` returns the draft or, without one, the latest version (`404
-GAME_REPORT_NOT_FOUND` when there is neither). `GET …/report/roster` returns, per side, the entries
-  that may play on the game's date. Both answer the board (and super admin) and the assigned scorer;
+- **Submit.** `POST …/report/submission` (scorer role; `200`, `Cache-Control: no-store`) with
+  `{gameRevision, reportRevision}`, the revisions the screen showed. One transaction, the tournament
+  locked first and then the game written. Checks, in order: the tournament and its being open, the game,
+  the assigned scorer (as when saving), the game's `revision` (`409 GAME_REVISION_CONFLICT`, before the
+  status, so a stale screen reloads), the game `scheduled` or `returned` — the sources of `submitted`
+  in `GAME_RESULT_TRANSITIONS` — (`409 GAME_NOT_CAPTURABLE`, the same code as saving: an already
+  submitted game is no longer capturable), its date reached (`409 GAME_NOT_STARTED`), a draft
+  (`404 GAME_REPORT_NOT_FOUND`) at `reportRevision` (`409 GAME_REPORT_REVISION_CONFLICT`), then every
+  rule of a save again on the stored draft, with the same codes: the roster or the tournament's tiebreak
+  may have changed since it was saved.
+- **What a submission writes.** The draft becomes version N (the highest version of the game + 1, so 1,
+  2… after each return; the unique version index backs it), `submitted` and immutable, with
+  `submittedBy` (never returned), `submittedAt` and `result.winnerEntryId` (more runs, or the coin-toss
+  winner). No draft remains: after a return, the next save creates a new one. The game moves to
+  `submitted` with the next `revision` (so a schedule edit from the old one gets
+  `409 GAME_REVISION_CONFLICT`, and one from the new one `409 GAME_RESULT_LOCKED`) and a `status` history
+  item whose reason is the code `resultSubmitted` (shown translated). Audit `gameReport.submitted` with
+  the field names only. Any failure rolls everything back. The answer is
+  `{report, game: {status, revision}}`, so the screen needs no reload. Afterwards saving answers
+  `409 GAME_NOT_CAPTURABLE` and `GET …/report` returns the submitted version.
+- **Read.** `GET …/report` returns the draft or, without one, the latest version
+  (`404 GAME_REPORT_NOT_FOUND` when there is neither). `GET …/report/roster` returns, per side, the
+  entries that may play on the game's date. Both answer the board (and super admin) and the assigned scorer;
   anyone else of the league → `403 FORBIDDEN`. For anyone but the board a player linked by CURP and not
   approved yet is hidden (`player: null`), as on the roster ([CURP privacy](#curp-privacy)).
 - **Screen.** Steppers for the runs, the innings, the coin-toss winner only while the runs are equal,
   and a checklist of players per team with the optional sheet number. A returned game shows the board's
-  comment. A conflict offers "Recargar".
+  comment. A conflict offers "Recargar". "Enviar a revisión" is enabled only with a saved draft and no
+  unsaved change; it confirms in a dialog with the summary and "Una vez enviado no podrás cambiarlo",
+  then the page is read-only: "Enviado a revisión el …" and the summary.
 
 ## Schedule generation
 

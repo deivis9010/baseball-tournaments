@@ -5,6 +5,7 @@ import type {
   GameResult,
   GameResultInput,
 } from '@baseball-tournaments/contracts/baseball';
+import type { GameRecord } from '../games/games.types';
 
 /*
  * Plain types shared by the layers of the `game-reports` module. They live apart from the repository so
@@ -50,6 +51,7 @@ export interface GameReportRecord {
   readonly result: GameResult;
   readonly participants: readonly GameReportParticipantRecord[];
   readonly submittedBy?: string;
+  readonly submittedAt?: Date;
   readonly reviewComment?: string;
   readonly revision: number;
   readonly createdAt: Date;
@@ -68,6 +70,27 @@ export interface SaveGameReportDraftInput {
 export interface GameReportDraftData {
   readonly result: GameResult;
   readonly participants: readonly GameReportParticipantRecord[];
+}
+
+/** A submission as the service receives it: the revisions the screen showed. */
+export interface SubmitGameReportInput {
+  readonly gameRevision: number;
+  readonly reportRevision: number;
+}
+
+/** What the repository writes when a draft becomes a version. */
+export interface GameReportSubmission {
+  readonly version: number;
+  readonly submittedBy: string;
+  readonly submittedAt: Date;
+  /** The team that won: more runs, or the coin toss on a tie. */
+  readonly winnerEntryId: string;
+}
+
+/** What the submission returns: the version and the game as it was left. */
+export interface GameReportSubmissionView {
+  readonly report: GameReportView;
+  readonly game: { readonly status: GameRecord['status']; readonly revision: number };
 }
 
 /** The game of a new draft. */

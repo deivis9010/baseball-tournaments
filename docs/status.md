@@ -2,7 +2,7 @@
 
 Updated: 2026-12-30. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
 1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is merged
-(#43). B4 PR2 in progress: task 4 (draft capture) done.
+(#43). B4 PR2 in progress: tasks 4 (draft capture) and 5 (submit to review) done.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -178,11 +178,16 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   [manual testing](guides/manual-testing.md) 4.27.
   PR2 (tasks 4–8) in progress. Task 4 done: the scorer saves a draft of a `scheduled` or `returned` game
   (`PUT …/games/:gameId/report`, one draft per game with its `revision`; reads `GET …/report` and
-  `GET …/report/roster`), with the [capture rules](domain/rules.md#result-capture-scorer-d-built-draft)
+  `GET …/report/roster`), with the [capture rules](domain/rules.md#result-capture-scorer-d-built-draft-and-submission)
   (score, innings, coin toss only on a tie and when the tournament allows it, players who may play that
   day). New collection `gameReports` and 8 error codes. "Mis partidos" hides the games of finished or
   cancelled tournaments (decided 2026-12-30) and offers "Capturar". Screen N2 built as a draft. Browser
   steps in [manual testing](guides/manual-testing.md) 4.28.
+  Task 5 done: the scorer submits the draft to review (`POST …/report/submission` with the game and draft
+  revisions, one transaction): the draft becomes version N, `submitted` and immutable; the game moves to
+  `submitted` with the next revision and a history item; audit `gameReport.submitted`. The rules of a save
+  run again on the stored draft. The page confirms in a dialog and then shows the submission read-only.
+  Browser steps in [manual testing](guides/manual-testing.md) 4.29.
 
 ## Pending (deferred on purpose)
 
@@ -202,7 +207,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - **Production indexes for B4 PR2 (after it merges):** run `sync-indexes` for
   `gameReports {leagueId, gameId, version}` (unique, partial on `version` existing) and
   `gameReports {leagueId, gameId}` (unique, partial `status: draft`); without the second one two first saves at once could create two drafts.
-- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.28, phone view (360 px) and keyboard.
+- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.29, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
@@ -310,10 +315,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------ |
-| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                              |
-| B4        | Apply the PR1 index; PR2 tasks 5–8: submit, return or approve with appearances, corrections (task 4, draft, done). |
+| Milestone | Content                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                                    |
+| B4        | Apply the PR1 index; PR2 tasks 6–8: return or approve with appearances, corrections (tasks 4–5, draft and submit, done). |
 
 ## Open questions with the league
 

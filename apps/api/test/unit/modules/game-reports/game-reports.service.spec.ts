@@ -12,6 +12,9 @@ import type { ClientSession } from 'mongoose';
 import { DuplicateKeyError } from '../../../../src/common/database/duplicate-key-error';
 import { AppError } from '../../../../src/common/errors/app-error';
 import { Clock } from '../../../../src/common/time/clock';
+import type { AuditContext } from '../../../../src/core/audit-log/audit-actor';
+import { AuditLogService } from '../../../../src/core/audit-log/audit-log.service';
+import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-log/audit-log.types';
 import { TransactionRunner } from '../../../../src/core/database/transaction-runner';
 import { OrganizationsService } from '../../../../src/core/organizations/organizations.service';
 import { toGameReportResponse } from '../../../../src/modules/game-reports/dto/game-report-response.dto';
@@ -28,6 +31,8 @@ import type {
 } from '../../../../src/modules/game-reports/game-reports.types';
 import { GamesService } from '../../../../src/modules/games/games.service';
 import type { GameRecord } from '../../../../src/modules/games/games.types';
+import { BASEBALL_AUDIT_ACTIONS } from '../../../../src/modules/league/baseball-audit-actions';
+import { BASEBALL_ERRORS } from '../../../../src/modules/league/baseball-errors';
 import { LeagueContextService } from '../../../../src/modules/league/league-context.service';
 import { PlayersService } from '../../../../src/modules/players/players.service';
 import type { PlayerRecord } from '../../../../src/modules/players/players.types';
@@ -50,6 +55,7 @@ const GAME_START = new Date('2027-03-07T16:00:00.000Z');
 const FAKE_SESSION = Object.freeze({}) as unknown as ClientSession;
 const SCORER: GameReportCaller = { userId: SCORER_ID, isBoard: false };
 const BOARD: GameReportCaller = { userId: OTHER_USER, isBoard: true };
+const CONTEXT: AuditContext = { actor: { type: 'user', id: SCORER_ID }, requestId: 'req-1' };
 
 function buildTournament(overrides: Partial<TournamentRecord> = {}): TournamentRecord {
   return {
@@ -162,6 +168,14 @@ function buildDraft(overrides: Partial<GameReportRecord> = {}): GameReportRecord
   };
 }
 
+/** The draft the submission tests store: the first player of each side, both eligible. */
+const DRAFT_OF_SUBMIT: Partial<GameReportRecord> = {
+  participants: [
+    { teamEntryId: HOME_ID, rosterEntryId: HOME_ENTRY.id, playerId: HOME_ENTRY.playerId, number: 1 },
+    { teamEntryId: AWAY_ID, rosterEntryId: AWAY_ENTRY.id, playerId: AWAY_ENTRY.playerId, number: 2 },
+  ],
+};
+
 /** The code of the `AppError` a call rejects with, and its status. */
 async function errorOf(call: Promise<unknown>): Promise<{ code: string; status: number; details?: unknown }> {
   try {
@@ -181,12 +195,17 @@ describe('GameReportsService', () => {
     findLatestVersion: jest.Mock<GameReportsRepository['findLatestVersion']>;
     createDraft: jest.Mock<GameReportsRepository['createDraft']>;
     updateDraft: jest.Mock<GameReportsRepository['updateDraft']>;
+    submitDraft: jest.Mock<GameReportsRepository['submitDraft']>;
   };
   let tournaments: {
     lockOpenTournament: jest.Mock<TournamentsService['lockOpenTournament']>;
     findById: jest.Mock<TournamentsService['findById']>;
   };
-  let games: { findRecord: jest.Mock<GamesService['findRecord']> };
+  let games: {
+    findRecord: jest.Mock<GamesService['findRecord']>;
+    markResultSubmitted: jest.Mock<GamesService['markResultSubmitted']>;
+  };
+  let auditLog: { record: jest.Mock<AuditLogService['record']> };
   let rosters: { findInTeamEntries: jest.Mock<RostersService['findInTeamEntries']> };
   let organizations: { hasActiveMembership: jest.Mock<OrganizationsService['hasActiveMembership']> };
 
@@ -203,12 +222,32 @@ describe('GameReportsService', () => {
           buildDraft({ result: data.result, participants: data.participants, revision: revision + 1 }),
         ),
       ),
+      submitDraft: jest.fn((_leagueId, _gameId, revision: number, submission) =>
+        Promise.resolve<GameReportRecord | null>(
+          buildDraft({
+            ...DRAFT_OF_SUBMIT,
+            status: 'submitted',
+            version: submission.version,
+            submittedBy: submission.submittedBy,
+            submittedAt: submission.submittedAt,
+            revision: revision + 1,
+          }),
+        ),
+      ),
     };
     tournaments = {
       lockOpenTournament: jest.fn(() => Promise.resolve(buildTournament())),
       findById: jest.fn(() => Promise.resolve(buildTournament())),
     };
-    games = { findRecord: jest.fn(() => Promise.resolve(buildGame())) };
+    games = {
+      findRecord: jest.fn(() => Promise.resolve(buildGame())),
+      markResultSubmitted: jest.fn((game: GameRecord) =>
+        Promise.resolve(buildGame({ ...game, status: 'submitted', revision: game.revision + 1 })),
+      ),
+    };
+    auditLog = {
+      record: jest.fn((entry: AuditLogEntry) => Promise.resolve<AuditLogRecord>({ ...entry, id: 'audit-1', at: AT })),
+    };
     rosters = {
       findInTeamEntries: jest.fn(() => Promise.resolve([HOME_ENTRY, AWAY_ENTRY, HIDDEN_ENTRY, RELEASED_EARLY])),
     };
@@ -236,6 +275,7 @@ describe('GameReportsService', () => {
         { provide: PlayersService, useValue: players },
         { provide: OrganizationsService, useValue: organizations },
         { provide: TransactionRunner, useValue: transactions },
+        { provide: AuditLogService, useValue: auditLog },
         { provide: Clock, useValue: clock },
       ],
     }).compile();
@@ -529,6 +569,192 @@ describe('GameReportsService', () => {
       const roster = await service.findRoster(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, BOARD);
 
       expect(roster.away.players.every(({ player }) => player !== null)).toBe(true);
+    });
+  });
+
+  describe('submit', () => {
+    const SUBMISSION = { gameRevision: 2, reportRevision: 1 };
+    const DRAFT = buildDraft(DRAFT_OF_SUBMIT);
+
+    function submit(input = SUBMISSION, caller = SCORER) {
+      return service.submit(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, input, caller, CONTEXT);
+    }
+
+    beforeEach(() => {
+      repository.findDraft.mockResolvedValue(DRAFT);
+    });
+
+    it('turns the draft into version 1 with who, when and the winner, and marks the game submitted', async () => {
+      const submitted = await submit();
+
+      expect(repository.submitDraft).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        GAME_ID,
+        1,
+        { version: 1, submittedBy: SCORER_ID, submittedAt: clock.now(), winnerEntryId: HOME_ID },
+        FAKE_SESSION,
+      );
+      expect(games.markResultSubmitted).toHaveBeenCalledWith(buildGame(), SCORER_ID, FAKE_SESSION);
+      expect(submitted.report).toMatchObject({ status: 'submitted', version: 1 });
+      expect(submitted.game).toEqual({ status: 'submitted', revision: 3 });
+    });
+
+    it('numbers the version after the highest one of the game', async () => {
+      games.findRecord.mockResolvedValue(buildGame({ status: 'returned' }));
+      repository.findLatestVersion.mockResolvedValue(buildDraft({ status: 'returned', version: 2 }));
+
+      await submit();
+
+      expect(repository.submitDraft).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        GAME_ID,
+        1,
+        expect.objectContaining({ version: 3 }),
+        FAKE_SESSION,
+      );
+    });
+
+    it('takes the coin-toss winner of a tie as the winner', async () => {
+      repository.findDraft.mockResolvedValue(
+        buildDraft({
+          ...DRAFT,
+          result: {
+            homeRuns: 4,
+            awayRuns: 4,
+            inningsPlayed: 9,
+            type: 'regular',
+            tiebreak: { method: 'coinToss', winnerEntryId: AWAY_ID },
+          },
+        }),
+      );
+
+      await submit();
+
+      expect(repository.submitDraft).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        GAME_ID,
+        1,
+        expect.objectContaining({ winnerEntryId: AWAY_ID }),
+        FAKE_SESSION,
+      );
+    });
+
+    it('records gameReport.submitted with the field names only, in the transaction', async () => {
+      await submit();
+
+      expect(auditLog.record).toHaveBeenCalledWith(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_REPORT_SUBMITTED,
+          actorType: 'user',
+          actorId: SCORER_ID,
+          requestId: 'req-1',
+          organizationId: LEAGUE_ID,
+          entityType: 'gameReport',
+          entityId: DRAFT.id,
+          changedFields: ['status', 'version', 'submittedBy', 'submittedAt'],
+        },
+        FAKE_SESSION,
+      );
+    });
+
+    it.each([
+      ['another account', buildGame({ scorerId: OTHER_USER }), 'FORBIDDEN', HttpStatus.FORBIDDEN],
+      ['a stale game revision', buildGame({ revision: 5 }), 'GAME_REVISION_CONFLICT', HttpStatus.CONFLICT],
+      ['a submitted game', buildGame({ status: 'submitted' }), 'GAME_NOT_CAPTURABLE', HttpStatus.CONFLICT],
+      ['a postponed game', buildGame({ status: 'postponed' }), 'GAME_NOT_CAPTURABLE', HttpStatus.CONFLICT],
+      [
+        'a game whose day has not come',
+        buildGame({ startsAt: new Date('2027-03-14T16:00:00.000Z') }),
+        'GAME_NOT_STARTED',
+        HttpStatus.CONFLICT,
+      ],
+    ])('refuses %s, writing nothing', async (_case, game, code, status) => {
+      games.findRecord.mockResolvedValue(game);
+
+      const error = await errorOf(submit());
+
+      expect(error).toMatchObject({ code, status });
+      expect(repository.submitDraft).not.toHaveBeenCalled();
+      expect(games.markResultSubmitted).not.toHaveBeenCalled();
+    });
+
+    it('checks the game revision before its status, so a stale screen reloads', async () => {
+      games.findRecord.mockResolvedValue(buildGame({ status: 'submitted', revision: 3 }));
+
+      expect((await errorOf(submit())).code).toBe('GAME_REVISION_CONFLICT');
+    });
+
+    it('answers 404 GAME_REPORT_NOT_FOUND without a draft', async () => {
+      repository.findDraft.mockResolvedValue(null);
+
+      expect(await errorOf(submit())).toMatchObject({ code: 'GAME_REPORT_NOT_FOUND', status: HttpStatus.NOT_FOUND });
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT to a stale draft revision', async () => {
+      const error = await errorOf(submit({ gameRevision: 2, reportRevision: 2 }));
+
+      expect(error).toMatchObject({ code: 'GAME_REPORT_REVISION_CONFLICT', status: HttpStatus.CONFLICT });
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT when the draft changes before the write', async () => {
+      repository.submitDraft.mockResolvedValue(null);
+
+      expect((await errorOf(submit())).code).toBe('GAME_REPORT_REVISION_CONFLICT');
+      expect(games.markResultSubmitted).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT when the version number is taken', async () => {
+      repository.submitDraft.mockRejectedValue(new DuplicateKeyError(['leagueId', 'gameId', 'version']));
+
+      expect((await errorOf(submit())).code).toBe('GAME_REPORT_REVISION_CONFLICT');
+    });
+
+    it('checks the roster again: a player released before the game date → 409 GAME_PARTICIPANT_INVALID', async () => {
+      rosters.findInTeamEntries.mockResolvedValue([
+        { ...HOME_ENTRY, status: 'released', to: '2027-03-01' },
+        AWAY_ENTRY,
+      ]);
+
+      expect(await errorOf(submit())).toEqual({
+        code: 'GAME_PARTICIPANT_INVALID',
+        status: HttpStatus.CONFLICT,
+        details: { rosterEntryId: HOME_ENTRY.id },
+      });
+      expect(repository.submitDraft).not.toHaveBeenCalled();
+    });
+
+    it('checks the tiebreak setting again: a coin toss in an extra-innings tournament → 409', async () => {
+      tournaments.lockOpenTournament.mockResolvedValue(
+        buildTournament({
+          settings: {
+            ...DEFAULT_TOURNAMENT_SETTINGS,
+            gameTiebreak: { ...DEFAULT_TOURNAMENT_SETTINGS.gameTiebreak, method: 'extraInnings' },
+          },
+        }),
+      );
+      repository.findDraft.mockResolvedValue(
+        buildDraft({
+          ...DRAFT,
+          result: {
+            homeRuns: 4,
+            awayRuns: 4,
+            inningsPlayed: 9,
+            type: 'regular',
+            tiebreak: { method: 'coinToss', winnerEntryId: AWAY_ID },
+          },
+        }),
+      );
+
+      expect((await errorOf(submit())).code).toBe('GAME_TIEBREAK_NOT_ALLOWED');
+    });
+
+    it('lets the failure of the game update reject the whole submission', async () => {
+      games.markResultSubmitted.mockRejectedValue(
+        new AppError(BASEBALL_ERRORS.GAME_REVISION_CONFLICT, HttpStatus.CONFLICT),
+      );
+
+      expect((await errorOf(submit())).code).toBe('GAME_REVISION_CONFLICT');
+      expect(auditLog.record).not.toHaveBeenCalled();
     });
   });
 });

@@ -880,6 +880,24 @@ describe('tournament games page', () => {
       expect(screen.queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
     });
 
+    it('writes the submission of the result in words, not as its stored code', async () => {
+      games = [
+        buildGame({
+          status: 'submitted',
+          changeHistory: [
+            { at: CHANGE_AT, field: 'status', from: 'scheduled', to: 'submitted', reason: 'resultSubmitted' },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      const summary = await screen.findByText('Historial de cambios (1)');
+
+      const scope = within(summary.closest('details') as HTMLElement);
+      expect(scope.getByText('El anotador envió el resultado a revisión')).toBeInTheDocument();
+      expect(scope.queryByText('resultSubmitted')).not.toBeInTheDocument();
+    });
+
     it('opens the form with the values of the game and a reason warned against personal data', async () => {
       const user = userEvent.setup();
       renderAppRoute(PATH, 'es', signedInAs('board'));

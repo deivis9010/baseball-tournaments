@@ -68,9 +68,12 @@ export type {
   GameResultTiebreak,
   GameResultType,
   SaveGameReportDraftRequest,
+  SubmitGameReportRequest,
+  SubmitGameReportResponse,
 } from './game-reports.js';
 export {
   GAME_CHANGE_FIELDS,
+  GAME_RESULT_CHANGE_REASONS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
   GAME_RESULT_STATUSES,
@@ -85,6 +88,7 @@ export type {
   CreateGameRequest,
   GameChange,
   GameChangeField,
+  GameResultChangeReason,
   GameConflictDetails,
   GameResponse,
   GameSide,

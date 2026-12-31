@@ -96,8 +96,16 @@ and a fieldset per team with a checkbox per player who may play that day and, un
 the optional number as written on the sheet. "Guardar borrador" checks the form first (the focus goes
 to the first problem), then saves and announces the time; a returned game shows the board's comment; a
 conflict or a changed game offers "Recargar". A game that can no longer be captured, or whose day has
-not come, shows a notice instead of the form. Not built yet: submitting, umpires, the photo and the full
-capture.
+not come, shows a notice instead of the form.
+
+Built for N2 (B4, task 5, submission): under "Guardar borrador", "Enviar a revisión" is enabled only
+with a saved draft and no unsaved change (its help says to save first). It opens a dialog (focus kept
+inside, Esc or "Volver" return the focus to the button) with the score, the innings, the coin-toss winner
+on a tie, the players per team and "Una vez enviado no podrás cambiarlo…"; "Sí, enviar" sends it. A
+refusal shows in the dialog, with "Recargar" when the game or the draft changed. On success the page is
+read-only: "Enviado a revisión el …" (announced, with the focus) and the summary; a submitted game
+opened later shows the same. In the game's history ("Partidos de …") the status change reads "El anotador envió el
+resultado a revisión". Not built yet: the review, umpires, the photo and the full capture.
 
 ### Manager
 

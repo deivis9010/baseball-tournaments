@@ -92,6 +92,7 @@ export const gamesEs = {
     unknownTeam: 'Otro equipo',
     unknownVenue: 'Otro estadio',
     unknownStatus: 'Estado desconocido',
+    resultSubmitted: 'El anotador envió el resultado a revisión',
     fields: {
       startsAt: 'Fecha y hora',
       venueId: 'Estadio',

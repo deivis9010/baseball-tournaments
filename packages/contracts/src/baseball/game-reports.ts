@@ -136,8 +136,9 @@ export interface GameReportParticipant {
 /**
  * The report of a game as the API returns it: the draft, or else its latest version. `version` is absent
  * on a draft and grows with every submission; `reviewComment` is the board's comment when it returned the
- * report; `revision` grows with every save, for optimistic concurrency like a game's. `updatedAt` is an
- * ISO 8601 instant in UTC.
+ * report; `revision` grows with every save, for optimistic concurrency like a game's. `submittedAt` is
+ * set on a submitted version (when the scorer sent it to review). `updatedAt` and `submittedAt` are ISO
+ * 8601 instants in UTC.
  */
 export interface GameReportResponse {
   readonly id: string;
@@ -148,7 +149,27 @@ export interface GameReportResponse {
   readonly participants: readonly GameReportParticipant[];
   readonly reviewComment?: string;
   readonly revision: number;
+  readonly submittedAt?: string;
   readonly updatedAt: string;
+}
+
+/**
+ * Body of `POST …/games/:gameId/report/submission`: the scorer sends the draft to the board's review. Both
+ * revisions are the ones the screen showed: the game's (`GAME_REVISION_CONFLICT` when it changed) and the
+ * draft's (`GAME_REPORT_REVISION_CONFLICT`), so nothing is sent that the scorer did not see.
+ */
+export interface SubmitGameReportRequest {
+  readonly gameRevision: number;
+  readonly reportRevision: number;
+}
+
+/**
+ * Answer of the submission: the submitted version (status `submitted`, its `version` and `submittedAt`)
+ * and the game's new status and revision, so the screen updates without reading the game again.
+ */
+export interface SubmitGameReportResponse {
+  readonly report: GameReportResponse;
+  readonly game: { readonly status: GameStatus; readonly revision: number };
 }
 
 /** A roster entry the capture offers: its team number, its status and the player (as in a participant). */

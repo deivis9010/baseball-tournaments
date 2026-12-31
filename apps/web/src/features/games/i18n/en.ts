@@ -94,6 +94,7 @@ export const gamesEn: GamesMessages = {
     unknownTeam: 'Another team',
     unknownVenue: 'Another venue',
     unknownStatus: 'Unknown status',
+    resultSubmitted: 'The scorer submitted the result for review',
     fields: {
       startsAt: 'Date and time',
       venueId: 'Venue',

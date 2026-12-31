@@ -1,4 +1,4 @@
-import type { GameChange } from '@baseball-tournaments/contracts/baseball';
+import { GAME_RESULT_CHANGE_REASONS, type GameChange } from '@baseball-tournaments/contracts/baseball';
 
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { useTranslation } from '../../../core/i18n/use-translation';
@@ -21,7 +21,7 @@ export interface GameHistoryProps {
  * The changes of one game, visible to every member of the league: a disclosure ("Historial de cambios
  * (n)") with one item per edit, newest first, each with when it was made, every field before and after
  * (status by name, start on the league's wall clock, teams and venues by name, or a generic text when the screen does
- * not know the id) and the reason. Who made the change is not shown: the API does not send it. Nothing
+ * not know the id) and the reason (the submission of the result, written by the app, in words). Who made the change is not shown: the API does not send it. Nothing
  * is drawn for a game that never changed.
  */
 export function GameHistory({ history, names }: GameHistoryProps) {
@@ -75,7 +75,12 @@ export function GameHistory({ history, names }: GameHistoryProps) {
               ))}
               <div>
                 <dt className="d-inline">{t('games.history.reason')}</dt>{' '}
-                <dd className="d-inline text-break">{group.reason}</dd>
+                <dd className="d-inline text-break">
+                  {/* The result flow writes a code, not a person's text: it is shown translated. */}
+                  {group.reason === GAME_RESULT_CHANGE_REASONS.SUBMITTED
+                    ? t('games.history.resultSubmitted')
+                    : group.reason}
+                </dd>
               </div>
             </dl>
           </li>

@@ -8,6 +8,9 @@ import {
   EMPTY_CAPTURE_FORM,
   inningsOf,
   pickerPlayersOf,
+  sameCaptureValues,
+  summaryOfReport,
+  summaryOfValues,
   toDraftRequest,
   toggleParticipant,
 } from '../../../src/features/game-capture/game-capture-form';
@@ -134,5 +137,76 @@ describe('capture form', () => {
       [stale, true],
     ]);
     expect(away.every(({ stale: isStale }) => !isStale)).toBe(true);
+  });
+
+  describe('summaries', () => {
+    it('summarizes a saved report: runs, innings and players per team', () => {
+      expect(summaryOfReport(buildGameReport(), FAKE_HOME_ENTRY_ID)).toEqual({
+        homeRuns: 5,
+        awayRuns: 3,
+        innings: 7,
+        homeCount: 1,
+        awayCount: 1,
+      });
+    });
+
+    it('names the coin-toss winner of a tied report', () => {
+      const report = buildGameReport({
+        result: {
+          homeRuns: 2,
+          awayRuns: 2,
+          inningsPlayed: 9,
+          type: 'regular',
+          tiebreak: { method: 'coinToss', winnerEntryId: FAKE_AWAY_ENTRY_ID },
+        },
+      });
+
+      expect(summaryOfReport(report, FAKE_HOME_ENTRY_ID).coinTossWinnerEntryId).toBe(FAKE_AWAY_ENTRY_ID);
+    });
+
+    it('summarizes the form, with the winner only on a tie', () => {
+      expect(summaryOfValues(FILLED, SIDES)).toEqual({
+        homeRuns: 4,
+        awayRuns: 2,
+        innings: 7,
+        homeCount: 1,
+        awayCount: 1,
+      });
+      expect(
+        summaryOfValues({ ...FILLED, awayRuns: 4, winnerEntryId: FAKE_HOME_ENTRY_ID }, SIDES).coinTossWinnerEntryId,
+      ).toBe(FAKE_HOME_ENTRY_ID);
+    });
+
+    it('refuses to summarize a form without valid innings', () => {
+      expect(() => summaryOfValues({ ...FILLED, innings: '' }, SIDES)).toThrow();
+    });
+  });
+
+  describe('sameCaptureValues', () => {
+    it('sees the same draft whatever the order of the checked players and the spaces around texts', () => {
+      const reordered = {
+        ...FILLED,
+        innings: '7',
+        checked: Object.fromEntries(Object.entries(FILLED.checked).reverse()),
+      };
+
+      expect(sameCaptureValues(FILLED, reordered)).toBe(true);
+    });
+
+    it.each([
+      ['the runs', { ...FILLED, homeRuns: 5 }],
+      ['the innings', { ...FILLED, innings: '8' }],
+      ['a player', toggleParticipant(FILLED, HOME_ROSTER_IDS[1], FAKE_HOME_ENTRY_ID, true)],
+      ['a sheet number', changeSheetNumber(FILLED, AWAY_ROSTER_IDS[0], '12')],
+    ])('sees a change of %s', (_case, changed) => {
+      expect(sameCaptureValues(FILLED, changed)).toBe(false);
+    });
+
+    it('sees a change of the coin-toss winner only on a tie', () => {
+      const tied = { ...FILLED, awayRuns: 4, winnerEntryId: FAKE_HOME_ENTRY_ID };
+
+      expect(sameCaptureValues(tied, { ...tied, winnerEntryId: FAKE_AWAY_ENTRY_ID })).toBe(false);
+      expect(sameCaptureValues(FILLED, { ...FILLED, winnerEntryId: FAKE_AWAY_ENTRY_ID })).toBe(true);
+    });
   });
 });

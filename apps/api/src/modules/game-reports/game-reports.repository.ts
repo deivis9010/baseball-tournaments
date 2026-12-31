@@ -8,6 +8,7 @@ import type {
   GameReportDraftOwner,
   GameReportParticipantRecord,
   GameReportRecord,
+  GameReportSubmission,
 } from './game-reports.types';
 import {
   GameReport,
@@ -101,6 +102,43 @@ export class GameReportsRepository {
       .exec();
     return updated === null ? null : toGameReportRecord(updated);
   }
+
+  /**
+   * Turns the game's draft into the submitted version `submission.version` (with who and when, and the
+   * winner on the result), adding one to its revision, only when the draft is still at `revision`;
+   * otherwise it writes nothing and returns `null`. No draft remains. A version number already taken →
+   * `DuplicateKeyError` (the unique `{leagueId, gameId, version}` index).
+   */
+  async submitDraft(
+    leagueId: string,
+    gameId: string,
+    revision: number,
+    submission: GameReportSubmission,
+    session?: ClientSession,
+  ): Promise<GameReportRecord | null> {
+    try {
+      const updated = await this.reportModel
+        .findOneAndUpdate(
+          { leagueId, gameId, status: GAME_REPORT_STATUSES.DRAFT, revision },
+          {
+            $set: {
+              status: GAME_REPORT_STATUSES.SUBMITTED,
+              version: submission.version,
+              submittedBy: new Types.ObjectId(submission.submittedBy),
+              submittedAt: submission.submittedAt,
+              'result.winnerEntryId': new Types.ObjectId(submission.winnerEntryId),
+            },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: 'after', runValidators: true, session: session ?? null },
+        )
+        .lean<GameReportStored>()
+        .exec();
+      return updated === null ? null : toGameReportRecord(updated);
+    } catch (error) {
+      throw toDuplicateKeyError(error);
+    }
+  }
 }
 
 /** The plain shape written for `result` (the schema class describes it; this is the value). */
@@ -182,6 +220,7 @@ function toGameReportRecord(stored: GameReportStored): GameReportRecord {
       ...(participant.sheetNumber === undefined ? {} : { sheetNumber: participant.sheetNumber }),
     })),
     ...(stored.submittedBy === undefined ? {} : { submittedBy: stored.submittedBy.toHexString() }),
+    ...(stored.submittedAt === undefined ? {} : { submittedAt: stored.submittedAt }),
     ...(stored.reviewComment === undefined ? {} : { reviewComment: stored.reviewComment }),
     revision: stored.revision,
     createdAt: stored.createdAt,

@@ -1,5 +1,7 @@
 import {
   canTransition,
+  GAME_RESULT_CHANGE_REASONS,
+  GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
@@ -541,6 +543,45 @@ export class GamesService {
     const found = await this.repository.findById(leagueId, tournamentId, id, session);
     if (found === null) throw gameNotFound();
     return found;
+  }
+
+  /**
+   * For the result capture, inside its transaction (it has locked the tournament and checked the game, its
+   * scorer and its revision): moves `game` to `submitted` along `GAME_RESULT_TRANSITIONS` (another status →
+   * 409 GAME_NOT_CAPTURABLE), with one `status` history item whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.SUBMITTED` (the web translates it; `actorId` is the scorer, never returned),
+   * and the next revision, so a screen that still has the old one (an edit, a status change) gets 409
+   * GAME_REVISION_CONFLICT instead of overwriting it. Only when the game is still at `game.revision`,
+   * otherwise 409 GAME_REVISION_CONFLICT. Not audited here: the capture records `gameReport.submitted`.
+   */
+  async markResultSubmitted(game: GameRecord, actorId: string, session: ClientSession): Promise<GameRecord> {
+    if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, GAME_STATUSES.SUBMITTED)) {
+      throw new AppError(BASEBALL_ERRORS.GAME_NOT_CAPTURABLE, HttpStatus.CONFLICT);
+    }
+    const history = toGameChangeRecords(
+      [statusDraft(game.status, GAME_STATUSES.SUBMITTED)],
+      this.clock.now(),
+      actorId,
+      GAME_RESULT_CHANGE_REASONS.SUBMITTED,
+    );
+    const write: GameUpdateData = {
+      startsAt: game.startsAt,
+      venueId: game.venueId,
+      homeEntryId: game.homeEntryId,
+      awayEntryId: game.awayEntryId,
+      status: GAME_STATUSES.SUBMITTED,
+    };
+    const updated = await this.repository.update(
+      game.leagueId,
+      game.tournamentId,
+      game.id,
+      game.revision,
+      write,
+      history,
+      session,
+    );
+    if (updated === null) throw revisionConflict();
+    return updated;
   }
 
   private async viewOne(leagueId: string, tournamentId: string, game: GameRecord): Promise<GameView> {

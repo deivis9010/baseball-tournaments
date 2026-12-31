@@ -198,3 +198,65 @@ export function pickerPlayersOf(
     ...stale.map(({ rosterEntryId, number, player }) => ({ rosterEntryId, number, player, stale: true })),
   ];
 }
+
+/** What a summary of a result shows: the runs, the innings, the coin-toss winner on a tie, the players per team. */
+export interface ReportSummaryValues {
+  readonly homeRuns: number;
+  readonly awayRuns: number;
+  readonly innings: number;
+  /** The team entry that won the coin toss; absent when the runs differ. */
+  readonly coinTossWinnerEntryId?: string;
+  readonly homeCount: number;
+  readonly awayCount: number;
+}
+
+/** The summary of a saved report (`homeEntryId`: the home side, to count its players). */
+export function summaryOfReport(report: GameReportResponse, homeEntryId: string): ReportSummaryValues {
+  const { result, participants } = report;
+  const homeCount = participants.filter(({ teamEntryId }) => teamEntryId === homeEntryId).length;
+  return {
+    homeRuns: result.homeRuns,
+    awayRuns: result.awayRuns,
+    innings: result.inningsPlayed,
+    ...(result.tiebreak === undefined ? {} : { coinTossWinnerEntryId: result.tiebreak.winnerEntryId }),
+    homeCount,
+    awayCount: participants.length - homeCount,
+  };
+}
+
+/** The summary of the form as it was saved (call it only without problems). */
+export function summaryOfValues(values: CaptureFormValues, sides: CaptureSides): ReportSummaryValues {
+  const innings = inningsOf(values.innings);
+  if (innings === null) {
+    throw new Error('summaryOfValues needs a valid number of innings');
+  }
+  const checked = Object.values(values.checked);
+  const homeCount = checked.filter(({ teamEntryId }) => teamEntryId === sides.homeEntryId).length;
+  return {
+    homeRuns: values.homeRuns,
+    awayRuns: values.awayRuns,
+    innings,
+    ...(isTied(values) ? { coinTossWinnerEntryId: values.winnerEntryId } : {}),
+    homeCount,
+    awayCount: checked.length - homeCount,
+  };
+}
+
+/**
+ * Whether two states of the form send the same draft: the same score, innings text, winner on a tie, and the same players with the same trimmed sheet numbers, in any order.
+ */
+export function sameCaptureValues(a: CaptureFormValues, b: CaptureFormValues): boolean {
+  const players = (values: CaptureFormValues): string =>
+    JSON.stringify(
+      Object.entries(values.checked)
+        .map(([rosterEntryId, { teamEntryId, sheetNumber }]) => [rosterEntryId, teamEntryId, sheetNumber.trim()])
+        .sort(([left = ''], [right = '']) => left.localeCompare(right)),
+    );
+  return (
+    a.homeRuns === b.homeRuns &&
+    a.awayRuns === b.awayRuns &&
+    a.innings.trim() === b.innings.trim() &&
+    (!isTied(a) || a.winnerEntryId === b.winnerEntryId) &&
+    players(a) === players(b)
+  );
+}

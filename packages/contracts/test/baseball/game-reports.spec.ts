@@ -12,6 +12,9 @@ import {
   type GameReportPlayer,
   type GameReportRosterResponse,
   type SaveGameReportDraftRequest,
+  type SubmitGameReportRequest,
+  type SubmitGameReportResponse,
+  GAME_RESULT_CHANGE_REASONS,
   type GameReportResponse,
   type GameReportStatus,
   type GameResult,
@@ -100,5 +103,30 @@ describe('capture limits', () => {
     expect(GAME_REPORT_LIMITS.runs).toEqual({ min: 0, max: 99 });
     expect(GAME_REPORT_LIMITS.innings).toEqual({ min: 1, max: 20 });
     expect(GAME_CAPTURE_RESULT_TYPES).toEqual(['regular']);
+  });
+});
+
+describe('SubmitGameReportRequest', () => {
+  it('carries the revisions of the game and of the draft the scorer saw', () => {
+    const body: SubmitGameReportRequest = { gameRevision: 3, reportRevision: 2 };
+
+    expect(body).toEqual({ gameRevision: 3, reportRevision: 2 });
+  });
+});
+
+describe('SubmitGameReportResponse', () => {
+  it('returns the submitted version and the game status and revision', () => {
+    expectTypeOf<SubmitGameReportResponse['report']>().toEqualTypeOf<GameReportResponse>();
+    expectTypeOf<SubmitGameReportResponse['game']>().toEqualTypeOf<{
+      readonly status: (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
+      readonly revision: number;
+    }>();
+    expectTypeOf<GameReportResponse['submittedAt']>().toEqualTypeOf<string | undefined>();
+  });
+});
+
+describe('GAME_RESULT_CHANGE_REASONS', () => {
+  it('names the history reasons the result flow writes', () => {
+    expect(GAME_RESULT_CHANGE_REASONS).toEqual({ SUBMITTED: 'resultSubmitted' });
   });
 });

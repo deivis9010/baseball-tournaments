@@ -2,6 +2,7 @@ import {
   BASEBALL_ERROR_CODES,
   GAME_REPORT_STATUSES,
   GAME_RESULT_TYPES,
+  GAME_STATUSES,
   type GameReportParticipant,
   type GameReportPlayer,
   type GameReportResponse,
@@ -12,6 +13,8 @@ import {
   type GameResult,
   ROSTER_ENTRY_STATUSES,
   type SaveGameReportDraftRequest,
+  type SubmitGameReportRequest,
+  type SubmitGameReportResponse,
 } from '@baseball-tournaments/contracts/baseball';
 
 import { ApiError } from '../../../core/http/api-error';
@@ -80,7 +83,7 @@ export function isGameReportResponse(value: unknown): value is GameReportRespons
   if (!isRecord(value)) {
     return false;
   }
-  const { id, gameId, version, status, result, participants, reviewComment, revision, updatedAt } = value;
+  const { id, gameId, version, status, result, participants, reviewComment, revision, submittedAt, updatedAt } = value;
   return (
     isNonEmptyString(id) &&
     isNonEmptyString(gameId) &&
@@ -91,7 +94,21 @@ export function isGameReportResponse(value: unknown): value is GameReportRespons
     participants.every(isParticipant) &&
     (reviewComment === undefined || typeof reviewComment === 'string') &&
     isWholeNumber(revision) &&
+    (submittedAt === undefined || typeof submittedAt === 'string') &&
     typeof updatedAt === 'string'
+  );
+}
+
+const GAME_STATUS_VALUES: readonly unknown[] = Object.values(GAME_STATUSES);
+
+/** Narrows an untrusted value to a `SubmitGameReportResponse`. */
+export function isSubmitGameReportResponse(value: unknown): value is SubmitGameReportResponse {
+  return (
+    isRecord(value) &&
+    isGameReportResponse(value.report) &&
+    isRecord(value.game) &&
+    GAME_STATUS_VALUES.includes(value.game.status) &&
+    isWholeNumber(value.game.revision)
   );
 }
 
@@ -205,6 +222,27 @@ export async function saveGameReportDraft(
 ): Promise<GameReportResponse> {
   const response = await client.put(`${gamePath(leagueId, tournamentId, gameId)}/report`, { body });
   if (!isGameReportResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Sends the draft to the board's review (assigned scorer) with the revisions of the game and of the draft
+ * the screen showed; answers the submitted version and the game's new status and revision. Rejects with
+ * `403 FORBIDDEN`, `404 GAME_REPORT_NOT_FOUND`, `409 GAME_REVISION_CONFLICT`, `GAME_REPORT_REVISION_CONFLICT`,
+ * `GAME_NOT_CAPTURABLE`, `GAME_NOT_STARTED`, `GAME_TIEBREAK_NOT_ALLOWED`, `GAME_PARTICIPANT_INVALID` or
+ * `TOURNAMENT_CLOSED`, and the rules of a save again (the roster may have changed).
+ */
+export async function submitGameReport(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: SubmitGameReportRequest,
+): Promise<SubmitGameReportResponse> {
+  const response = await client.post(`${gamePath(leagueId, tournamentId, gameId)}/report/submission`, { body });
+  if (!isSubmitGameReportResponse(response)) {
     throw unexpectedResponse();
   }
   return response;

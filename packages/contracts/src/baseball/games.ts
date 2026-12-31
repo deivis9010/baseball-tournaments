@@ -195,6 +195,16 @@ export const GAME_CHANGE_FIELDS = {
 export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHANGE_FIELDS];
 
 /**
+ * The `reason` of the history items the result flow writes (not typed by a person): a stable code the web
+ * translates. Stored, so a value is never renamed.
+ */
+export const GAME_RESULT_CHANGE_REASONS = {
+  SUBMITTED: 'resultSubmitted',
+} as const;
+
+export type GameResultChangeReason = (typeof GAME_RESULT_CHANGE_REASONS)[keyof typeof GAME_RESULT_CHANGE_REASONS];
+
+/**
  * One change of one field of a game. `from` and `to` are the previous and the new value: an ISO 8601
  * instant in UTC for `startsAt`, a `GameStatus` for `status`, an id for the others. All the items of one request share `at` and
  * `reason`. Who made the change is stored but never returned.

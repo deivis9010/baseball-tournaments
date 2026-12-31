@@ -49,6 +49,24 @@ export const gameCaptureEs = {
   saving: 'Guardando…',
   saved: 'Borrador guardado a las {time}.',
   problems: 'Revisa los campos marcados antes de guardar.',
+  submit: {
+    button: 'Enviar a revisión',
+    needsSave: 'Guarda el borrador antes de enviarlo a revisión.',
+    title: '¿Enviar a revisión?',
+    score: 'Marcador: {away} {awayRuns}, {home} {homeRuns}',
+    innings: 'Entradas jugadas: {innings}',
+    coinToss: 'Ganó el volado: {team}',
+    players: 'Jugadores: {home} {homeCount}, {away} {awayCount}',
+    final: 'Una vez enviado no podrás cambiarlo: la directiva lo revisará y lo publicará o te lo devolverá.',
+    confirm: 'Sí, enviar',
+    sending: 'Enviando…',
+    back: 'Volver',
+    close: 'Cerrar',
+  },
+  submitted: {
+    at: 'Enviado a revisión el {date}, {time}.',
+    help: 'La directiva lo revisará. Si te lo devuelve, podrás corregirlo desde Mis partidos.',
+  },
 };
 
 export type GameCaptureMessages = typeof gameCaptureEs;

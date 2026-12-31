@@ -108,3 +108,14 @@ export function findIneligibleParticipant(
   });
   return ineligible?.rosterEntryId ?? null;
 }
+
+/**
+ * The team that won a result that passed `findReportRuleViolation`: the side with more runs, or the
+ * coin-toss winner on a tie. A tie without a tiebreak never gets here (the rules refuse it first).
+ */
+export function winnerOf(result: GameResultInput, sides: ReportSides): string {
+  if (result.homeRuns > result.awayRuns) return sides.homeEntryId;
+  if (result.awayRuns > result.homeRuns) return sides.awayEntryId;
+  if (result.tiebreak === undefined) throw new Error('A tied result without a tiebreak has no winner');
+  return result.tiebreak.winnerEntryId;
+}

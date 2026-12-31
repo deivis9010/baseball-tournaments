@@ -111,7 +111,8 @@ export class GameReportParticipantFields {
  * game whoever the assigned scorer is (a scorer named later inherits it), and it gets the next version
  * number only when it is submitted. Submitted versions are numbered 1, 2... per game. `source` (`manual`)
  * and `level` (`quick`) only grow. `revision` starts at 1 and grows with every save, for optimistic
- * concurrency. `submittedBy` and `reviewComment` come with the review flow.
+ * concurrency. `submittedBy` (never returned) and `submittedAt` are set when the draft is submitted (it
+ * becomes version N, immutable); `reviewComment` comes with the review.
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -147,6 +148,9 @@ export class GameReport {
 
   @Prop({ type: SchemaTypes.ObjectId, default: undefined })
   submittedBy?: Types.ObjectId;
+
+  @Prop({ type: Date, default: undefined })
+  submittedAt?: Date;
 
   @Prop({ type: String, default: undefined })
   reviewComment?: string;

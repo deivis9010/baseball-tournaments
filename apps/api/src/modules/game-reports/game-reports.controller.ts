@@ -1,9 +1,10 @@
 import {
   type GameReportResponse,
   type GameReportRosterResponse,
+  type SubmitGameReportResponse,
   LEAGUE_ROLES,
 } from '@baseball-tournaments/contracts/baseball';
-import { Body, Controller, Get, Header, Param, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -19,14 +20,18 @@ import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
 import { OrganizationMember, OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
+import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
 import { isOrganizationAdmin } from '../../core/organizations/organization-access';
 import { OrganizationRoles as OrganizationRoleRegistry } from '../../core/organizations/organization-roles';
 import {
   GameReportResponseDto,
   GameReportRosterResponseDto,
+  SubmitGameReportResponseDto,
   toGameReportResponse,
+  toSubmitGameReportResponse,
 } from './dto/game-report-response.dto';
 import { SaveGameReportDraftDto, toSaveGameReportDraftInput } from './dto/save-game-report-draft.dto';
+import { SubmitGameReportDto, toSubmitGameReportInput } from './dto/submit-game-report.dto';
 import type { GameReportCaller } from './game-reports.types';
 import { GameReportsService } from './game-reports.service';
 
@@ -48,8 +53,8 @@ const READ_FORBIDDEN =
  * same test as `@OrganizationAdmin()`: an admin role here or a super admin), which decides who reads and
  * what is hidden. Every answer is personal (`Cache-Control: no-store`).
  *
- * The scorer saves the draft (`@OrganizationRoles(scorer)`; the service also requires the game's
- * assigned scorer). The board and the assigned scorer read it and the roster to capture from
+ * The scorer saves the draft and submits it to review (`@OrganizationRoles(scorer)`; the service also
+ * requires the game's assigned scorer). The board and the assigned scorer read it and the roster to capture from
  * (`@OrganizationMember()`, narrowed by the service).
  */
 @ApiTags('game-reports')
@@ -113,6 +118,54 @@ export class GameReportsController {
       this.callerOf(user, organizationId),
     );
     return toGameReportResponse(saved);
+  }
+
+  @Post('submission')
+  @OrganizationRoles(LEAGUE_ROLES.SCORER)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    type: SubmitGameReportResponseDto,
+    description: 'The submitted version (immutable) and the game, now `submitted` at its next revision.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} Also an invalid body (both revisions are required integers). The draft breaks a ` +
+      'rule again: GAME_RESULT_TIED, GAME_PARTICIPANTS_INVALID.',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'FORBIDDEN: no scorer role in this organization, or not the scorer assigned to this game (or the role ' +
+      'was removed). PASSWORD_CHANGE_REQUIRED: change it first.',
+  })
+  @ApiNotFoundResponse({
+    description: `${NOT_FOUND} ORGANIZATION_NOT_FOUND. GAME_REPORT_NOT_FOUND: the game has no draft to submit.`,
+  })
+  @ApiConflictResponse({
+    description:
+      'TOURNAMENT_CLOSED: the tournament is finished or cancelled. GAME_REVISION_CONFLICT: the game changed ' +
+      'after `gameRevision`. GAME_NOT_CAPTURABLE: the game is not scheduled or returned (for example, already ' +
+      'submitted). GAME_NOT_STARTED: the league date of the game has not arrived. ' +
+      'GAME_REPORT_REVISION_CONFLICT: the draft changed after `reportRevision`. GAME_TIEBREAK_NOT_ALLOWED, ' +
+      'GAME_PARTICIPANT_INVALID (`details.rosterEntryId`): the tournament or the roster changed since the draft.',
+  })
+  async submit(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('gameId', ParseObjectIdPipe) gameId: string,
+    @Body() dto: SubmitGameReportDto,
+    @Req() req: AuthRequest,
+  ): Promise<SubmitGameReportResponse> {
+    const submitted = await this.reports.submit(
+      organizationId,
+      tournamentId,
+      gameId,
+      toSubmitGameReportInput(dto),
+      this.callerOf(user, organizationId),
+      auditContextOf(user, req),
+    );
+    return toSubmitGameReportResponse(submitted);
   }
 
   @Get()

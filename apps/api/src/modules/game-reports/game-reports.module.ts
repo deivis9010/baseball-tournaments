@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AuditLogModule } from '../../core/audit-log/audit-log.module';
 import { TransactionRunner } from '../../core/database/transaction-runner';
 import { GamesModule } from '../games/games.module';
 import { LeagueModule } from '../league/league.module';
@@ -14,11 +15,12 @@ import { GameReport, GameReportSchema } from './schemas/game-report.schema';
 /**
  * The result reports of the games (the scorer's capture). Imports `TournamentsModule`
  * (`lockOpenTournament`), `GamesModule` (the game), `RostersModule` (both sides' roster entries) and
- * `PlayersModule` (their names); none of them imports this one, so there is no module cycle.
+ * `PlayersModule` (their names), plus `AuditLogModule` for the submission; none of them imports this one, so there is no module cycle.
  */
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: GameReport.name, schema: GameReportSchema }]),
+    AuditLogModule,
     LeagueModule,
     TournamentsModule,
     GamesModule,

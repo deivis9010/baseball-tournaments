@@ -213,6 +213,70 @@ describe('GameReportsRepository (integration)', () => {
     expect(JSON.stringify(winningPlanOf(draftPlan))).toContain('leagueId_1_gameId_1"');
     expect(JSON.stringify(winningPlanOf(versionPlan))).toContain('leagueId_1_gameId_1_version_1');
   });
+
+  describe('submitDraft', () => {
+    const SCORER = new Types.ObjectId().toHexString();
+    const AT = new Date('2027-03-10T18:00:00.000Z');
+
+    function submission(version: number) {
+      return { version, submittedBy: SCORER, submittedAt: AT, winnerEntryId: HOME };
+    }
+
+    it('turns the draft into the version with who, when and the winner, and leaves no draft', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      const draft = await repository.createDraft(ownerOf(gameId), buildData());
+
+      const submitted = await repository.submitDraft(LEAGUE_A, gameId, draft.revision, submission(1));
+
+      expect(submitted).toMatchObject({
+        id: draft.id,
+        status: 'submitted',
+        version: 1,
+        submittedBy: SCORER,
+        submittedAt: AT,
+        revision: 2,
+        result: { homeRuns: 5, awayRuns: 3, winnerEntryId: HOME },
+        participants: draft.participants,
+      });
+      expect(await repository.findDraft(LEAGUE_A, gameId)).toBeNull();
+      expect(await repository.findLatestVersion(LEAGUE_A, gameId)).toMatchObject({ id: draft.id, version: 1 });
+    });
+
+    it('lets a game have a new draft next to its submitted versions, numbered after them', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+      await storeVersion(gameId, 2);
+      const draft = await repository.createDraft(ownerOf(gameId), buildData());
+
+      const submitted = await repository.submitDraft(LEAGUE_A, gameId, draft.revision, submission(3));
+
+      expect(submitted?.version).toBe(3);
+      expect(await reportModel.countDocuments({ gameId })).toBe(3);
+    });
+
+    it('writes nothing from a stale revision, for another league or without a draft', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      const draft = await repository.createDraft(ownerOf(gameId), buildData());
+
+      const stale = await repository.submitDraft(LEAGUE_A, gameId, draft.revision + 1, submission(1));
+      const otherLeague = await repository.submitDraft(LEAGUE_B, gameId, draft.revision, submission(1));
+      const noDraft = await repository.submitDraft(LEAGUE_A, new Types.ObjectId().toHexString(), 1, submission(1));
+
+      expect([stale, otherLeague, noDraft]).toEqual([null, null, null]);
+      expect(await repository.findDraft(LEAGUE_A, gameId)).toMatchObject({ status: 'draft', revision: 1 });
+    });
+
+    it('refuses a version number the game already has', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+      const draft = await repository.createDraft(ownerOf(gameId), buildData());
+
+      await expect(repository.submitDraft(LEAGUE_A, gameId, draft.revision, submission(1))).rejects.toBeInstanceOf(
+        DuplicateKeyError,
+      );
+      expect(await repository.findDraft(LEAGUE_A, gameId)).not.toBeNull();
+    });
+  });
 });
 
 /** The `winningPlan` of an `explain('queryPlanner')`, searched in its nested objects. */

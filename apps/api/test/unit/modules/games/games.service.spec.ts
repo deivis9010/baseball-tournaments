@@ -1750,4 +1750,66 @@ describe('GamesService', () => {
       expect(error).not.toBeInstanceOf(AppError);
     });
   });
+
+  describe('markResultSubmitted', () => {
+    const SESSION = Object.freeze({}) as unknown as ClientSession;
+
+    it.each(['scheduled', 'returned'] as const)(
+      'moves a %s game to submitted with a status history item and the next revision',
+      async (status) => {
+        const game = buildStoredGame({ status });
+
+        const updated = await service.markResultSubmitted(game, ACTOR_ID, SESSION);
+
+        expect(repository.update).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          game.id,
+          3,
+          {
+            startsAt: game.startsAt,
+            venueId: VENUE_ID,
+            homeEntryId: HOME_ID,
+            awayEntryId: AWAY_ID,
+            status: 'submitted',
+          },
+          [
+            {
+              field: 'status',
+              from: status,
+              to: 'submitted',
+              at: CHANGED_AT,
+              actorId: ACTOR_ID,
+              reason: 'resultSubmitted',
+            },
+          ],
+          SESSION,
+        );
+        expect(updated).toMatchObject({ status: 'submitted', revision: 4 });
+        expect(auditLog.record).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['postponed', 'cancelled', 'submitted', 'published'] as const)(
+      'refuses a %s game with 409 GAME_NOT_CAPTURABLE, writing nothing',
+      async (status) => {
+        const error = await service
+          .markResultSubmitted(buildStoredGame({ status }), ACTOR_ID, SESSION)
+          .catch((caught: unknown) => caught);
+
+        expect(error).toMatchObject({ code: 'GAME_NOT_CAPTURABLE', status: 409 });
+        expect(repository.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 409 GAME_REVISION_CONFLICT when the game changed in between', async () => {
+      repository.update.mockImplementation(() => track<GameRecord | null>('update', null));
+
+      const error = await service
+        .markResultSubmitted(buildStoredGame(), ACTOR_ID, SESSION)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT', status: 409 });
+    });
+  });
 });

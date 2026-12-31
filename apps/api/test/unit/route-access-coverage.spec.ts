@@ -218,6 +218,7 @@ describe('Route access coverage', () => {
         `${GamesController.name}.findById`,
         `${MyGamesController.name}.findPage`,
         `${GameReportsController.name}.saveDraft`,
+        `${GameReportsController.name}.submit`,
         `${GameReportsController.name}.findReport`,
         `${GameReportsController.name}.findRoster`,
       ]),

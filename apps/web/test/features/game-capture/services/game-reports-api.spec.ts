@@ -8,7 +8,9 @@ import {
   fetchGameReportRoster,
   isGameReportResponse,
   isGameReportRosterResponse,
+  isSubmitGameReportResponse,
   saveGameReportDraft,
+  submitGameReport,
 } from '../../../../src/features/game-capture/services/game-reports-api';
 import { buildGameReport, buildGameReportRoster, buildRosterPlayer } from '../../../builders/game-report-response';
 import { buildGame, FAKE_GAME_ID } from '../../../builders/game-response';
@@ -199,6 +201,42 @@ describe('game reports api', () => {
           participants: [],
         }),
       ).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+
+    it('submits the draft with POST and answers the version and the game', async () => {
+      const report = buildGameReport({ status: 'submitted', version: 1, submittedAt: '2027-03-10T18:00:00.000Z' });
+      const client = fakeClient(() => ({ report, game: { status: 'submitted', revision: 3 } }));
+      const body = { gameRevision: 2, reportRevision: 4 };
+
+      const submitted = await submitGameReport(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_GAME_ID, body);
+
+      expect(client.post).toHaveBeenCalledWith(`${GAME_PATH}/report/submission`, { body });
+      expect(submitted).toEqual({ report, game: { status: 'submitted', revision: 3 } });
+    });
+
+    it('rejects an unexpected answer to a submission', async () => {
+      const client = fakeClient(() => ({ report: buildGameReport() }));
+
+      await expect(
+        submitGameReport(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_GAME_ID, {
+          gameRevision: 1,
+          reportRevision: 1,
+        }),
+      ).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    });
+  });
+
+  describe('isSubmitGameReportResponse', () => {
+    it.each([
+      ['a game status that does not exist', { report: buildGameReport(), game: { status: 'done', revision: 2 } }],
+      ['a revision as text', { report: buildGameReport(), game: { status: 'submitted', revision: '2' } }],
+      [
+        'a submittedAt that is not text',
+        { report: { ...buildGameReport(), submittedAt: 5 }, game: { status: 'submitted', revision: 2 } },
+      ],
+      ['no game', { report: buildGameReport() }],
+    ])('refuses %s', (_case, value) => {
+      expect(isSubmitGameReportResponse(value)).toBe(false);
     });
   });
 });
