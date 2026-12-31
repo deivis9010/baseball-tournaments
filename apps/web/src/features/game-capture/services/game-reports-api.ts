@@ -47,6 +47,7 @@ function isPlayer(value: unknown): value is GameReportPlayer {
   );
 }
 
+/** Narrows an untrusted value to a `GameResult`. */
 function isResult(value: unknown): value is GameResult {
   if (!isRecord(value)) {
     return false;
@@ -63,7 +64,8 @@ function isResult(value: unknown): value is GameResult {
   );
 }
 
-function isParticipant(value: unknown): value is GameReportParticipant {
+/** Narrows an untrusted value to a participant of a report; shared with the review and the published game. */
+export function isGameReportParticipant(value: unknown): value is GameReportParticipant {
   if (!isRecord(value)) {
     return false;
   }
@@ -91,7 +93,7 @@ export function isGameReportResponse(value: unknown): value is GameReportRespons
     REPORT_STATUSES.includes(status) &&
     isResult(result) &&
     Array.isArray(participants) &&
-    participants.every(isParticipant) &&
+    participants.every(isGameReportParticipant) &&
     (reviewComment === undefined || typeof reviewComment === 'string') &&
     isWholeNumber(revision) &&
     (submittedAt === undefined || typeof submittedAt === 'string') &&

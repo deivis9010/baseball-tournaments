@@ -119,3 +119,25 @@ export function winnerOf(result: GameResultInput, sides: ReportSides): string {
   if (result.tiebreak === undefined) throw new Error('A tied result without a tiebreak has no winner');
   return result.tiebreak.winnerEntryId;
 }
+
+/**
+ * The roster entries (in the order sent) of the first player marked through more than one entry, or
+ * `null`. A player transferred between the two teams of the game may be on both rosters that day, but
+ * plays the game once: one appearance per player and game. Participants whose entry is not in `entries`
+ * are skipped (`findIneligibleParticipant` refuses them).
+ */
+export function findRepeatedPlayer(
+  participants: readonly GameParticipantInput[],
+  entries: readonly { readonly id: string; readonly playerId: string }[],
+): string[] | null {
+  const playerOf = new Map(entries.map((entry) => [entry.id, entry.playerId]));
+  const byPlayer = new Map<string, string[]>();
+  for (const { rosterEntryId } of participants) {
+    const playerId = playerOf.get(rosterEntryId);
+    if (playerId === undefined) continue;
+    const ids = byPlayer.get(playerId) ?? [];
+    ids.push(rosterEntryId);
+    byPlayer.set(playerId, ids);
+  }
+  return [...byPlayer.values()].find((ids) => ids.length > 1) ?? null;
+}

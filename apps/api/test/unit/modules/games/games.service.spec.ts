@@ -1812,4 +1812,75 @@ describe('GamesService', () => {
       expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT', status: 409 });
     });
   });
+
+  describe('markResultReturned and markResultPublished', () => {
+    const SESSION = Object.freeze({}) as unknown as ClientSession;
+    const RESULT = {
+      homeRuns: 5,
+      awayRuns: 3,
+      inningsPlayed: 7,
+      type: 'regular' as const,
+      winnerEntryId: HOME_ID,
+      reportId: '665f1c2e8a1b2c3d4e5f6c01',
+      version: 1,
+      publishedAt: CHANGED_AT,
+    };
+
+    it('moves a submitted game to returned with the resultReturned history item', async () => {
+      const game = buildStoredGame({ status: 'submitted' });
+
+      await service.markResultReturned(game, ACTOR_ID, SESSION);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        game.id,
+        3,
+        { startsAt: game.startsAt, venueId: VENUE_ID, homeEntryId: HOME_ID, awayEntryId: AWAY_ID, status: 'returned' },
+        [
+          {
+            field: 'status',
+            from: 'submitted',
+            to: 'returned',
+            at: CHANGED_AT,
+            actorId: ACTOR_ID,
+            reason: 'resultReturned',
+          },
+        ],
+        SESSION,
+      );
+    });
+
+    it('moves a submitted game to published with its result and the resultPublished history item', async () => {
+      const game = buildStoredGame({ status: 'submitted' });
+
+      await service.markResultPublished(game, RESULT, ACTOR_ID, SESSION);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        game.id,
+        3,
+        expect.objectContaining({ status: 'published', result: RESULT }),
+        [expect.objectContaining({ from: 'submitted', to: 'published', reason: 'resultPublished' })],
+        SESSION,
+      );
+    });
+
+    it.each(['scheduled', 'returned', 'published'] as const)(
+      'refuses to return or publish a %s game with 409 GAME_STATUS_TRANSITION_INVALID',
+      async (status) => {
+        const game = buildStoredGame({ status });
+
+        const returned = await service.markResultReturned(game, ACTOR_ID, SESSION).catch((caught: unknown) => caught);
+        const published = await service
+          .markResultPublished(game, RESULT, ACTOR_ID, SESSION)
+          .catch((caught: unknown) => caught);
+
+        expect(returned).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: 409 });
+        expect(published).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: 409 });
+        expect(repository.update).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

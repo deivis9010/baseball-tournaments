@@ -1,8 +1,8 @@
 # Status
 
-Updated: 2026-12-30. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
+Updated: 2026-12-31. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
 1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is merged
-(#43). B4 PR2 in progress: tasks 4 (draft capture) and 5 (submit to review) done.
+(#43). B4 PR2 in progress: tasks 4 (draft capture), 5 (submit to review) and 6 (board review) done.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -188,6 +188,14 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `submitted` with the next revision and a history item; audit `gameReport.submitted`. The rules of a save
   run again on the stored draft. The page confirms in a dialog and then shows the submission read-only.
   Browser steps in [manual testing](guides/manual-testing.md) 4.29.
+  Task 6 done: the board reviews a submitted result (D9) and returns it with a required comment
+  (`POST …/report/return`) or approves and publishes it (`POST …/report/approval`), each in one
+  transaction with the [review rules](domain/rules.md#result-review-board-d-built). Publishing writes
+  `games.result`, one `scoresheet` appearance per player (new collection `appearances`) and the audit
+  `game.published` (reason `selfApproved` when the approver submitted it). Every member sees the score;
+  `GET …/participants` shows who played to the board, the scorers and the managers of both teams. The
+  draft of a returned game shows the board's comment. Browser steps in
+  [manual testing](guides/manual-testing.md) 4.30.
 
 ## Pending (deferred on purpose)
 
@@ -207,7 +215,9 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 - **Production indexes for B4 PR2 (after it merges):** run `sync-indexes` for
   `gameReports {leagueId, gameId, version}` (unique, partial on `version` existing) and
   `gameReports {leagueId, gameId}` (unique, partial `status: draft`); without the second one two first saves at once could create two drafts.
-- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.29, phone view (360 px) and keyboard.
+  Task 6 adds `appearances {leagueId, gameId, playerId}` (unique); without it a duplicated appearance
+  would not be refused.
+- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.30, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
@@ -315,10 +325,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------------ |
-| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                                    |
-| B4        | Apply the PR1 index; PR2 tasks 6–8: return or approve with appearances, corrections (tasks 4–5, draft and submit, done). |
+| Milestone | Content                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------- |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                        |
+| B4        | Apply the PR1 index; PR2 tasks 7–8: corrections (tasks 4–6, draft, submit and review, done). |
 
 ## Open questions with the league
 

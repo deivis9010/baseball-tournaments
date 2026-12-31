@@ -52,7 +52,11 @@ export interface GameReportRecord {
   readonly participants: readonly GameReportParticipantRecord[];
   readonly submittedBy?: string;
   readonly submittedAt?: Date;
+  /** The board's comment when it returned this version (on a draft view: the comment of the version it corrects). */
   readonly reviewComment?: string;
+  /** Who approved this version (never returned) and when; set by the approval. */
+  readonly approvedBy?: string;
+  readonly approvedAt?: Date;
   readonly revision: number;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -87,7 +91,23 @@ export interface GameReportSubmission {
   readonly winnerEntryId: string;
 }
 
-/** What the submission returns: the version and the game as it was left. */
+/** A return as the service receives it: the revisions the screen showed and the trimmed comment (absent when empty). */
+export interface ReturnGameReportInput {
+  readonly gameRevision: number;
+  readonly reportRevision: number;
+  readonly comment?: string;
+}
+
+/** An approval as the service receives it: the revisions the screen showed. */
+export type ApproveGameReportInput = SubmitGameReportInput;
+
+/** What the repository writes when the board approves a version. */
+export interface GameReportApproval {
+  readonly approvedBy: string;
+  readonly approvedAt: Date;
+}
+
+/** What the submission, the return and the approval return: the version and the game as it was left. */
 export interface GameReportSubmissionView {
   readonly report: GameReportView;
   readonly game: { readonly status: GameRecord['status']; readonly revision: number };
@@ -98,6 +118,22 @@ export interface GameReportDraftOwner {
   readonly leagueId: string;
   readonly tournamentId: string;
   readonly gameId: string;
+}
+
+/**
+ * Who reads the participants of a published game: whether it is the board (or a super admin), whether it
+ * reads every team (the board, a super admin or a scorer of the league), and the teams it manages.
+ */
+export interface GameParticipantsCaller {
+  readonly isBoard: boolean;
+  readonly readsEveryTeam: boolean;
+  readonly managedTeamIds: readonly string[];
+}
+
+/** The participants of a published game, named (or hidden) for the caller. */
+export interface GameParticipantsView {
+  readonly gameId: string;
+  readonly participants: readonly GameReportParticipantView[];
 }
 
 /** Who reads or saves a report: the account and whether it is the league's board (or a super admin). */

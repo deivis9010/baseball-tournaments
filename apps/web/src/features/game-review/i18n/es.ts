@@ -1,0 +1,61 @@
+/** Spanish texts of the board's review of a result, merged into the app messages as the `gameReview` group. */
+export const gameReviewEs = {
+  title: 'Revisar resultado',
+  back: 'Volver a los partidos',
+  loading: 'Cargando el resultado…',
+  retry: 'Intentar de nuevo',
+  reload: 'Recargar',
+  reportChanged: 'Este resultado cambió mientras lo revisabas. Recarga para ver la versión actual.',
+  matchup: '{away} en {home}',
+  when: '{date}, {time} · {venue}',
+  home: 'Local',
+  away: 'Visitante',
+  submittedAt: 'El anotador lo envió el {date}, {time}.',
+  notInReview: {
+    published: 'Este resultado ya está publicado.',
+    returned: 'Este resultado ya se devolvió al anotador: lo revisarás cuando lo envíe de nuevo.',
+    other: 'Este partido no tiene un resultado esperando revisión.',
+  },
+  players: {
+    legend: '{side}: {team}',
+    count: 'Jugaron {count}.',
+    player: '#{number} {name}',
+    hiddenPlayer: 'Jugador de la liga (pendiente de aprobación)',
+    sheetNumber: 'En la hoja: {sheetNumber}',
+    empty: 'Sin jugadores.',
+  },
+  warnings: {
+    title: 'Avisos',
+    help: 'Solo informan: puedes aprobar igual o devolverlo para que el anotador lo corrija.',
+    proposed: '#{number} {name}: todavía no está aprobado en la nómina.',
+    sheetNumber: '#{number} {name}: en la hoja aparece con el número {sheetNumber}.',
+    notOnRoster: '#{number} {name}: ya no puede jugar este partido según la nómina; al aprobar se rechazará.',
+  },
+  actions: {
+    approve: 'Aprobar y publicar',
+    return: 'Devolver al anotador',
+  },
+  approve: {
+    title: '¿Aprobar y publicar el resultado?',
+    final: 'Al publicarlo lo verá toda la liga y cada jugador sumará una aparición.',
+    confirm: 'Sí, aprobar y publicar',
+    sending: 'Publicando…',
+    done: 'Publicaste el resultado: {score}.',
+  },
+  return: {
+    title: 'Devolver al anotador',
+    explain: 'El anotador verá tu comentario, corregirá el resultado y lo enviará de nuevo.',
+    comment: 'Comentario para el anotador',
+    commentHelp: 'Obligatorio, hasta {max} caracteres. Solo lo leen la directiva y el anotador del partido.',
+    commentRequired: 'Escribe qué debe corregir el anotador.',
+    commentTooLong: 'El comentario puede tener hasta {max} caracteres.',
+    confirm: 'Devolver',
+    sending: 'Devolviendo…',
+    done: 'Devolviste el resultado al anotador. Lo verá en Mis partidos.',
+  },
+  dismiss: 'Volver',
+  close: 'Cerrar',
+  toGames: 'Ver los partidos del torneo',
+};
+
+export type GameReviewMessages = typeof gameReviewEs;

@@ -1,5 +1,6 @@
 import {
   type GameReportResponse,
+  type GameReportReviewResponse,
   type GameReportRosterResponse,
   type SubmitGameReportResponse,
   LEAGUE_ROLES,
@@ -18,18 +19,30 @@ import {
 } from '@nestjs/swagger';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-object-id.pipe';
 import type { AuthenticatedUser } from '../../core/auth/authenticated-user';
-import { OrganizationMember, OrganizationRoles } from '../../core/auth/decorators/access-policy.decorators';
+import {
+  OrganizationAdmin,
+  OrganizationMember,
+  OrganizationRoles,
+} from '../../core/auth/decorators/access-policy.decorators';
 import { CurrentOrganizationId, CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { type AuthRequest, auditContextOf } from '../../core/auth/request-context';
 import { isOrganizationAdmin } from '../../core/organizations/organization-access';
 import { OrganizationRoles as OrganizationRoleRegistry } from '../../core/organizations/organization-roles';
 import {
   GameReportResponseDto,
+  GameReportReviewResponseDto,
   GameReportRosterResponseDto,
   SubmitGameReportResponseDto,
   toGameReportResponse,
+  toGameReportReviewResponse,
   toSubmitGameReportResponse,
 } from './dto/game-report-response.dto';
+import {
+  ApproveGameReportDto,
+  ReturnGameReportDto,
+  toApproveGameReportInput,
+  toReturnGameReportInput,
+} from './dto/review-game-report.dto';
 import { SaveGameReportDraftDto, toSaveGameReportDraftInput } from './dto/save-game-report-draft.dto';
 import { SubmitGameReportDto, toSubmitGameReportInput } from './dto/submit-game-report.dto';
 import type { GameReportCaller } from './game-reports.types';
@@ -45,6 +58,12 @@ const NOT_FOUND =
 const READ_FORBIDDEN =
   'FORBIDDEN: not a member of this organization, or neither the board nor the assigned scorer (with an ' +
   'active scorer role). PASSWORD_CHANGE_REQUIRED: change it first.';
+const REVIEW_FORBIDDEN =
+  'FORBIDDEN: not the board of this organization (nor a super admin). PASSWORD_CHANGE_REQUIRED: change it first.';
+const REVIEW_CONFLICT =
+  'TOURNAMENT_CLOSED: the tournament is finished or cancelled. GAME_REVISION_CONFLICT: the game changed after ' +
+  '`gameRevision`. GAME_STATUS_TRANSITION_INVALID: the game is not `submitted`. GAME_REPORT_REVISION_CONFLICT: ' +
+  'the version changed after `reportRevision`.';
 
 /**
  * The result report of a game under
@@ -54,7 +73,8 @@ const READ_FORBIDDEN =
  * what is hidden. Every answer is personal (`Cache-Control: no-store`).
  *
  * The scorer saves the draft and submits it to review (`@OrganizationRoles(scorer)`; the service also
- * requires the game's assigned scorer). The board and the assigned scorer read it and the roster to capture from
+ * requires the game's assigned scorer). The board returns the submitted version or approves and publishes
+ * it (`@OrganizationAdmin()`). The board and the assigned scorer read it and the roster to capture from
  * (`@OrganizationMember()`, narrowed by the service).
  */
 @ApiTags('game-reports')
@@ -166,6 +186,80 @@ export class GameReportsController {
       auditContextOf(user, req),
     );
     return toSubmitGameReportResponse(submitted);
+  }
+
+  @Post('return')
+  @OrganizationAdmin()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    type: GameReportReviewResponseDto,
+    description: 'The version, now `returned` with the comment, and the game, `returned` at its next revision.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} Also an invalid body (both revisions are required integers, the comment at most 500 ` +
+      'characters). GAME_REASON_REQUIRED: no comment (or only spaces).',
+  })
+  @ApiForbiddenResponse({ description: REVIEW_FORBIDDEN })
+  @ApiNotFoundResponse({ description: `${NOT_FOUND} ORGANIZATION_NOT_FOUND.` })
+  @ApiConflictResponse({ description: REVIEW_CONFLICT })
+  async returnReport(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('gameId', ParseObjectIdPipe) gameId: string,
+    @Body() dto: ReturnGameReportDto,
+    @Req() req: AuthRequest,
+  ): Promise<GameReportReviewResponse> {
+    const returned = await this.reports.returnReport(
+      organizationId,
+      tournamentId,
+      gameId,
+      toReturnGameReportInput(dto),
+      this.callerOf(user, organizationId),
+      auditContextOf(user, req),
+    );
+    return toGameReportReviewResponse(returned);
+  }
+
+  @Post('approval')
+  @OrganizationAdmin()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    type: GameReportReviewResponseDto,
+    description: 'The version, now `approved`, and the game, `published` with its result at its next revision.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} Also an invalid body (both revisions are required integers). The version breaks a ` +
+      'rule again: GAME_RESULT_TIED, GAME_PARTICIPANTS_INVALID.',
+  })
+  @ApiForbiddenResponse({ description: REVIEW_FORBIDDEN })
+  @ApiNotFoundResponse({ description: `${NOT_FOUND} ORGANIZATION_NOT_FOUND.` })
+  @ApiConflictResponse({
+    description:
+      `${REVIEW_CONFLICT} GAME_TIEBREAK_NOT_ALLOWED, GAME_PARTICIPANT_INVALID (\`details.rosterEntryId\`): the ` +
+      'tournament or the roster changed since the submission.',
+  })
+  async approve(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('gameId', ParseObjectIdPipe) gameId: string,
+    @Body() dto: ApproveGameReportDto,
+    @Req() req: AuthRequest,
+  ): Promise<GameReportReviewResponse> {
+    const approved = await this.reports.approve(
+      organizationId,
+      tournamentId,
+      gameId,
+      toApproveGameReportInput(dto),
+      this.callerOf(user, organizationId),
+      auditContextOf(user, req),
+    );
+    return toGameReportReviewResponse(approved);
   }
 
   @Get()

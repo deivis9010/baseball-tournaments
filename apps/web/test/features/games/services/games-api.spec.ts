@@ -8,6 +8,7 @@ import {
   createGame,
   fetchAllGames,
   isGameResponse,
+  isPublishedGameResult,
   updateGame,
 } from '../../../../src/features/games/services/games-api';
 import { buildGame } from '../../../builders/game-response';
@@ -36,6 +37,41 @@ function page(items: unknown[], total = items.length, pageNumber = 1) {
 }
 
 describe('games api', () => {
+  describe('isPublishedGameResult', () => {
+    const RESULT = { homeRuns: 5, awayRuns: 3, inningsPlayed: 7, type: 'regular', winnerEntryId: 'entry-1' };
+
+    it('accepts a published result, with or without a coin toss', () => {
+      const tie: unknown = {
+        ...RESULT,
+        awayRuns: 5,
+        tiebreak: { method: 'coinToss', winnerEntryId: 'entry-1' },
+      };
+
+      expect(isPublishedGameResult(RESULT)).toBe(true);
+      expect(isPublishedGameResult(tie)).toBe(true);
+    });
+
+    it.each([
+      null,
+      { ...RESULT, homeRuns: '5' },
+      { ...RESULT, inningsPlayed: 1.5 },
+      { ...RESULT, type: 'unknown' },
+      { ...RESULT, winnerEntryId: '' },
+      { ...RESULT, tiebreak: { method: 'other', winnerEntryId: 'entry-1' } },
+      { ...RESULT, tiebreak: { method: 'coinToss' } },
+    ])('rejects a malformed result %#', (value) => {
+      expect(isPublishedGameResult(value)).toBe(false);
+    });
+
+    it('lets a game carry its published result and rejects a malformed one', () => {
+      const published: unknown = { ...buildGame({ status: 'published' }), result: RESULT };
+      const malformed: unknown = { ...buildGame({ status: 'published' }), result: { homeRuns: 5 } };
+
+      expect(isGameResponse(published)).toBe(true);
+      expect(isGameResponse(malformed)).toBe(false);
+    });
+  });
+
   describe('isGameResponse', () => {
     it('accepts a game with its teams, venue and umpires with their names', () => {
       const game: unknown = buildGame();

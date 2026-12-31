@@ -3,6 +3,7 @@ import type { CoreMessages } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEn } from '../features/categories/i18n/en';
 import { gameCaptureEn } from '../features/game-capture/i18n/en';
+import { gameReviewEn } from '../features/game-review/i18n/en';
 import { gamesEn } from '../features/games/i18n/en';
 import { leagueRolesEn } from '../features/league-roles/i18n/en';
 import { leaguesEn } from '../features/leagues/i18n/en';
@@ -64,6 +65,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
   games: gamesEn,
   myGames: myGamesEn,
   gameCapture: gameCaptureEn,
+  gameReview: gameReviewEn,
   teamManagers: teamManagersEn,
   players: playersEn,
   rosters: rostersEn,
@@ -157,7 +159,8 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
     GAME_RESULT_TIED: 'The game cannot end tied: choose which team won the coin toss.',
     GAME_TIEBREAK_NOT_ALLOWED:
       'This tournament does not break ties with a coin toss: the game must go on in extra innings until there is a winner.',
-    GAME_PARTICIPANTS_INVALID: 'Check at least one player of each team and do not repeat any.',
+    GAME_PARTICIPANTS_INVALID:
+      'Check at least one player of each team and do not repeat any: a player who changed teams plays for only one.',
     GAME_PARTICIPANT_INVALID:
       'One of the checked players can no longer play this game for their team. Reload the roster and remove them.',
   },

@@ -60,13 +60,15 @@ export function isGameCapturable(status: GameStatus): boolean {
 /**
  * Limits of a captured result, shared by the API DTOs and the web form. Runs and innings are whole
  * numbers in these inclusive ranges; `sheetNumber` is free text (`23` or `23/7`) of at most this many
- * characters (code points, after trimming); `participants` is the most a request may send.
+ * characters (code points, after trimming); `participants` is the most a request may send;
+ * `reviewComment` is the board's comment when it returns a report (trimmed, required).
  */
 export const GAME_REPORT_LIMITS = {
   runs: { min: 0, max: 99 },
   innings: { min: 1, max: 20 },
   sheetNumber: { maxLength: 10 },
   participants: { maxItems: 100 },
+  reviewComment: { minLength: 1, maxLength: 500 },
 } as const;
 
 /** How a tie that the rules do not break on the field was decided, and the team entry that won it. */
@@ -136,7 +138,8 @@ export interface GameReportParticipant {
 /**
  * The report of a game as the API returns it: the draft, or else its latest version. `version` is absent
  * on a draft and grows with every submission; `reviewComment` is the board's comment when it returned the
- * report; `revision` grows with every save, for optimistic concurrency like a game's. `submittedAt` is
+ * report (on the draft of a returned game, the comment of the version it corrects, so the scorer keeps
+ * seeing it after saving); `revision` grows with every save, for optimistic concurrency like a game's. `submittedAt` is
  * set on a submitted version (when the scorer sent it to review). `updatedAt` and `submittedAt` are ISO
  * 8601 instants in UTC.
  */
@@ -198,4 +201,52 @@ export interface GameReportRosterResponse {
 /** `details` of `409 GAME_PARTICIPANT_INVALID`: the first roster entry that may not play for that side. */
 export interface GameParticipantInvalidDetails extends ErrorDetails {
   readonly rosterEntryId: string;
+}
+
+/**
+ * `details` of `400 GAME_PARTICIPANTS_INVALID` when one player is marked twice (a player transferred
+ * between the two teams of the game is on both rosters that day): the roster entries of that player, in
+ * the order sent. Absent for the other causes of the code.
+ */
+export interface GameParticipantsInvalidDetails extends ErrorDetails {
+  readonly rosterEntryIds: readonly string[];
+}
+
+/**
+ * Body of `POST …/games/:gameId/report/return` (board): sends the submitted version back to the scorer
+ * with a comment (trimmed, `GAME_REPORT_LIMITS.reviewComment`; empty → `400 GAME_REASON_REQUIRED`). Both
+ * revisions are the ones the screen showed, as in a submission.
+ */
+export interface ReturnGameReportRequest {
+  readonly gameRevision: number;
+  readonly reportRevision: number;
+  readonly comment: string;
+}
+
+/**
+ * Body of `POST …/games/:gameId/report/approval` (board): approves the submitted version and publishes the
+ * game's result. Both revisions are the ones the screen showed.
+ */
+export interface ApproveGameReportRequest {
+  readonly gameRevision: number;
+  readonly reportRevision: number;
+}
+
+/**
+ * Answer of a return or an approval: the version as it was left (`returned` with its `reviewComment`, or
+ * `approved`) and the game's new status (`returned` or `published`) and revision.
+ */
+export interface GameReportReviewResponse {
+  readonly report: GameReportResponse;
+  readonly game: { readonly status: GameStatus; readonly revision: number };
+}
+
+/**
+ * `GET …/games/:gameId/participants`: who played a published game, from its approved version, for the
+ * board, the scorers of the league and the managers of the two teams. A player linked by CURP and not
+ * approved yet is `null` for anyone but the board, as on the roster.
+ */
+export interface GameParticipantsResponse {
+  readonly gameId: string;
+  readonly participants: readonly GameReportParticipant[];
 }

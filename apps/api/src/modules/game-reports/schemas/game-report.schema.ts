@@ -112,7 +112,9 @@ export class GameReportParticipantFields {
  * number only when it is submitted. Submitted versions are numbered 1, 2... per game. `source` (`manual`)
  * and `level` (`quick`) only grow. `revision` starts at 1 and grows with every save, for optimistic
  * concurrency. `submittedBy` (never returned) and `submittedAt` are set when the draft is submitted (it
- * becomes version N, immutable); `reviewComment` comes with the review.
+ * becomes version N, immutable). The board's review then sets, on that version, either `status: returned`
+ * with `reviewComment` (1–500 characters, trimmed) or `status: approved` with `approvedBy` (never
+ * returned) and `approvedAt`; each adds one to `revision`.
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -152,8 +154,22 @@ export class GameReport {
   @Prop({ type: Date, default: undefined })
   submittedAt?: Date;
 
-  @Prop({ type: String, default: undefined })
+  @Prop({
+    type: String,
+    trim: true,
+    default: undefined,
+    validate: textLengthValidators({
+      min: GAME_REPORT_LIMITS.reviewComment.minLength,
+      max: GAME_REPORT_LIMITS.reviewComment.maxLength,
+    }),
+  })
   reviewComment?: string;
+
+  @Prop({ type: SchemaTypes.ObjectId, default: undefined })
+  approvedBy?: Types.ObjectId;
+
+  @Prop({ type: Date, default: undefined })
+  approvedAt?: Date;
 
   @Prop({ type: Number, required: true, default: FIRST_GAME_REPORT_REVISION, min: FIRST_GAME_REPORT_REVISION })
   revision!: number;

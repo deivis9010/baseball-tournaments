@@ -1,0 +1,61 @@
+import type { GameReviewMessages } from './es';
+
+/** English texts of the board's review. Typed against the Spanish shape: a missing key fails typecheck. */
+export const gameReviewEn: GameReviewMessages = {
+  title: 'Review result',
+  back: 'Back to the games',
+  loading: 'Loading the result…',
+  retry: 'Try again',
+  reload: 'Reload',
+  reportChanged: 'This result changed while you were reviewing it. Reload to see the current version.',
+  matchup: '{away} at {home}',
+  when: '{date}, {time} · {venue}',
+  home: 'Home',
+  away: 'Away',
+  submittedAt: 'The scorer submitted it on {date}, {time}.',
+  notInReview: {
+    published: 'This result is already published.',
+    returned: 'This result was sent back to the scorer: you will review it when they submit it again.',
+    other: 'This game has no result waiting for review.',
+  },
+  players: {
+    legend: '{side}: {team}',
+    count: '{count} played.',
+    player: '#{number} {name}',
+    hiddenPlayer: 'League player (pending approval)',
+    sheetNumber: 'On the sheet: {sheetNumber}',
+    empty: 'No players.',
+  },
+  warnings: {
+    title: 'Warnings',
+    help: 'For information only: you may still approve it, or send it back for the scorer to fix.',
+    proposed: '#{number} {name}: not approved on the roster yet.',
+    sheetNumber: '#{number} {name}: written on the sheet as number {sheetNumber}.',
+    notOnRoster: '#{number} {name}: the roster no longer lets them play this game; approving will be refused.',
+  },
+  actions: {
+    approve: 'Approve and publish',
+    return: 'Send back to the scorer',
+  },
+  approve: {
+    title: 'Approve and publish the result?',
+    final: 'Once published the whole league sees it and every player gets an appearance.',
+    confirm: 'Yes, approve and publish',
+    sending: 'Publishing…',
+    done: 'You published the result: {score}.',
+  },
+  return: {
+    title: 'Send back to the scorer',
+    explain: 'The scorer will read your comment, fix the result and submit it again.',
+    comment: 'Comment for the scorer',
+    commentHelp: 'Required, up to {max} characters. Only the board and the game’s scorer read it.',
+    commentRequired: 'Write what the scorer must fix.',
+    commentTooLong: 'The comment may have up to {max} characters.',
+    confirm: 'Send back',
+    sending: 'Sending back…',
+    done: 'You sent the result back to the scorer. They will see it in My games.',
+  },
+  dismiss: 'Back',
+  close: 'Close',
+  toGames: 'See the tournament games',
+};

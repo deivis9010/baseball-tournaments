@@ -1,7 +1,9 @@
 import {
+  GAME_RESULT_CHANGE_REASONS,
   GAME_STATUSES,
   type GameChange,
   type GameChangeField,
+  type GameResultChangeReason,
   type GameResponse,
   type GameStatus,
   leagueDateTimeOf,
@@ -157,4 +159,21 @@ export function groupGameChanges(history: readonly GameChange[]): GameChangeGrou
     }
   }
   return groups.reverse();
+}
+
+/**
+ * Text of each reason code the result flow writes in a game's history. A new code without a text fails
+ * typecheck (`satisfies`), so the history never shows a raw code of the app.
+ */
+export const GAME_RESULT_REASON_TEXTS = {
+  resultSubmitted: 'games.history.resultSubmitted',
+  resultReturned: 'games.history.resultReturned',
+  resultPublished: 'games.history.resultPublished',
+} as const satisfies Readonly<Record<GameResultChangeReason, TranslationKey>>;
+
+const RESULT_REASONS: readonly string[] = Object.values(GAME_RESULT_CHANGE_REASONS);
+
+/** Whether a history reason is a code of the result flow (and not a person's text). */
+export function isGameResultChangeReason(reason: string): reason is GameResultChangeReason {
+  return RESULT_REASONS.includes(reason);
 }

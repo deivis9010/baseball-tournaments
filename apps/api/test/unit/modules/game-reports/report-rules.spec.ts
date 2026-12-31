@@ -2,6 +2,7 @@ import type { GameParticipantInput, GameResultInput } from '@baseball-tournament
 import { describe, expect, it } from '@jest/globals';
 import {
   findIneligibleParticipant,
+  findRepeatedPlayer,
   findReportRuleViolation,
   mayPlayOn,
   type ParticipantRosterEntry,
@@ -115,6 +116,30 @@ describe('findIneligibleParticipant', () => {
     const participants = [participant(HOME, 'r1'), participant(HOME, 'r3'), participant(HOME, 'r9')];
 
     expect(findIneligibleParticipant(participants, ENTRIES, GAME_DATE)).toBe('r3');
+  });
+});
+
+describe('findRepeatedPlayer', () => {
+  // r1 (home) and r2 (away) are the same player, transferred between the two teams of the game.
+  const ENTRIES = [
+    { id: 'r1', playerId: 'p1' },
+    { id: 'r2', playerId: 'p1' },
+    { id: 'r3', playerId: 'p3' },
+    { id: 'r4', playerId: 'p4' },
+  ];
+
+  it('passes when every player is marked once', () => {
+    expect(findRepeatedPlayer([participant(HOME, 'r1'), participant(AWAY, 'r3')], ENTRIES)).toBeNull();
+  });
+
+  it('names the entries of a player marked on both sides, in the order sent', () => {
+    const participants = [participant(AWAY, 'r3'), participant(AWAY, 'r2'), participant(HOME, 'r1')];
+
+    expect(findRepeatedPlayer(participants, ENTRIES)).toEqual(['r2', 'r1']);
+  });
+
+  it('skips an entry it does not know', () => {
+    expect(findRepeatedPlayer([participant(HOME, 'r9'), participant(HOME, 'r9b')], ENTRIES)).toBeNull();
   });
 });
 

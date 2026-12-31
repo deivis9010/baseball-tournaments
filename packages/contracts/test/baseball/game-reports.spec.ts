@@ -8,6 +8,7 @@ import {
   GAME_STATUSES,
   isGameCapturable,
   type GameParticipantInput,
+  type GameParticipantsInvalidDetails,
   type GameReportParticipant,
   type GameReportPlayer,
   type GameReportRosterResponse,
@@ -20,6 +21,12 @@ import {
   type GameResult,
   type GameResultTiebreak,
   type GameResultType,
+  type ApproveGameReportRequest,
+  type GameParticipantsResponse,
+  type GameReportReviewResponse,
+  type GameResponse,
+  type PublishedGameResult,
+  type ReturnGameReportRequest,
 } from '../../src/baseball/index.js';
 
 describe('GAME_RESULT_TYPES', () => {
@@ -64,6 +71,7 @@ describe('game report shapes', () => {
   it('names a participant by entry, roster entry and number, with the player hidden as null', () => {
     expectTypeOf<GameReportParticipant['teamEntryId']>().toEqualTypeOf<string>();
     expectTypeOf<GameReportParticipant['rosterEntryId']>().toEqualTypeOf<string>();
+    expectTypeOf<GameParticipantsInvalidDetails['rosterEntryIds']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<GameReportParticipant['number']>().toEqualTypeOf<number>();
     expectTypeOf<GameReportParticipant['sheetNumber']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<GameReportParticipant['player']>().toEqualTypeOf<GameReportPlayer | null>();
@@ -102,6 +110,7 @@ describe('capture limits', () => {
   it('takes runs 0-99, innings 1-20 and only regular results from the scorer', () => {
     expect(GAME_REPORT_LIMITS.runs).toEqual({ min: 0, max: 99 });
     expect(GAME_REPORT_LIMITS.innings).toEqual({ min: 1, max: 20 });
+    expect(GAME_REPORT_LIMITS.reviewComment).toEqual({ minLength: 1, maxLength: 500 });
     expect(GAME_CAPTURE_RESULT_TYPES).toEqual(['regular']);
   });
 });
@@ -127,6 +136,31 @@ describe('SubmitGameReportResponse', () => {
 
 describe('GAME_RESULT_CHANGE_REASONS', () => {
   it('names the history reasons the result flow writes', () => {
-    expect(GAME_RESULT_CHANGE_REASONS).toEqual({ SUBMITTED: 'resultSubmitted' });
+    expect(GAME_RESULT_CHANGE_REASONS).toEqual({
+      SUBMITTED: 'resultSubmitted',
+      RETURNED: 'resultReturned',
+      PUBLISHED: 'resultPublished',
+    });
+  });
+});
+
+describe('review shapes', () => {
+  it('returns with the revisions the board saw and a comment, and approves with the revisions only', () => {
+    expectTypeOf<ReturnGameReportRequest>().toEqualTypeOf<{
+      readonly gameRevision: number;
+      readonly reportRevision: number;
+      readonly comment: string;
+    }>();
+    expectTypeOf<ApproveGameReportRequest>().toEqualTypeOf<{
+      readonly gameRevision: number;
+      readonly reportRevision: number;
+    }>();
+    expectTypeOf<GameReportReviewResponse['report']>().toEqualTypeOf<GameReportResponse>();
+  });
+
+  it('shows the published result on the game, with a winner always set', () => {
+    expectTypeOf<GameResponse['result']>().toEqualTypeOf<PublishedGameResult | undefined>();
+    expectTypeOf<PublishedGameResult['winnerEntryId']>().toEqualTypeOf<string>();
+    expectTypeOf<GameParticipantsResponse['participants']>().toEqualTypeOf<readonly GameReportParticipant[]>();
   });
 });

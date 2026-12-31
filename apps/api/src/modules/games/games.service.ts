@@ -5,6 +5,8 @@ import {
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
+  type GameResultChangeReason,
+  type GameStatus,
   LEAGUE_ROLES,
   type GameUmpireConflictDetails,
   isGameResultLocked,
@@ -57,6 +59,7 @@ import type {
   CreateGameInput,
   GameConflict,
   GameListFilter,
+  GamePublishedResultRecord,
   GameRecord,
   GameSchedule,
   GameScorerView,
@@ -558,18 +561,66 @@ export class GamesService {
     if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, GAME_STATUSES.SUBMITTED)) {
       throw new AppError(BASEBALL_ERRORS.GAME_NOT_CAPTURABLE, HttpStatus.CONFLICT);
     }
-    const history = toGameChangeRecords(
-      [statusDraft(game.status, GAME_STATUSES.SUBMITTED)],
-      this.clock.now(),
+    return this.moveResult(game, GAME_STATUSES.SUBMITTED, GAME_RESULT_CHANGE_REASONS.SUBMITTED, actorId, session);
+  }
+
+  /**
+   * For the board's review, inside its transaction (it has locked the tournament and checked the game's
+   * revision): moves `game` from `submitted` to `returned` (another status → 409
+   * GAME_STATUS_TRANSITION_INVALID), with a `status` history item whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.RETURNED` (the board's comment stays on the report, never in the history
+   * every member reads) and the next revision. Not audited here: the review records `gameReport.returned`.
+   */
+  async markResultReturned(game: GameRecord, actorId: string, session: ClientSession): Promise<GameRecord> {
+    assertResultTransition(game, GAME_STATUSES.RETURNED);
+    return this.moveResult(game, GAME_STATUSES.RETURNED, GAME_RESULT_CHANGE_REASONS.RETURNED, actorId, session);
+  }
+
+  /**
+   * For the board's approval, inside its transaction: moves `game` from `submitted` to `published`
+   * (another status → 409 GAME_STATUS_TRANSITION_INVALID) and stores `result`, with a `status` history item
+   * whose reason is the code `GAME_RESULT_CHANGE_REASONS.PUBLISHED` and the next revision. Not audited
+   * here: the approval records `game.published`.
+   */
+  async markResultPublished(
+    game: GameRecord,
+    result: GamePublishedResultRecord,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<GameRecord> {
+    assertResultTransition(game, GAME_STATUSES.PUBLISHED);
+    return this.moveResult(
+      game,
+      GAME_STATUSES.PUBLISHED,
+      GAME_RESULT_CHANGE_REASONS.PUBLISHED,
       actorId,
-      GAME_RESULT_CHANGE_REASONS.SUBMITTED,
+      session,
+      result,
     );
+  }
+
+  /**
+   * One move of the result flow: the new status (and the published result), one `status` history item
+   * with the reason code and `actorId` (never returned), and the next revision, so a screen that still has
+   * the old one gets 409 GAME_REVISION_CONFLICT instead of overwriting it. Only when the game is still at
+   * `game.revision`, otherwise 409 GAME_REVISION_CONFLICT.
+   */
+  private async moveResult(
+    game: GameRecord,
+    status: GameStatus,
+    reason: GameResultChangeReason,
+    actorId: string,
+    session: ClientSession,
+    result?: GamePublishedResultRecord,
+  ): Promise<GameRecord> {
+    const history = toGameChangeRecords([statusDraft(game.status, status)], this.clock.now(), actorId, reason);
     const write: GameUpdateData = {
       startsAt: game.startsAt,
       venueId: game.venueId,
       homeEntryId: game.homeEntryId,
       awayEntryId: game.awayEntryId,
-      status: GAME_STATUSES.SUBMITTED,
+      status,
+      ...(result === undefined ? {} : { result }),
     };
     const updated = await this.repository.update(
       game.leagueId,
@@ -824,6 +875,13 @@ function instantOf(date: string, time: string): Date {
 /** A duplicate key of the venue and start index as 409 GAME_VENUE_BUSY; any other error as it is. */
 function toVenueBusy(error: unknown): never {
   throw isVenueStartTaken(error) ? new AppError(BASEBALL_ERRORS.GAME_VENUE_BUSY, HttpStatus.CONFLICT) : error;
+}
+
+/** A move of the result flow that `GAME_RESULT_TRANSITIONS` does not allow → 409 GAME_STATUS_TRANSITION_INVALID. */
+function assertResultTransition(game: GameRecord, status: GameStatus): void {
+  if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, status)) {
+    throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+  }
 }
 
 /** A game whose result is in the review flow keeps its schedule → 409 GAME_RESULT_LOCKED. */

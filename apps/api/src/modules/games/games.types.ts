@@ -1,5 +1,7 @@
 import type {
   GameChangeField,
+  GameResultTiebreak,
+  GameResultType,
   GameStatus,
   LeagueDateTime,
   MyGameStatus,
@@ -25,6 +27,23 @@ export interface GameChangeRecord {
   readonly reason: string;
 }
 
+/**
+ * The published result of a game, as stored: the score of the approved version of its report, the team
+ * entry that won, the tiebreak of a tie, and which version was published and when (those three stay
+ * internal; members see the score, the innings, the type, the winner and the tiebreak).
+ */
+export interface GamePublishedResultRecord {
+  readonly homeRuns: number;
+  readonly awayRuns: number;
+  readonly inningsPlayed: number;
+  readonly type: GameResultType;
+  readonly winnerEntryId: string;
+  readonly tiebreak?: GameResultTiebreak;
+  readonly reportId: string;
+  readonly version: number;
+  readonly publishedAt: Date;
+}
+
 /** A game as stored: a plain object, ids as strings, no Mongoose types. */
 export interface GameRecord {
   readonly id: string;
@@ -44,6 +63,8 @@ export interface GameRecord {
   readonly revision: number;
   /** Changes of the start, the venue or the teams, oldest first. */
   readonly changeHistory: readonly GameChangeRecord[];
+  /** Set when the board publishes the result; absent before. */
+  readonly result?: GamePublishedResultRecord;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -114,6 +135,8 @@ export interface GameUpdateData extends GameSchedule {
   readonly umpireIds?: readonly string[];
   /** The new scorer, `null` to remove it; absent keeps it. */
   readonly scorerId?: string | null;
+  /** The published result (only the publication sets it); absent keeps it. */
+  readonly result?: GamePublishedResultRecord;
 }
 
 /**

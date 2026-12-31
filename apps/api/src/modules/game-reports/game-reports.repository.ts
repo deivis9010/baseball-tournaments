@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { type ClientSession, type Model, Types } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type {
+  GameReportApproval,
   GameReportDraftData,
   GameReportDraftOwner,
   GameReportParticipantRecord,
@@ -139,6 +140,94 @@ export class GameReportsRepository {
       throw toDuplicateKeyError(error);
     }
   }
+
+  /**
+   * Returns the submitted version `version` of the game to the scorer with `comment` (status
+   * `returned`), adding one to its revision, only while it is still `submitted` at `revision`; otherwise
+   * it writes nothing and returns `null`.
+   */
+  async returnVersion(
+    leagueId: string,
+    gameId: string,
+    version: number,
+    revision: number,
+    comment: string,
+    session?: ClientSession,
+  ): Promise<GameReportRecord | null> {
+    return this.reviewVersion(
+      leagueId,
+      gameId,
+      version,
+      revision,
+      { status: GAME_REPORT_STATUSES.RETURNED, reviewComment: comment },
+      session,
+    );
+  }
+
+  /**
+   * Approves the submitted version `version` of the game (status `approved`, who and when), adding one to
+   * its revision, only while it is still `submitted` at `revision`; otherwise it writes nothing and
+   * returns `null`.
+   */
+  async approveVersion(
+    leagueId: string,
+    gameId: string,
+    version: number,
+    revision: number,
+    approval: GameReportApproval,
+    session?: ClientSession,
+  ): Promise<GameReportRecord | null> {
+    return this.reviewVersion(
+      leagueId,
+      gameId,
+      version,
+      revision,
+      {
+        status: GAME_REPORT_STATUSES.APPROVED,
+        approvedBy: new Types.ObjectId(approval.approvedBy),
+        approvedAt: approval.approvedAt,
+      },
+      session,
+    );
+  }
+
+  /**
+   * The approved version of the game with the highest number, or `null`. Uses the
+   * `{leagueId, gameId, version}` index (the query repeats its `$exists` filter).
+   */
+  async findApprovedVersion(leagueId: string, gameId: string): Promise<GameReportRecord | null> {
+    const found = await this.reportModel
+      .findOne({
+        leagueId,
+        gameId,
+        version: mongoose.trusted({ $exists: true }),
+        status: GAME_REPORT_STATUSES.APPROVED,
+      })
+      .sort({ version: -1 })
+      .lean<GameReportStored>()
+      .exec();
+    return found === null ? null : toGameReportRecord(found);
+  }
+
+  /** The conditional update of a review: only a `submitted` version at `revision`. */
+  private async reviewVersion(
+    leagueId: string,
+    gameId: string,
+    version: number,
+    revision: number,
+    fields: Readonly<Record<string, unknown>>,
+    session?: ClientSession,
+  ): Promise<GameReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        { leagueId, gameId, version, status: GAME_REPORT_STATUSES.SUBMITTED, revision },
+        { $set: { ...fields }, $inc: { revision: 1 } },
+        { returnDocument: 'after', runValidators: true, session: session ?? null },
+      )
+      .lean<GameReportStored>()
+      .exec();
+    return updated === null ? null : toGameReportRecord(updated);
+  }
 }
 
 /** The plain shape written for `result` (the schema class describes it; this is the value). */
@@ -222,6 +311,8 @@ function toGameReportRecord(stored: GameReportStored): GameReportRecord {
     ...(stored.submittedBy === undefined ? {} : { submittedBy: stored.submittedBy.toHexString() }),
     ...(stored.submittedAt === undefined ? {} : { submittedAt: stored.submittedAt }),
     ...(stored.reviewComment === undefined ? {} : { reviewComment: stored.reviewComment }),
+    ...(stored.approvedBy === undefined ? {} : { approvedBy: stored.approvedBy.toHexString() }),
+    ...(stored.approvedAt === undefined ? {} : { approvedAt: stored.approvedAt }),
     revision: stored.revision,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,

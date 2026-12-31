@@ -105,7 +105,21 @@ on a tie, the players per team and "Una vez enviado no podrás cambiarlo…"; "S
 refusal shows in the dialog, with "Recargar" when the game or the draft changed. On success the page is
 read-only: "Enviado a revisión el …" (announced, with the focus) and the summary; a submitted game
 opened later shows the same. In the game's history ("Partidos de …") the status change reads "El anotador envió el
-resultado a revisión". Not built yet: the review, umpires, the photo and the full capture.
+resultado a revisión". Not built yet: umpires, the photo and the full capture.
+
+Built for D9 (B4, task 6, review): on the games of the tournament the board sees "Revisar" (a link,
+primary) only on `submitted` games. The review page shows who plays, when the scorer sent it, the
+summary, a warnings notice (a proposed player, a different sheet number, a player the roster no longer
+allows; informational only), the players of each team with the sheet number, then "Aprobar y publicar"
+(primary) and "Devolver al anotador". Approving confirms in a dialog ("lo verá toda la liga y cada
+jugador sumará una aparición"); returning asks for a required comment (the field takes the focus when
+empty or too long). A refusal shows in the dialog, with "Recargar" when the screen is out of date. On
+success the page says what happened (announced, with the focus) and links back to the games. A game
+not waiting for review shows a notice instead. A published game in the list shows the score, the
+innings and the coin-toss winner of a tie to every member, and "Ver jugadores" (`aria-expanded`, loads
+on first open) to the board, the scorers and the managers of either team. The history reads "La
+directiva devolvió el resultado al anotador" and "La directiva aprobó y publicó el resultado". Not built
+yet: the photo next to the capture and the runs by inning.
 
 ### Manager
 

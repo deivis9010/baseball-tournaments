@@ -8,6 +8,7 @@ import type { GameConflictWindow } from './game-rules';
 import type {
   CreateGameData,
   GameChangeRecord,
+  GamePublishedResultRecord,
   GameConflict,
   GameListFilter,
   GameUmpireConflict,
@@ -15,7 +16,7 @@ import type {
   GameUpdateData,
   MyGamesFilter,
 } from './games.types';
-import { Game, type GameChangeFields, type GameStored } from './schemas/game.schema';
+import { Game, type GameChangeFields, type GamePublishedResultFields, type GameStored } from './schemas/game.schema';
 
 /** Start order; `_id` breaks ties between games at the same time, so pages never overlap or skip. */
 const DEFAULT_SORT = { startsAt: 1, _id: 1 } as const;
@@ -176,7 +177,7 @@ export class GamesRepository {
 
   /**
    * Sets the new schedule (and the new status of a status change, and the new umpire list of an edit
-   * that changes it, and the new scorer: `null` unsets it), appends `changes` to
+   * that changes it, and the new scorer: `null` unsets it, and the published result), appends `changes` to
    * `changeHistory` and adds one to `revision`, in one update, and returns the updated game. Only when the game of the league and tournament is still at
    * `revision`; otherwise (or when it is missing) it writes nothing and returns `null`. The schema
    * validators run on the history items (the reason's length).
@@ -204,6 +205,7 @@ export class GamesRepository {
               ...(schedule.status === undefined ? {} : { status: schedule.status }),
               ...(schedule.umpireIds === undefined ? {} : { umpires: [...schedule.umpireIds] }),
               ...(typeof schedule.scorerId === 'string' ? { scorerId: schedule.scorerId } : {}),
+              ...(schedule.result === undefined ? {} : { result: toResultFields(schedule.result) }),
             },
             ...(schedule.scorerId === null ? { $unset: { scorerId: 1 } } : {}),
             $push: { changeHistory: { $each: history } },
@@ -302,6 +304,57 @@ function toGameChangeRecord(stored: GameChangeFields): GameChangeRecord {
   };
 }
 
+/** The plain shape written for `result` (the schema class describes it; this is the value). */
+interface StoredResult {
+  readonly homeRuns: number;
+  readonly awayRuns: number;
+  readonly inningsPlayed: number;
+  readonly type: GamePublishedResultFields['type'];
+  readonly winnerEntryId: Types.ObjectId;
+  readonly tiebreak?: { readonly method: 'coinToss'; readonly winnerEntryId: Types.ObjectId };
+  readonly reportId: Types.ObjectId;
+  readonly version: number;
+  readonly publishedAt: Date;
+}
+
+/** The stored form of a published result: ids as ObjectIds, an absent tiebreak left out. */
+function toResultFields(result: GamePublishedResultRecord): StoredResult {
+  return {
+    homeRuns: result.homeRuns,
+    awayRuns: result.awayRuns,
+    inningsPlayed: result.inningsPlayed,
+    type: result.type,
+    winnerEntryId: new Types.ObjectId(result.winnerEntryId),
+    ...(result.tiebreak === undefined
+      ? {}
+      : {
+          tiebreak: {
+            method: result.tiebreak.method,
+            winnerEntryId: new Types.ObjectId(result.tiebreak.winnerEntryId),
+          },
+        }),
+    reportId: new Types.ObjectId(result.reportId),
+    version: result.version,
+    publishedAt: result.publishedAt,
+  };
+}
+
+function toResultRecord(stored: GamePublishedResultFields): GamePublishedResultRecord {
+  return {
+    homeRuns: stored.homeRuns,
+    awayRuns: stored.awayRuns,
+    inningsPlayed: stored.inningsPlayed,
+    type: stored.type,
+    winnerEntryId: stored.winnerEntryId.toHexString(),
+    ...(stored.tiebreak === undefined
+      ? {}
+      : { tiebreak: { method: stored.tiebreak.method, winnerEntryId: stored.tiebreak.winnerEntryId.toHexString() } }),
+    reportId: stored.reportId.toHexString(),
+    version: stored.version,
+    publishedAt: stored.publishedAt,
+  };
+}
+
 /** Copies only the public fields, so no internal key (`_id`...) leaves the repository. */
 function toGameRecord(stored: GameStored): GameRecord {
   return {
@@ -317,6 +370,7 @@ function toGameRecord(stored: GameStored): GameRecord {
     status: stored.status,
     revision: stored.revision,
     changeHistory: stored.changeHistory.map(toGameChangeRecord),
+    ...(stored.result === undefined ? {} : { result: toResultRecord(stored.result) }),
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
   };

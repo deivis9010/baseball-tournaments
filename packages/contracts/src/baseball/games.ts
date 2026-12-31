@@ -1,4 +1,5 @@
 import type { ErrorDetails } from '../core/index.js';
+import type { GameResultTiebreak, GameResultType } from './game-reports.js';
 import type { ScorerResponse } from './scorers.js';
 import type { TeamEntryTeam } from './team-entries.js';
 import type { StatusTransitions } from './transitions.js';
@@ -120,6 +121,19 @@ export interface GameVenue {
   readonly name: string;
 }
 
+/**
+ * The result of a published game as every member sees it: the score, the innings, how it ended, the team
+ * entry that won (more runs, or the coin toss on a tie) and, on a tie, how it was decided.
+ */
+export interface PublishedGameResult {
+  readonly homeRuns: number;
+  readonly awayRuns: number;
+  readonly inningsPlayed: number;
+  readonly type: GameResultType;
+  readonly winnerEntryId: string;
+  readonly tiebreak?: GameResultTiebreak;
+}
+
 /** One side of a game: the team entry of the tournament and its team, to draw its name and colors. */
 export interface GameSide {
   readonly entryId: string;
@@ -157,6 +171,11 @@ export interface GameResponse {
   readonly scorer?: ScorerResponse;
   /** Changes of the schedule, oldest first; visible to every member of the league. */
   readonly changeHistory: readonly GameChange[];
+  /**
+   * The published result, visible to every member of the league; absent until the board publishes it
+   * (a captured, submitted or returned result stays with the board and the assigned scorer).
+   */
+  readonly result?: PublishedGameResult;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -200,6 +219,8 @@ export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHAN
  */
 export const GAME_RESULT_CHANGE_REASONS = {
   SUBMITTED: 'resultSubmitted',
+  RETURNED: 'resultReturned',
+  PUBLISHED: 'resultPublished',
 } as const;
 
 export type GameResultChangeReason = (typeof GAME_RESULT_CHANGE_REASONS)[keyof typeof GAME_RESULT_CHANGE_REASONS];

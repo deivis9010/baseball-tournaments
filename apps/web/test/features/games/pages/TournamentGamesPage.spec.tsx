@@ -1,4 +1,5 @@
 import type {
+  GameParticipantsResponse,
   ChangeGameStatusRequest,
   CreateGameRequest,
   GameResponse,
@@ -81,6 +82,11 @@ vi.mock('../../../../src/features/team-entries/services/team-entries-api', () =>
 vi.mock('../../../../src/features/venues/services/venues-api', () => venuesApi);
 vi.mock('../../../../src/features/umpires/services/umpires-api', () => umpiresApi);
 vi.mock('../../../../src/features/scorers/services/scorers-api', () => scorersApi);
+
+const reviewApi = vi.hoisted(() => ({
+  fetchGameParticipants: vi.fn<(...args: unknown[]) => Promise<GameParticipantsResponse>>(),
+}));
+vi.mock('../../../../src/features/game-review/services/game-review-api', () => reviewApi);
 
 const PATH = `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games`;
 
@@ -1149,7 +1155,8 @@ describe('tournament games page', () => {
       ['cancelled', []],
       ['submitted', []],
       ['returned', []],
-      ['published', []],
+      // A published game only offers its players; a submitted one offers "Revisar", a link.
+      ['published', ['Ver jugadores']],
     ] as const)('offers the board the changes a %s game allows', async (status, actions) => {
       games = [boardGame({ status })];
       renderAppRoute(PATH, 'es', signedInAs('board'));
@@ -1407,6 +1414,153 @@ describe('tournament games page', () => {
       expect(await screen.findByText('Postponed (date to be set)')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Reschedule Fake Lions vs. Fake Bears' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Cancel Fake Lions vs. Fake Bears' })).toBeInTheDocument();
+    });
+  });
+
+  describe('results in review and published', () => {
+    const PUBLISHED = {
+      homeRuns: 5,
+      awayRuns: 3,
+      inningsPlayed: 7,
+      type: 'regular' as const,
+      winnerEntryId: LIONS.id,
+    };
+
+    function lionsBears(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        ...overrides,
+      });
+    }
+
+    beforeEach(() => {
+      reviewApi.fetchGameParticipants.mockResolvedValue({
+        gameId: 'game-1',
+        participants: [
+          {
+            teamEntryId: LIONS.id,
+            rosterEntryId: 'roster-1',
+            number: 23,
+            sheetNumber: '23/7',
+            player: { id: 'player-1', firstName: 'Fake', lastName: 'Player Uno' },
+          },
+          { teamEntryId: BEARS.id, rosterEntryId: 'roster-2', number: 4, player: null },
+        ],
+      });
+    });
+
+    it('links the board to the review of a submitted game', async () => {
+      games = [lionsBears({ status: 'submitted' })];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      const review = await screen.findByRole('link', { name: 'Revisar el resultado de Fake Lions vs. Fake Bears' });
+
+      expect(review).toHaveAttribute(
+        'href',
+        `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games/game-1/review`,
+      );
+    });
+
+    it.each([
+      ['a scorer', 'scorer', 'submitted'],
+      ['a manager', 'manager', 'submitted'],
+      ['the board, on a returned game', 'board', 'returned'],
+    ] as const)('offers no review to %s', async (_case, role, status) => {
+      games = [lionsBears({ status })];
+      renderAppRoute(PATH, 'es', signedInAs(role));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('link', { name: /Revisar/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the published result to every member, with the coin-toss winner of a tie', async () => {
+      games = [
+        lionsBears({
+          status: 'published',
+          result: {
+            ...PUBLISHED,
+            homeRuns: 4,
+            awayRuns: 4,
+            inningsPlayed: 9,
+            winnerEntryId: BEARS.id,
+            tiebreak: { method: 'coinToss', winnerEntryId: BEARS.id },
+          },
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('scorer'));
+
+      expect(await screen.findByText('Fake Lions 4 – 4 Fake Bears')).toBeInTheDocument();
+      expect(screen.getByText('9 entradas jugadas · Empate: ganó Fake Bears por volado')).toBeInTheDocument();
+    });
+
+    it('shows the result of a regular game without a coin toss', async () => {
+      games = [lionsBears({ status: 'published', result: PUBLISHED })];
+      renderAppRoute(PATH, 'en', signedInAs('board'));
+
+      expect(await screen.findByText('Fake Lions 5 – 3 Fake Bears')).toBeInTheDocument();
+      expect(screen.getByText('7 innings played')).toBeInTheDocument();
+    });
+
+    it('lets the manager of one of the teams open who played, the hidden player without a name', async () => {
+      const user = userEvent.setup();
+      games = [lionsBears({ status: 'published', result: PUBLISHED })];
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      const show = await screen.findByRole('button', { name: 'Ver los jugadores de Fake Lions vs. Fake Bears' });
+      await user.click(show);
+
+      const lions = await screen.findByRole('region', { name: 'Local: Fake Lions' });
+      expect(within(lions).getByText('#23 Fake Player Uno (en la hoja: 23/7)')).toBeInTheDocument();
+      const bears = screen.getByRole('region', { name: 'Visitante: Fake Bears' });
+      expect(within(bears).getByText('#4 Jugador de la liga (pendiente de aprobación)')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Ocultar jugadores' })).toHaveAttribute('aria-expanded', 'true');
+      await user.click(screen.getByRole('button', { name: 'Ocultar jugadores' }));
+      await user.click(screen.getByRole('button', { name: /Ver los jugadores/ }));
+      expect(reviewApi.fetchGameParticipants).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a refusal of the players with a way to try again', async () => {
+      const user = userEvent.setup();
+      reviewApi.fetchGameParticipants.mockRejectedValueOnce(new ApiError({ status: 403, code: 'FORBIDDEN' }));
+      games = [lionsBears({ status: 'published', result: PUBLISHED })];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await user.click(await screen.findByRole('button', { name: /Ver los jugadores/ }));
+      await screen.findByRole('alert');
+      await user.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+
+      expect(await screen.findByRole('region', { name: 'Local: Fake Lions' })).toBeInTheDocument();
+    });
+
+    it('offers no players to a manager of another team', async () => {
+      games = [buildGame({ id: 'game-2', status: 'published', result: { ...PUBLISHED, winnerEntryId: 'entry-x' } })];
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('button', { name: /Ver los jugadores/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['resultReturned', 'La directiva devolvió el resultado al anotador'],
+      ['resultPublished', 'La directiva aprobó y publicó el resultado'],
+    ])('writes the history reason %s in words', async (reason, text) => {
+      games = [
+        lionsBears({
+          status: 'returned',
+          changeHistory: [
+            { at: '2027-03-01T18:30:00.000Z', field: 'status', from: 'submitted', to: 'returned', reason },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      const summary = await screen.findByText('Historial de cambios (1)');
+
+      expect(within(summary.closest('details') as HTMLElement).getByText(text)).toBeInTheDocument();
     });
   });
 });

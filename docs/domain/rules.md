@@ -258,7 +258,7 @@ generation](#schedule-generation)).
 - **Statuses:** a game starts `scheduled` and moves along `GAME_STATUS_TRANSITIONS`: `scheduled` →
   `postponed` or `cancelled`, `postponed` → `scheduled` (reschedule) or `cancelled`, `cancelled` is final.
   Postponing needs no date ([game status changes](#game-status-changes-d)).
-- **Result statuses (introduced in B4, task 2; the capture and review flow comes in later tasks):**
+- **Result statuses (introduced in B4, task 2; capture and review built in tasks 4–6):**
   `submitted` (the assigned scorer sent the result), `returned` (the board sent it back with a comment)
   and `published` (the board approved it). They move along their own `GAME_RESULT_TRANSITIONS`
   (`scheduled` → `submitted`, `submitted` → `returned` or `published`, `returned` → `submitted`,
@@ -464,8 +464,8 @@ paged with `?page&limit` like every list.
 ## Result capture (scorer) [D] (built: draft and submission)
 
 From "Mis partidos" the assigned scorer opens "Capturar" on a `scheduled` or `returned` game (N2, quick
-capture), saves a draft as many times as needed and submits it to the board's review; the review comes
-next.
+capture), saves a draft as many times as needed and submits it to the board's review
+([result review](#result-review-board-d)).
 
 - **Save the draft.** `PUT /api/organizations/:organizationId/tournaments/:tournamentId/games/:gameId/report`
   (scorer role; `Cache-Control: no-store`) with `{revision?, result, participants}`. Checks, in order:
@@ -484,7 +484,10 @@ next.
   (`result.tiebreak`). A coin toss in a tournament whose tiebreak is `extraInnings` →
   `409 GAME_TIEBREAK_NOT_ALLOWED` (the winner of extra innings is the one with more runs).
 - **Participants.** At least one per team and each roster entry once (`400 GAME_PARTICIPANTS_INVALID`);
-  more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team that may play on the game's
+  each player once too: a player transferred between the two teams of the game may be on both rosters
+  that day but plays for one, so two of their entries → `400 GAME_PARTICIPANTS_INVALID` with
+  `details.rosterEntryIds`, checked after the eligibility (the unique appearances index only defends
+  against a race); more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team that may play on the game's
   date: `proposed` or `approved`, or `released` on or after that date; anything else →
   `409 GAME_PARTICIPANT_INVALID` with `details.rosterEntryId`. The player and the team number are copied
   from the entry; the client sends only `sheetNumber` (optional text, 1–10 characters, as written on the
@@ -516,9 +519,47 @@ next.
   approved yet is hidden (`player: null`), as on the roster ([CURP privacy](#curp-privacy)).
 - **Screen.** Steppers for the runs, the innings, the coin-toss winner only while the runs are equal,
   and a checklist of players per team with the optional sheet number. A returned game shows the board's
-  comment. A conflict offers "Recargar". "Enviar a revisión" is enabled only with a saved draft and no
+  comment (also on the new draft that corrects it: `GET …/report` gives the draft the comment of the
+  returned version, read from it, never copied). A conflict offers "Recargar". "Enviar a revisión" is enabled only with a saved draft and no
   unsaved change; it confirms in a dialog with the summary and "Una vez enviado no podrás cambiarlo",
   then the page is read-only: "Enviado a revisión el …" and the summary.
+
+## Result review (board) [D] (built)
+
+From the games of the tournament the board opens "Revisar" on a `submitted` game (D9): the score, the
+players of each team with the sheet number, informational warnings (a `proposed` player, a sheet number
+different from the team number, a player the roster no longer lets play that day), then "Aprobar y
+publicar" or "Devolver al anotador", each confirmed in a dialog.
+
+- **Endpoints.** `POST …/games/:gameId/report/return` with `{gameRevision, reportRevision, comment}` and
+  `POST …/report/approval` with `{gameRevision, reportRevision}`; board (and super admin) only, `200`,
+  `Cache-Control: no-store`, answer `{report, game: {status, revision}}`.
+- **Checks, in order.** One transaction, the tournament locked first: the tournament of the league
+  (`404 TOURNAMENT_NOT_FOUND`), open (`409 TOURNAMENT_CLOSED`), the game (`404 GAME_NOT_FOUND`), its
+  `revision` (`409 GAME_REVISION_CONFLICT`), the game `submitted` (`409 GAME_STATUS_TRANSITION_INVALID`),
+  the latest version `submitted` (`404 GAME_REPORT_NOT_FOUND`) at `reportRevision`
+  (`409 GAME_REPORT_REVISION_CONFLICT`). Two boards deciding at once: the second gets
+  `409 GAME_REVISION_CONFLICT`.
+- **Return.** The comment is required once trimmed (`400 GAME_REASON_REQUIRED`, checked after the status,
+  as a game's reason) and up to 500 characters (`400 VALIDATION_FAILED`). The version becomes
+  `returned` with `reviewComment`; the game moves to `returned` (next `revision`, history reason
+  `resultReturned`). Audit `gameReport.returned` with the field names, never the comment. The comment is
+  read only by the board and the game's scorer; the scorer finds the game under "Devueltos".
+- **Approve.** Every rule of a submission runs again on the version (roster eligibility on the game's
+  date, the tournament's tiebreak), with the same codes. The version becomes `approved` (`approvedBy`,
+  `approvedAt`; never returned); the game gets `result` (score, innings, type, winner, coin toss) and
+  moves to `published` (history reason `resultPublished`); each participant gets one appearance of type
+  `scoresheet`. Audit `game.published`; when the approver is the account that submitted the version,
+  the entry carries the reason `selfApproved` (allowed, but visible). Write order: version, appearances,
+  game, audit; any failure rolls everything back. A duplicated appearance (unique index) →
+  `409 GAME_REPORT_REVISION_CONFLICT`.
+- **Visibility.** `GameResponse.result` is shown to every member of the league once the game is
+  `published`. `GET …/games/:gameId/participants` (`no-store`) returns who played, from the approved
+  version, to the board, the scorers of the league and the managers of either team; anyone else →
+  `403 FORBIDDEN`; before publication → `404 GAME_REPORT_NOT_FOUND`. The CURP privacy rule applies
+  (`player: null` for a player not approved yet, except for the board).
+- **Appearances.** One per player per game (`appearances {leagueId, gameId, playerId}` unique). They feed
+  the playoff minimum later; counting is not built yet.
 
 ## Schedule generation
 

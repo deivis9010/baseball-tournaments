@@ -56,6 +56,7 @@ export {
 export type {
   GameParticipantInput,
   GameParticipantInvalidDetails,
+  GameParticipantsInvalidDetails,
   GameReportParticipant,
   GameReportPlayer,
   GameReportResponse,
@@ -67,6 +68,10 @@ export type {
   GameResultInput,
   GameResultTiebreak,
   GameResultType,
+  ApproveGameReportRequest,
+  GameParticipantsResponse,
+  GameReportReviewResponse,
+  ReturnGameReportRequest,
   SaveGameReportDraftRequest,
   SubmitGameReportRequest,
   SubmitGameReportResponse,
@@ -97,6 +102,7 @@ export type {
   GameUmpireConflictDetails,
   GameVenue,
   ListGamesQuery,
+  PublishedGameResult,
   UpdateGameRequest,
 } from './games.js';
 export {

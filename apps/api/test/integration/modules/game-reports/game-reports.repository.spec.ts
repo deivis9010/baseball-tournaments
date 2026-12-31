@@ -277,6 +277,46 @@ describe('GameReportsRepository (integration)', () => {
       expect(await repository.findDraft(LEAGUE_A, gameId)).not.toBeNull();
     });
   });
+  describe('review', () => {
+    it('returns a submitted version with the comment at the next revision, only from its revision', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+
+      const stale = await repository.returnVersion(LEAGUE_A, gameId, 1, 2, 'Fake comment');
+      const returned = await repository.returnVersion(LEAGUE_A, gameId, 1, 1, '  Fake comment  ');
+      const again = await repository.returnVersion(LEAGUE_A, gameId, 1, 2, 'Fake comment');
+
+      expect(stale).toBeNull();
+      expect(returned).toMatchObject({ status: 'returned', reviewComment: 'Fake comment', revision: 2 });
+      expect(again).toBeNull();
+    });
+
+    it('approves a submitted version with who and when, and finds it as the approved one', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+      const approvedBy = new Types.ObjectId().toHexString();
+      const approvedAt = new Date('2027-03-10T18:00:00.000Z');
+
+      const before = await repository.findApprovedVersion(LEAGUE_A, gameId);
+      const approved = await repository.approveVersion(LEAGUE_A, gameId, 1, 1, { approvedBy, approvedAt });
+      const found = await repository.findApprovedVersion(LEAGUE_A, gameId);
+      const otherLeague = await repository.findApprovedVersion(LEAGUE_B, gameId);
+
+      expect(before).toBeNull();
+      expect(approved).toMatchObject({ status: 'approved', approvedBy, approvedAt, revision: 2 });
+      expect(found).toMatchObject({ id: approved?.id, version: 1 });
+      expect(otherLeague).toBeNull();
+    });
+
+    it('refuses a review comment longer than the limit', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+
+      await expect(repository.returnVersion(LEAGUE_A, gameId, 1, 1, 'x'.repeat(501))).rejects.toBeInstanceOf(
+        mongoose.Error.ValidationError,
+      );
+    });
+  });
 });
 
 /** The `winningPlan` of an `explain('queryPlanner')`, searched in its nested objects. */

@@ -19,6 +19,8 @@ import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
 import { CAPTURE_SEGMENT, GAME_ID_PARAM } from '../features/game-capture/game-capture-paths';
 import { GameCapturePage } from '../features/game-capture/pages/GameCapturePage';
+import { REVIEW_SEGMENT } from '../features/game-review/game-review-paths';
+import { GameReviewPage } from '../features/game-review/pages/GameReviewPage';
 import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
@@ -252,6 +254,11 @@ export const routes: RouteObject[] = [
                         children: [
                           { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
                           { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
+                          {
+                            // The review of a submitted result; the API checks the board again.
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${REVIEW_SEGMENT}`,
+                            element: <GameReviewPage />,
+                          },
                         ],
                       },
                       {

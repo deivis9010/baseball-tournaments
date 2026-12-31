@@ -10,6 +10,8 @@ import {
   type GameReportRosterResponse,
   type GameReportRosterSide,
   type GameReportStatus,
+  type GameParticipantsResponse,
+  type GameReportReviewResponse,
   type GameStatus,
   type SubmitGameReportResponse,
   type GameResult,
@@ -17,7 +19,12 @@ import {
   type RosterEntryStatus,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { GameReportSubmissionView, GameReportView } from '../game-reports.types';
+import type {
+  GameParticipantsView,
+  GameReportParticipantView,
+  GameReportSubmissionView,
+  GameReportView,
+} from '../game-reports.types';
 import { GameResultTiebreakDto } from './save-game-report-draft.dto';
 
 /** OpenAPI description of `GameReportPlayer`: names only. */
@@ -145,6 +152,17 @@ export class GameReportRosterResponseDto implements GameReportRosterResponse {
   readonly away!: GameReportRosterSideDto;
 }
 
+/** One participant, field by field (never the stored `playerId` apart from the named player). */
+function toParticipant(participant: GameReportParticipantView): GameReportParticipant {
+  return {
+    teamEntryId: participant.teamEntryId,
+    rosterEntryId: participant.rosterEntryId,
+    number: participant.number,
+    ...(participant.sheetNumber === undefined ? {} : { sheetNumber: participant.sheetNumber }),
+    player: participant.player,
+  };
+}
+
 /**
  * Builds the response field by field, so a stored field (`leagueId`, `source`, `level`, `submittedBy`, the
  * participants' `playerId`) is never exposed by accident.
@@ -166,13 +184,7 @@ export function toGameReportResponse(view: GameReportView): GameReportResponse {
         : { tiebreak: { method: result.tiebreak.method, winnerEntryId: result.tiebreak.winnerEntryId } }),
       ...(result.winnerEntryId === undefined ? {} : { winnerEntryId: result.winnerEntryId }),
     },
-    participants: view.participants.map((participant) => ({
-      teamEntryId: participant.teamEntryId,
-      rosterEntryId: participant.rosterEntryId,
-      number: participant.number,
-      ...(participant.sheetNumber === undefined ? {} : { sheetNumber: participant.sheetNumber }),
-      player: participant.player,
-    })),
+    participants: view.participants.map(toParticipant),
     ...(view.reviewComment === undefined ? {} : { reviewComment: view.reviewComment }),
     revision: view.revision,
     ...(view.submittedAt === undefined ? {} : { submittedAt: view.submittedAt.toISOString() }),
@@ -204,4 +216,32 @@ export function toSubmitGameReportResponse(view: GameReportSubmissionView): Subm
     report: toGameReportResponse(view.report),
     game: { status: view.game.status, revision: view.game.revision },
   };
+}
+
+/** OpenAPI description of `GameReportReviewResponse`. */
+export class GameReportReviewResponseDto implements GameReportReviewResponse {
+  @ApiProperty({ type: GameReportResponseDto, description: 'The version, now `returned` or `approved`.' })
+  readonly report!: GameReportResponseDto;
+
+  @ApiProperty({ type: SubmittedGameDto, description: 'The game, now `returned` or `published`.' })
+  readonly game!: SubmittedGameDto;
+}
+
+/** The answer of a return or an approval, field by field. */
+export function toGameReportReviewResponse(view: GameReportSubmissionView): GameReportReviewResponse {
+  return toSubmitGameReportResponse(view);
+}
+
+/** OpenAPI description of `GameParticipantsResponse`. */
+export class GameParticipantsResponseDto implements GameParticipantsResponse {
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a90' })
+  readonly gameId!: string;
+
+  @ApiProperty({ type: [GameReportParticipantDto] })
+  readonly participants!: GameReportParticipantDto[];
+}
+
+/** The participants of a published game, field by field. */
+export function toGameParticipantsResponse(view: GameParticipantsView): GameParticipantsResponse {
+  return { gameId: view.gameId, participants: view.participants.map(toParticipant) };
 }

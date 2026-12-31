@@ -2,12 +2,14 @@ import {
   type ChangeGameStatusRequest,
   type CreateGameRequest,
   GAME_CHANGE_FIELDS,
+  GAME_RESULT_TYPES,
   GAME_STATUSES,
   type GameChange,
   type GameResponse,
   type GameSide,
   type GameUmpire,
   type GameVenue,
+  type PublishedGameResult,
   type UpdateGameRequest,
 } from '@baseball-tournaments/contracts/baseball';
 import type { PaginatedResponse } from '@baseball-tournaments/contracts/core';
@@ -60,13 +62,36 @@ export function isGameChange(value: unknown): value is GameChange {
   );
 }
 
+const RESULT_TYPES: readonly unknown[] = Object.values(GAME_RESULT_TYPES);
+
+function isWholeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
+/** Narrows an untrusted value to the published result of a game. */
+export function isPublishedGameResult(value: unknown): value is PublishedGameResult {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { homeRuns, awayRuns, inningsPlayed, type, winnerEntryId, tiebreak } = value;
+  return (
+    isWholeNumber(homeRuns) &&
+    isWholeNumber(awayRuns) &&
+    isWholeNumber(inningsPlayed) &&
+    RESULT_TYPES.includes(type) &&
+    isNonEmptyString(winnerEntryId) &&
+    (tiebreak === undefined ||
+      (isRecord(tiebreak) && tiebreak.method === 'coinToss' && isNonEmptyString(tiebreak.winnerEntryId)))
+  );
+}
+
 /** Narrows an untrusted value to a `GameResponse`. The date and time are drawn as text, so their format is not checked here. */
 export function isGameResponse(value: unknown): value is GameResponse {
   if (!isRecord(value)) {
     return false;
   }
   const { id, leagueId, tournamentId, status, revision, startsAt, startDate, startTime, venue, home, away } = value;
-  const { umpires, scorer, changeHistory, createdAt, updatedAt } = value;
+  const { umpires, scorer, changeHistory, result, createdAt, updatedAt } = value;
   return (
     isNonEmptyString(id) &&
     typeof leagueId === 'string' &&
@@ -86,6 +111,8 @@ export function isGameResponse(value: unknown): value is GameResponse {
     (scorer === undefined || isScorerResponse(scorer)) &&
     Array.isArray(changeHistory) &&
     changeHistory.every(isGameChange) &&
+    // Only a published game has its result.
+    (result === undefined || isPublishedGameResult(result)) &&
     typeof createdAt === 'string' &&
     typeof updatedAt === 'string'
   );

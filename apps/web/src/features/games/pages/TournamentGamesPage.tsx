@@ -18,6 +18,7 @@ import Container from 'react-bootstrap/Container';
 import { Link, useLocation, useParams } from 'react-router';
 
 import { apiClient } from '../../../app/session';
+import { useSession } from '../../../core/session/use-session';
 import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { fetchAllPages } from '../../../core/http/fetch-all-pages';
 import { useLoad } from '../../../core/http/use-load';
@@ -27,6 +28,8 @@ import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { Notice } from '../../../core/ui/Notice';
+import { gameReviewPath } from '../../game-review/game-review-paths';
+import { fetchGameParticipants } from '../../game-review/services/game-review-api';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
 import { useCanManageLeague } from '../../leagues/use-can-manage-league';
@@ -41,6 +44,7 @@ import { GameItem } from '../components/GameItem';
 import { GameStatusDialog } from '../components/GameStatusDialog';
 import { gameAnchorId, type GameFormValues, toCreateGameRequest, toUpdateGameRequest } from '../game-form';
 import { gameNamesOf, groupGamesByDate } from '../game-labels';
+import { canSeeGameParticipants } from '../game-participants-access';
 import { type GameStatusTarget, type GameStatusValues, toChangeGameStatusRequest } from '../game-status';
 import { changeGameStatus, createGame, fetchAllGames, updateGame } from '../services/games-api';
 
@@ -85,7 +89,8 @@ async function loadLists(
  * the league sees them grouped by league date, each with its time, teams, venue and status. An account
  * that may write schedules a new game, or edits one that is not cancelled, while the tournament is a
  * draft or active; a finished or cancelled tournament shows the list with a notice instead. Every member
- * sees the history of changes of each game.
+ * sees the history of changes of each game and the result of a published one; the board reviews a
+ * submitted one ("Revisar"), and the board, the scorers and the managers of its teams see who played.
  */
 export function TournamentGamesPage() {
   const { t } = useTranslation();
@@ -170,6 +175,7 @@ interface TournamentGamesViewProps {
 function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesViewProps) {
   const { t, locale } = useTranslation();
   const league = useLeague();
+  const { state: session } = useSession();
   const { tournament, entries, activeVenues, activeUmpires, scorers } = initial;
   const [games, setGames] = useState(initial.games);
   const [creating, setCreating] = useState(false);
@@ -369,6 +375,13 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
                             setDone(null);
                             setStatusChange({ gameId: game.id, target });
                           }
+                        : undefined
+                    }
+                    // The review needs an open tournament, as every write of its games.
+                    reviewPath={canCreate ? gameReviewPath(league.id, tournament.id, game.id) : undefined}
+                    loadParticipants={
+                      session.status === 'authenticated' && canSeeGameParticipants(session.me, league.id, game)
+                        ? () => fetchGameParticipants(apiClient, league.id, tournament.id, game.id)
                         : undefined
                     }
                   />

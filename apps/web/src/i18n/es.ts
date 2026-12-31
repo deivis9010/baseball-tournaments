@@ -4,6 +4,7 @@ import { coreEs } from '../core/i18n/locales/es';
 import { mergeMessages } from '../core/i18n/merge-messages';
 import { categoriesEs } from '../features/categories/i18n/es';
 import { gameCaptureEs } from '../features/game-capture/i18n/es';
+import { gameReviewEs } from '../features/game-review/i18n/es';
 import { gamesEs } from '../features/games/i18n/es';
 import { leagueRolesEs } from '../features/league-roles/i18n/es';
 import { leaguesEs } from '../features/leagues/i18n/es';
@@ -68,6 +69,7 @@ export const es = mergeMessages(coreEs, {
   games: gamesEs,
   myGames: myGamesEs,
   gameCapture: gameCaptureEs,
+  gameReview: gameReviewEs,
   teamManagers: teamManagersEs,
   players: playersEs,
   rosters: rostersEs,
@@ -165,7 +167,8 @@ export const es = mergeMessages(coreEs, {
     GAME_RESULT_TIED: 'El partido no puede quedar empatado: elige qué equipo ganó el volado.',
     GAME_TIEBREAK_NOT_ALLOWED:
       'Este torneo no decide empates por volado: el partido debe seguir en entradas extra hasta que haya ganador.',
-    GAME_PARTICIPANTS_INVALID: 'Marca al menos un jugador de cada equipo y no repitas a ninguno.',
+    GAME_PARTICIPANTS_INVALID:
+      'Marca al menos un jugador de cada equipo y no repitas a ninguno: un jugador que cambió de equipo juega solo con uno.',
     GAME_PARTICIPANT_INVALID:
       'Uno de los jugadores marcados ya no puede jugar este partido con su equipo. Recarga la nómina y quítalo.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,

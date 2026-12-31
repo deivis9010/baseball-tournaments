@@ -1,5 +1,10 @@
 import {
+  canTransition,
+  GAME_REPORT_STATUSES,
+  GAME_RESULT_TRANSITIONS,
+  GAME_STATUSES,
   type GameParticipantInvalidDetails,
+  type GameParticipantsInvalidDetails,
   type GameReportPlayer,
   type GameReportRosterPlayer,
   type GameReportRosterResponse,
@@ -19,8 +24,10 @@ import { type AuditContext, auditContextFields } from '../../core/audit-log/audi
 import { AuditLogService } from '../../core/audit-log/audit-log.service';
 import { TransactionRunner } from '../../core/database/transaction-runner';
 import { OrganizationsService } from '../../core/organizations/organizations.service';
-import { GamesService } from '../games/games.service';
-import type { GameRecord } from '../games/games.types';
+import { AppearancesService } from '../appearances/appearances.service';
+import { APPEARANCE_TYPES } from '../appearances/appearances.types';
+import { GAME_ENTITY_TYPE, GamesService } from '../games/games.service';
+import type { GamePublishedResultRecord, GameRecord } from '../games/games.types';
 import { BASEBALL_AUDIT_ACTIONS } from '../league/baseball-audit-actions';
 import { BASEBALL_ERRORS } from '../league/baseball-errors';
 import { LeagueContextService } from '../league/league-context.service';
@@ -32,16 +39,21 @@ import { TournamentsService } from '../tournaments/tournaments.service';
 import type { TournamentRecord } from '../tournaments/tournaments.types';
 import { GameReportsRepository } from './game-reports.repository';
 import type {
+  ApproveGameReportInput,
+  GameParticipantsCaller,
+  GameParticipantsView,
   GameReportCaller,
   GameReportParticipantRecord,
   GameReportRecord,
   GameReportView,
   GameReportSubmissionView,
+  ReturnGameReportInput,
   SaveGameReportDraftInput,
   SubmitGameReportInput,
 } from './game-reports.types';
 import {
   findIneligibleParticipant,
+  findRepeatedPlayer,
   findReportRuleViolation,
   mayPlayOn,
   type ReportRuleInput,
@@ -54,6 +66,15 @@ const GAME_REPORT_ENTITY_TYPE = 'gameReport';
 
 /** The fields a submission sets on the report, for `changedFields` (never values). */
 const SUBMITTED_FIELDS = ['status', 'version', 'submittedBy', 'submittedAt'] as const;
+
+/** The fields a return sets on the report (the comment's name, never its text). */
+const RETURNED_FIELDS = ['status', 'reviewComment'] as const;
+
+/** The fields a publication sets on the game. */
+const PUBLISHED_FIELDS = ['status', 'result'] as const;
+
+/** `reason` of `game.published` when the board member who approves is the one who submitted. */
+const SELF_APPROVED_REASON = 'selfApproved';
 
 /**
  * The result capture of a game (`docs/domain/rules.md`, result capture): the assigned scorer saves one
@@ -105,6 +126,35 @@ const SUBMITTED_FIELDS = ['status', 'version', 'submittedBy', 'submittedAt'] as 
  *    game moves to `submitted` (`GamesService.markResultSubmitted`: next revision, a history item). Then
  *    `gameReport.submitted` is audited with the field names only. Any failure rolls all of it back.
  *
+ * The board's review (`returnReport`, `approve`; `@OrganizationAdmin`: the board or a super admin), in
+ * one transaction, tournament then game (each step stops at its error):
+ *
+ * 1. The DTO (400 VALIDATION_FAILED: both revisions integers, a return's comment at most 500 characters).
+ * 2. The league (404), `lockOpenTournament` (404 TOURNAMENT_NOT_FOUND, 409 TOURNAMENT_CLOSED), the game
+ *    (404 GAME_NOT_FOUND), its revision (409 GAME_REVISION_CONFLICT), then its move along
+ *    `GAME_RESULT_TRANSITIONS`: only a `submitted` game is returned or published (409
+ *    GAME_STATUS_TRANSITION_INVALID otherwise).
+ * 3. The latest version is `submitted` (404 GAME_REPORT_NOT_FOUND otherwise, a broken invariant) at
+ *    `reportRevision` (409 GAME_REPORT_REVISION_CONFLICT).
+ * 4. A return: the comment (400 GAME_REASON_REQUIRED when empty, as a game's reason); the version becomes
+ *    `returned` with `reviewComment`, the game `returned` (`GamesService.markResultReturned`: next revision,
+ *    a history item with the code `resultReturned`, never the comment), and `gameReport.returned` is
+ *    audited with the field names only.
+ * 5. An approval: every rule of a save again on the version, on the roster and the tournament as they are
+ *    now (the same codes: GAME_RESULT_TIED, GAME_PARTICIPANTS_INVALID, GAME_TIEBREAK_NOT_ALLOWED,
+ *    GAME_PARTICIPANT_INVALID). The version becomes `approved` (`approvedBy`, `approvedAt`), one
+ *    `scoresheet` appearance per participant is inserted (the unique `{leagueId, gameId, playerId}` index
+ *    backs it), the game gets its `result` (the score, the winner by runs or coin toss, the version and
+ *    when) and moves to `published` (history code `resultPublished`), and `game.published` is audited; its
+ *    `reason` is `selfApproved` when the approver is the account that submitted (allowed, and visible).
+ *
+ * Any failure rolls all of it back. Two reviews at once are serialized by the tournament lock: the second
+ * sees the game's new revision (409 GAME_REVISION_CONFLICT).
+ *
+ * The participants of a published game (`findParticipants`): the game (404), then the board, a super
+ * admin, a scorer of the league or a manager of one of its two teams (403 FORBIDDEN otherwise), then a
+ * published game with an approved version (404 GAME_REPORT_NOT_FOUND). Hidden players as on the roster.
+ *
  * Reading (`findReport`, `findRoster`): the tournament (404), the game (404), then the board (or a super
  * admin) or the assigned scorer with an active membership; anyone else of the league → 403 FORBIDDEN.
  * For anyone but the board, a player linked by CURP and not approved yet is hidden (`player: null`), as on
@@ -120,6 +170,7 @@ export class GameReportsService {
     private readonly rosters: RostersService,
     private readonly players: PlayersService,
     private readonly organizations: OrganizationsService,
+    private readonly appearances: AppearancesService,
     private readonly transactions: TransactionRunner,
     private readonly auditLog: AuditLogService,
     private readonly clock: Clock,
@@ -216,7 +267,174 @@ export class GameReportsService {
     });
   }
 
-  /** The game's draft, or else its latest version; none → 404 GAME_REPORT_NOT_FOUND. */
+  /**
+   * The board sends the submitted version back to the scorer with a comment (see the class comment for the
+   * order of the checks): the version becomes `returned`, the game `returned` at its next revision, and
+   * `gameReport.returned` is recorded. All or nothing.
+   */
+  async returnReport(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    input: ReturnGameReportInput,
+    caller: GameReportCaller,
+    context: AuditContext,
+  ): Promise<GameReportSubmissionView> {
+    return this.transactions.run(async (session) => {
+      const { game, report } = await this.openReview(
+        leagueId,
+        tournamentId,
+        gameId,
+        input,
+        GAME_STATUSES.RETURNED,
+        session,
+      );
+      const { comment } = input;
+      if (comment === undefined) throw new AppError(BASEBALL_ERRORS.GAME_REASON_REQUIRED, HttpStatus.BAD_REQUEST);
+      const returned = await this.repository.returnVersion(
+        game.leagueId,
+        game.id,
+        versionOf(report),
+        report.revision,
+        comment,
+        session,
+      );
+      if (returned === null) throw revisionConflict();
+      const updatedGame = await this.games.markResultReturned(game, caller.userId.toLowerCase(), session);
+      await this.auditLog.record(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_REPORT_RETURNED,
+          ...auditContextFields(context),
+          organizationId: game.leagueId,
+          entityType: GAME_REPORT_ENTITY_TYPE,
+          entityId: returned.id,
+          changedFields: [...RETURNED_FIELDS],
+        },
+        session,
+      );
+      const entries = await this.rosters.findInTeamEntries(
+        game.leagueId,
+        [game.homeEntryId, game.awayEntryId],
+        session,
+      );
+      return {
+        report: await this.viewOf(returned, entries, caller.isBoard),
+        game: { status: updatedGame.status, revision: updatedGame.revision },
+      };
+    });
+  }
+
+  /**
+   * The board approves the submitted version and publishes the game's result (see the class comment for the
+   * order of the checks): the version becomes `approved`, each participant gets an appearance, the game
+   * gets its result and moves to `published`, and `game.published` is recorded. All or nothing.
+   */
+  async approve(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    input: ApproveGameReportInput,
+    caller: GameReportCaller,
+    context: AuditContext,
+  ): Promise<GameReportSubmissionView> {
+    return this.transactions.run(async (session) => {
+      const { tournament, game, report } = await this.openReview(
+        leagueId,
+        tournamentId,
+        gameId,
+        input,
+        GAME_STATUSES.PUBLISHED,
+        session,
+      );
+      const gameDate = leagueDateTimeOf(game.startsAt).date;
+      // The roster (or the tournament's tiebreak) may have changed since the submission.
+      const entries = await this.assertReportRules(report, game, tournament, gameDate, session);
+      const approverId = caller.userId.toLowerCase();
+      const now = this.clock.now();
+      const approved = await this.repository.approveVersion(
+        game.leagueId,
+        game.id,
+        versionOf(report),
+        report.revision,
+        { approvedBy: approverId, approvedAt: now },
+        session,
+      );
+      if (approved === null) throw revisionConflict();
+      await this.appearances
+        .recordForGame(
+          approved.participants.map((participant) => ({
+            leagueId: game.leagueId,
+            tournamentId: game.tournamentId,
+            gameId: game.id,
+            reportId: approved.id,
+            teamEntryId: participant.teamEntryId,
+            rosterEntryId: participant.rosterEntryId,
+            playerId: participant.playerId,
+            number: participant.number,
+            type: APPEARANCE_TYPES.SCORESHEET,
+            gameDate,
+          })),
+          session,
+        )
+        .catch(toRevisionConflict);
+      const updatedGame = await this.games.markResultPublished(
+        game,
+        publishedResultOf(approved, game, now),
+        approverId,
+        session,
+      );
+      await this.auditLog.record(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_PUBLISHED,
+          ...auditContextFields(context),
+          organizationId: game.leagueId,
+          entityType: GAME_ENTITY_TYPE,
+          entityId: game.id,
+          changedFields: [...PUBLISHED_FIELDS],
+          ...(approved.submittedBy === approverId ? { reason: SELF_APPROVED_REASON } : {}),
+        },
+        session,
+      );
+      return {
+        report: await this.viewOf(approved, entries, caller.isBoard),
+        game: { status: updatedGame.status, revision: updatedGame.revision },
+      };
+    });
+  }
+
+  /**
+   * Steps 2 and 3 of a review: the league, the tournament lock, the game, its revision, its move to
+   * `target` along `GAME_RESULT_TRANSITIONS`, and its latest version, `submitted` at `reportRevision`.
+   */
+  private async openReview(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    input: SubmitGameReportInput,
+    target: typeof GAME_STATUSES.RETURNED | typeof GAME_STATUSES.PUBLISHED,
+    session: ClientSession,
+  ): Promise<{ readonly tournament: TournamentRecord; readonly game: GameRecord; readonly report: GameReportRecord }> {
+    await this.leagueContext.assertLeagueExists(leagueId, session);
+    const tournament = await this.tournaments.lockOpenTournament(leagueId, tournamentId, session);
+    const game = await this.games.findRecord(leagueId, tournament.id, gameId, session);
+    if (game.revision !== input.gameRevision) {
+      throw new AppError(BASEBALL_ERRORS.GAME_REVISION_CONFLICT, HttpStatus.CONFLICT);
+    }
+    if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, target)) {
+      throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+    }
+    const report = await this.repository.findLatestVersion(game.leagueId, game.id, session);
+    // A submitted game always has its submitted version; anything else is a broken invariant.
+    if (report?.status !== GAME_REPORT_STATUSES.SUBMITTED) throw reportNotFound();
+    if (report.revision !== input.reportRevision) throw revisionConflict();
+    return { tournament, game, report };
+  }
+
+  /**
+   * The game's draft, or else its latest version; none → 404 GAME_REPORT_NOT_FOUND. The draft of a
+   * returned game carries the board's comment of the returned version it corrects (`reviewComment`), so
+   * the scorer keeps reading it after saving.
+   */
   async findReport(
     leagueId: string,
     tournamentId: string,
@@ -224,12 +442,40 @@ export class GameReportsService {
     caller: GameReportCaller,
   ): Promise<GameReportView> {
     const game = await this.readableGame(leagueId, tournamentId, gameId, caller);
-    const report =
-      (await this.repository.findDraft(game.leagueId, game.id)) ??
-      (await this.repository.findLatestVersion(game.leagueId, game.id));
+    const draft = await this.repository.findDraft(game.leagueId, game.id);
+    const latest = await this.repository.findLatestVersion(game.leagueId, game.id);
+    const report = draft ?? latest;
     if (report === null) throw reportNotFound();
     const entries = await this.rosters.findInTeamEntries(game.leagueId, [game.homeEntryId, game.awayEntryId]);
-    return this.viewOf(report, entries, caller.isBoard);
+    const view = await this.viewOf(report, entries, caller.isBoard);
+    const returnComment =
+      draft !== null && game.status === GAME_STATUSES.RETURNED && latest?.status === GAME_REPORT_STATUSES.RETURNED
+        ? latest.reviewComment
+        : undefined;
+    return returnComment === undefined ? view : { ...view, reviewComment: returnComment };
+  }
+
+  /**
+   * Who played a published game, from its approved version: for the board, a super admin, a scorer of the
+   * league or a manager of one of its teams (403 FORBIDDEN otherwise). A game that is not published →
+   * 404 GAME_REPORT_NOT_FOUND. A player linked by CURP and not approved yet is hidden for anyone but the
+   * board, as on the roster.
+   */
+  async findParticipants(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    caller: GameParticipantsCaller,
+  ): Promise<GameParticipantsView> {
+    const game = await this.games.findById(leagueId, tournamentId, gameId);
+    const managesTeam = [game.home.team.id, game.away.team.id].some((teamId) => caller.managedTeamIds.includes(teamId));
+    if (!caller.isBoard && !caller.readsEveryTeam && !managesTeam) throw forbidden();
+    if (game.status !== GAME_STATUSES.PUBLISHED) throw reportNotFound();
+    const approved = await this.repository.findApprovedVersion(game.leagueId, game.id);
+    if (approved === null) throw reportNotFound();
+    const entries = await this.rosters.findInTeamEntries(game.leagueId, [game.homeEntryId, game.awayEntryId]);
+    const view = await this.viewOf(approved, entries, caller.isBoard);
+    return { gameId: game.id, participants: view.participants };
   }
 
   /** The roster entries of each side that may play on the game's date, by number, for the capture form. */
@@ -293,7 +539,9 @@ export class GameReportsService {
   /**
    * The rules of a report on the game as it is now: the pure ones (`findReportRuleViolation`, with the
    * tournament's tiebreak) and every participant on its side's roster on `gameDate` (409
-   * GAME_PARTICIPANT_INVALID with `details.rosterEntryId`). Returns the roster entries of both sides.
+   * GAME_PARTICIPANT_INVALID with `details.rosterEntryId`), then no player marked through two entries (400
+   * GAME_PARTICIPANTS_INVALID with `details.rosterEntryIds`: a player transferred between the two teams).
+   * Returns the roster entries of both sides.
    */
   private async assertReportRules(
     report: ReportRuleInput,
@@ -309,6 +557,11 @@ export class GameReportsService {
     if (ineligible !== null) {
       const details: GameParticipantInvalidDetails = { rosterEntryId: ineligible };
       throw new AppError(BASEBALL_ERRORS.GAME_PARTICIPANT_INVALID, HttpStatus.CONFLICT, details);
+    }
+    const repeated = findRepeatedPlayer(report.participants, entries);
+    if (repeated !== null) {
+      const details: GameParticipantsInvalidDetails = { rosterEntryIds: repeated };
+      throw new AppError(BASEBALL_ERRORS.GAME_PARTICIPANTS_INVALID, HttpStatus.BAD_REQUEST, details);
     }
     return entries;
   }
@@ -387,6 +640,28 @@ function namedPlayer(
   return { id: player.id, firstName: player.firstName, lastName: player.lastName };
 }
 
+/** The version number of a submitted report (a version always has one; a draft never reaches a review). */
+function versionOf(report: GameReportRecord): number {
+  if (report.version === undefined) throw new Error('A submitted report without a version');
+  return report.version;
+}
+
+/** The result the game publishes: the approved score, the winner by runs or coin toss, the version and when. */
+function publishedResultOf(report: GameReportRecord, game: GameRecord, publishedAt: Date): GamePublishedResultRecord {
+  const { result } = report;
+  return {
+    homeRuns: result.homeRuns,
+    awayRuns: result.awayRuns,
+    inningsPlayed: result.inningsPlayed,
+    type: result.type,
+    winnerEntryId: winnerOf(result, game),
+    ...(result.tiebreak === undefined ? {} : { tiebreak: result.tiebreak }),
+    reportId: report.id,
+    version: versionOf(report),
+    publishedAt,
+  };
+}
+
 function reportNotFound(): AppError {
   return new AppError(BASEBALL_ERRORS.GAME_REPORT_NOT_FOUND, HttpStatus.NOT_FOUND);
 }
@@ -399,7 +674,10 @@ function revisionConflict(): AppError {
   return new AppError(BASEBALL_ERRORS.GAME_REPORT_REVISION_CONFLICT, HttpStatus.CONFLICT);
 }
 
-/** A second first save of the game's draft (the unique draft index) is a revision conflict. */
+/**
+ * A second first save of the game's draft (the unique draft index), or a player counted twice in a game
+ * (the unique appearance index), is a revision conflict: someone else wrote first.
+ */
 function toRevisionConflict(error: unknown): never {
   throw error instanceof DuplicateKeyError ? revisionConflict() : error;
 }

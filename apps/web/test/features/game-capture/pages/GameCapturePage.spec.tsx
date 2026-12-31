@@ -17,6 +17,7 @@ import {
   AWAY_ROSTER_IDS,
   buildGameReport,
   buildGameReportRoster,
+  buildRosterPlayer,
   FAKE_AWAY_ENTRY_ID,
   FAKE_HOME_ENTRY_ID,
   HOME_ROSTER_IDS,
@@ -227,6 +228,31 @@ describe('game capture page', () => {
     expect(within(alert).queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument();
   });
 
+  it('explains the refusal of a player who changed teams, marked on both sides', async () => {
+    const user = userEvent.setup();
+    const moved = buildRosterPlayer(HOME_ROSTER_IDS[0], 1);
+    api.fetchGameReportRoster.mockResolvedValue(
+      buildGameReportRoster({
+        away: { entryId: FAKE_AWAY_ENTRY_ID, players: [{ ...moved, rosterEntryId: AWAY_ROSTER_IDS[0], number: 8 }] },
+      }),
+    );
+    api.fetchGameReport.mockResolvedValue(buildGameReport());
+    api.saveGameReportDraft.mockRejectedValue(
+      new ApiError({
+        status: 400,
+        code: 'GAME_PARTICIPANTS_INVALID',
+        details: { rosterEntryIds: [HOME_ROSTER_IDS[0], AWAY_ROSTER_IDS[0]] },
+      }),
+    );
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    await user.click(await screen.findByRole('button', { name: 'Guardar borrador' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Marca al menos un jugador de cada equipo y no repitas a ninguno: un jugador que cambió de equipo juega solo con uno.',
+    );
+  });
+
   it('says when a team has no players who may play', async () => {
     api.fetchGameReportRoster.mockResolvedValue(
       buildGameReportRoster({ away: { entryId: FAKE_AWAY_ENTRY_ID, players: [] } }),
@@ -269,6 +295,17 @@ describe('game capture page', () => {
     api.fetchCaptureGame.mockResolvedValue(playedGame({ status: 'returned' }));
     api.fetchGameReport.mockResolvedValue(
       buildGameReport({ status: 'returned', version: 1, reviewComment: 'Fake: revisa las carreras' }),
+    );
+    renderAppRoute(PAGE_PATH, 'es', asScorer());
+
+    expect(await screen.findByText('La directiva devolvió este resultado.')).toBeInTheDocument();
+    expect(screen.getByText('Comentario de la directiva: Fake: revisa las carreras')).toBeInTheDocument();
+  });
+
+  it('keeps the board’s comment on the draft that corrects a returned game', async () => {
+    api.fetchCaptureGame.mockResolvedValue(playedGame({ status: 'returned' }));
+    api.fetchGameReport.mockResolvedValue(
+      buildGameReport({ status: 'draft', revision: 2, reviewComment: 'Fake: revisa las carreras' }),
     );
     renderAppRoute(PAGE_PATH, 'es', asScorer());
 

@@ -135,8 +135,8 @@ export const ROSTER_ERROR_CODES = {
  * after the revision the save is based on (or someone saved the first draft meanwhile).
  * `GAME_RESULT_TIED`: equal runs without a valid tiebreak (a winner that is one of the two teams).
  * `GAME_TIEBREAK_NOT_ALLOWED`: the tournament does not decide ties by coin toss.
- * `GAME_PARTICIPANTS_INVALID`: a team without participants, a participant of neither team or one
- * repeated. `GAME_PARTICIPANT_INVALID`: a roster entry that may not play for that side that day
+ * `GAME_PARTICIPANTS_INVALID`: a team without participants, a participant of neither team, a roster
+ * entry repeated, or one player marked twice through two roster entries (`details.rosterEntryIds`). `GAME_PARTICIPANT_INVALID`: a roster entry that may not play for that side that day
  * (`details.rosterEntryId`).
  */
 export const GAME_ERROR_CODES = {
