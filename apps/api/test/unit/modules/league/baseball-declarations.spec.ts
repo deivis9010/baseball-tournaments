@@ -33,6 +33,7 @@ describe('BASEBALL_AUDIT_ACTIONS', () => {
         'game.updated',
         'game.statusChanged',
         'game.published',
+        'game.resultCorrected',
         'gameReport.submitted',
         'gameReport.returned',
         'player.updated',

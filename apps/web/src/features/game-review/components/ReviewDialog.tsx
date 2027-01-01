@@ -31,6 +31,13 @@ export interface ReviewDialogProps {
    * keeps it). The opener is already recorded, so closing still gives it the focus back.
    */
   onShown?: () => void;
+  /**
+   * The text of a refusal instead of its generic `errors.<CODE>` one, for codes the decision explains in
+   * its own words; `undefined` keeps the generic text.
+   */
+  errorText?: (code: string) => string | undefined;
+  /** A next step shown under a refusal (what to do instead of trying again); `undefined` shows none. */
+  errorHint?: (code: string) => string | undefined;
 }
 
 /** Codes after which the screen is out of date: the dialog offers "Recargar" instead of sending again. */
@@ -60,6 +67,8 @@ export function ReviewDialog({
   onClose,
   onReload,
   onShown,
+  errorText,
+  errorHint,
 }: ReviewDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -68,6 +77,13 @@ export function ReviewDialog({
   const sendingRef = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const stale = error instanceof ApiError && STALE_CODES.includes(error.code);
+  const code = error instanceof ApiError ? error.code : undefined;
+  const ownText =
+    code === undefined
+      ? undefined
+      : (errorText?.(code) ??
+        (code === BASEBALL_ERROR_CODES.GAME_REPORT_REVISION_CONFLICT ? t('gameReview.reportChanged') : undefined));
+  const hint = code === undefined ? undefined : errorHint?.(code);
 
   useEffect(() => {
     if (error !== null) {
@@ -119,14 +135,8 @@ export function ReviewDialog({
         {children}
         {error === null ? null : (
           <div ref={errorRef} tabIndex={-1} className="mt-3">
-            <ErrorAlert
-              error={error}
-              text={
-                error instanceof ApiError && error.code === BASEBALL_ERROR_CODES.GAME_REPORT_REVISION_CONFLICT
-                  ? t('gameReview.reportChanged')
-                  : undefined
-              }
-            />
+            <ErrorAlert error={error} text={ownText} />
+            {hint === undefined ? null : <p className="fw-semibold mt-2 mb-0">{hint}</p>}
           </div>
         )}
       </Modal.Body>

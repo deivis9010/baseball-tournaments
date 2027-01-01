@@ -2,7 +2,8 @@
 
 Updated: 2026-12-31. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
 1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is merged
-(#43). B4 PR2 in progress: tasks 4 (draft capture), 5 (submit to review) and 6 (board review) done.
+(#43). B4 PR2 in progress: tasks 4 (draft capture), 5 (submit to review), 6 (board review) and 7 (board
+correction of a published result) done.
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -196,6 +197,14 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `GET …/participants` shows who played to the board, the scorers and the managers of both teams. The
   draft of a returned game shows the board's comment. Browser steps in
   [manual testing](guides/manual-testing.md) 4.30.
+  Task 7 done: the board corrects a published result (`POST …/report/correction`, the whole report and a
+  reason, one transaction) with the [correction rules](domain/rules.md#result-correction-board-d-built):
+  also in a finished tournament, never in a cancelled one. The correction is the next version, directly
+  approved; the previous one becomes `superseded`; the appearances and `games.result` are replaced, the
+  history shows `5-3 → 6-3` with the code `resultCorrected`, and `game.resultCorrected` is audited
+  without the reason text. New error code `GAME_CORRECTION_UNCHANGED`. The approval dialog now points the
+  board to "Devolver al anotador" when the players are refused. Browser steps in
+  [manual testing](guides/manual-testing.md) 4.31.
 
 ## Pending (deferred on purpose)
 
@@ -217,7 +226,7 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   `gameReports {leagueId, gameId}` (unique, partial `status: draft`); without the second one two first saves at once could create two drafts.
   Task 6 adds `appearances {leagueId, gameId, playerId}` (unique); without it a duplicated appearance
   would not be refused.
-- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.30, phone view (360 px) and keyboard.
+- **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.31, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
   `GET …/scorers`. Far above a league's size; page it or report the truncation if it ever matters.
@@ -325,10 +334,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------- |
-| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                        |
-| B4        | Apply the PR1 index; PR2 tasks 7–8: corrections (tasks 4–6, draft, submit and review, done). |
+| Milestone | Content                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------- |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                    |
+| B4        | Apply the PR1 index; PR2 task 8 (tasks 4–7, draft, submit, review and correction, done). |
 
 ## Open questions with the league
 

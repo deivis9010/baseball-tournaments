@@ -69,6 +69,7 @@ export type {
   GameResultTiebreak,
   GameResultType,
   ApproveGameReportRequest,
+  CorrectGameReportRequest,
   GameParticipantsResponse,
   GameReportReviewResponse,
   ReturnGameReportRequest,
@@ -85,6 +86,7 @@ export {
   GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
+  gameScoreLabel,
   isGameResultLocked,
   isValidGameUmpireList,
 } from './games.js';

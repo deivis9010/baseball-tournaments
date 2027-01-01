@@ -5,6 +5,7 @@ import { ApiError } from '../../../../src/core/http/api-error';
 import type { HttpClient, RequestOptions } from '../../../../src/core/http/http-client';
 import {
   approveGameReport,
+  correctGameReport,
   fetchGameParticipants,
   isGameParticipantsResponse,
   returnGameReport,
@@ -57,6 +58,27 @@ describe('game review api', () => {
       approveGameReport(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_GAME_ID, body),
     ).resolves.toEqual(REVIEWED);
     expect(client.post).toHaveBeenCalledWith(`${GAME_PATH}/report/approval`, { body });
+  });
+
+  it('corrects the published result with the whole report and the reason', async () => {
+    const corrected = { ...REVIEWED, report: { ...REVIEWED.report, version: 2, correctionReason: 'Fake motivo' } };
+    const client = fakeClient(() => corrected);
+    const { result, participants } = buildGameReport();
+    const body = { gameRevision: 5, result, participants, reason: 'Fake motivo' };
+
+    await expect(
+      correctGameReport(client, FAKE_ORGANIZATION_ID, FAKE_TOURNAMENT_ID, FAKE_GAME_ID, body),
+    ).resolves.toEqual(corrected);
+    expect(client.post).toHaveBeenCalledWith(`${GAME_PATH}/report/correction`, { body });
+  });
+
+  it('rejects a corrected version whose reason is not text', async () => {
+    const client = fakeClient(() => ({ ...REVIEWED, report: { ...REVIEWED.report, correctionReason: 5 } }));
+    const { result, participants } = buildGameReport();
+
+    await expect(
+      correctGameReport(client, 'l', 't', 'g', { gameRevision: 5, result, participants, reason: 'x' }),
+    ).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
   });
 
   it('reads who played, passing the abort signal', async () => {

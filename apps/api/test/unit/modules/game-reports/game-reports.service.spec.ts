@@ -18,6 +18,10 @@ import type { AuditLogEntry, AuditLogRecord } from '../../../../src/core/audit-l
 import { TransactionRunner } from '../../../../src/core/database/transaction-runner';
 import { OrganizationsService } from '../../../../src/core/organizations/organizations.service';
 import { AppearancesService } from '../../../../src/modules/appearances/appearances.service';
+import {
+  CorrectGameReportDto,
+  toCorrectGameReportInput,
+} from '../../../../src/modules/game-reports/dto/correct-game-report.dto';
 import { toGameReportResponse } from '../../../../src/modules/game-reports/dto/game-report-response.dto';
 import {
   ReturnGameReportDto,
@@ -30,6 +34,7 @@ import {
 import { GameReportsRepository } from '../../../../src/modules/game-reports/game-reports.repository';
 import { GameReportsService } from '../../../../src/modules/game-reports/game-reports.service';
 import type {
+  CorrectGameReportInput,
   GameParticipantsCaller,
   GameReportCaller,
   GameReportRecord,
@@ -192,6 +197,18 @@ const SUBMITTED_VERSION: Partial<GameReportRecord> = {
   revision: 2,
 };
 
+/** The version the board approved (version 1, revision 3). */
+const APPROVED_VERSION: Partial<GameReportRecord> = {
+  ...SUBMITTED_VERSION,
+  status: 'approved',
+  approvedBy: OTHER_USER,
+  approvedAt: AT,
+  revision: 3,
+};
+
+/** The id of the version a correction stores. */
+const CORRECTION_ID = '665f1c2e8a1b2c3d4e5f6c02';
+
 const HOME_TEAM_ID = '665f1c2e8a1b2c3d4e5f6d01';
 const AWAY_TEAM_ID = '665f1c2e8a1b2c3d4e5f6d02';
 
@@ -229,10 +246,16 @@ describe('GameReportsService', () => {
     returnVersion: jest.Mock<GameReportsRepository['returnVersion']>;
     approveVersion: jest.Mock<GameReportsRepository['approveVersion']>;
     findApprovedVersion: jest.Mock<GameReportsRepository['findApprovedVersion']>;
+    supersedeVersion: jest.Mock<GameReportsRepository['supersedeVersion']>;
+    createCorrection: jest.Mock<GameReportsRepository['createCorrection']>;
   };
-  let appearances: { recordForGame: jest.Mock<AppearancesService['recordForGame']> };
+  let appearances: {
+    recordForGame: jest.Mock<AppearancesService['recordForGame']>;
+    replaceForGame: jest.Mock<AppearancesService['replaceForGame']>;
+  };
   let tournaments: {
     lockOpenTournament: jest.Mock<TournamentsService['lockOpenTournament']>;
+    lockUncancelledTournament: jest.Mock<TournamentsService['lockUncancelledTournament']>;
     findById: jest.Mock<TournamentsService['findById']>;
   };
   let games: {
@@ -240,6 +263,7 @@ describe('GameReportsService', () => {
     markResultSubmitted: jest.Mock<GamesService['markResultSubmitted']>;
     markResultReturned: jest.Mock<GamesService['markResultReturned']>;
     markResultPublished: jest.Mock<GamesService['markResultPublished']>;
+    markResultCorrected: jest.Mock<GamesService['markResultCorrected']>;
     findById: jest.Mock<GamesService['findById']>;
   };
   let auditLog: { record: jest.Mock<AuditLogService['record']> };
@@ -288,10 +312,34 @@ describe('GameReportsService', () => {
         ),
       ),
       findApprovedVersion: jest.fn(() => Promise.resolve<GameReportRecord | null>(null)),
+      supersedeVersion: jest.fn((_leagueId, _gameId, version: number, revision: number) =>
+        Promise.resolve<GameReportRecord | null>(
+          buildDraft({ ...APPROVED_VERSION, version, status: 'superseded', revision: revision + 1 }),
+        ),
+      ),
+      createCorrection: jest.fn((owner, correction) =>
+        Promise.resolve(
+          buildDraft({
+            ...owner,
+            id: CORRECTION_ID,
+            version: correction.version,
+            status: 'approved',
+            result: correction.result,
+            participants: correction.participants,
+            correctionReason: correction.correctionReason,
+            submittedBy: correction.correctedBy,
+            submittedAt: correction.correctedAt,
+            approvedBy: correction.correctedBy,
+            approvedAt: correction.correctedAt,
+            revision: 1,
+          }),
+        ),
+      ),
     };
-    appearances = { recordForGame: jest.fn(() => Promise.resolve()) };
+    appearances = { recordForGame: jest.fn(() => Promise.resolve()), replaceForGame: jest.fn(() => Promise.resolve()) };
     tournaments = {
       lockOpenTournament: jest.fn(() => Promise.resolve(buildTournament())),
+      lockUncancelledTournament: jest.fn(() => Promise.resolve(buildTournament())),
       findById: jest.fn(() => Promise.resolve(buildTournament())),
     };
     games = {
@@ -305,6 +353,9 @@ describe('GameReportsService', () => {
       markResultPublished: jest.fn((game: GameRecord, result) =>
         Promise.resolve(buildGame({ ...game, status: 'published', result, revision: game.revision + 1 })),
       ),
+      markResultCorrected: jest.fn((game: GameRecord, result) =>
+        Promise.resolve(buildGame({ ...game, result, revision: game.revision + 1 })),
+      ),
       findById: jest.fn(() => Promise.resolve(buildGameView({ status: 'published' }))),
     };
     auditLog = {
@@ -317,7 +368,7 @@ describe('GameReportsService', () => {
     const players = {
       findByIds: jest.fn((_leagueId: string, ids: readonly string[]) =>
         Promise.resolve(
-          [HOME_ENTRY, AWAY_ENTRY, HIDDEN_ENTRY, RELEASED_EARLY]
+          [HOME_ENTRY, AWAY_ENTRY, HIDDEN_ENTRY, RELEASED_EARLY, SECOND_HOME]
             .filter(({ playerId }) => ids.includes(playerId))
             .map(playerOf),
         ),
@@ -1127,6 +1178,218 @@ describe('GameReportsService', () => {
     });
   });
 
+  describe('correct', () => {
+    const BOARD_CONTEXT: AuditContext = { actor: { type: 'user', id: OTHER_USER }, requestId: 'req-4' };
+    const PUBLISHED_RESULT = {
+      homeRuns: 5,
+      awayRuns: 3,
+      inningsPlayed: 7,
+      type: 'regular' as const,
+      winnerEntryId: HOME_ID,
+      reportId: '665f1c2e8a1b2c3d4e5f6c01',
+      version: 1,
+      publishedAt: AT,
+    };
+    const REASON = 'Fake reason: one more run in the 5th';
+    /** 6–3 with the second home player instead of the first. */
+    const CORRECTION: CorrectGameReportInput = {
+      gameRevision: 3,
+      result: { homeRuns: 6, awayRuns: 3, inningsPlayed: 7, type: 'regular' },
+      participants: [
+        { teamEntryId: HOME_ID, rosterEntryId: SECOND_HOME.id },
+        { teamEntryId: AWAY_ID, rosterEntryId: AWAY_ENTRY.id },
+      ],
+      reason: REASON,
+    };
+
+    function correct(input: CorrectGameReportInput = CORRECTION, caller: GameReportCaller = BOARD) {
+      return service.correct(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, input, caller, BOARD_CONTEXT);
+    }
+
+    beforeEach(() => {
+      games.findRecord.mockResolvedValue(buildGame({ status: 'published', revision: 3, result: PUBLISHED_RESULT }));
+      repository.findLatestVersion.mockResolvedValue(buildDraft(APPROVED_VERSION));
+      rosters.findInTeamEntries.mockResolvedValue([HOME_ENTRY, AWAY_ENTRY, SECOND_HOME]);
+    });
+
+    it('supersedes the approved version and stores the correction as the next approved one', async () => {
+      const corrected = await correct();
+
+      expect(tournaments.lockUncancelledTournament).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+      expect(tournaments.lockOpenTournament).not.toHaveBeenCalled();
+      expect(repository.supersedeVersion).toHaveBeenCalledWith(LEAGUE_ID, GAME_ID, 1, 3, FAKE_SESSION);
+      expect(repository.createCorrection).toHaveBeenCalledWith(
+        { leagueId: LEAGUE_ID, tournamentId: TOURNAMENT_ID, gameId: GAME_ID },
+        {
+          version: 2,
+          result: { ...CORRECTION.result, winnerEntryId: HOME_ID },
+          participants: [
+            { teamEntryId: HOME_ID, rosterEntryId: SECOND_HOME.id, playerId: SECOND_HOME.playerId, number: 5 },
+            { teamEntryId: AWAY_ID, rosterEntryId: AWAY_ENTRY.id, playerId: AWAY_ENTRY.playerId, number: 2 },
+          ],
+          correctionReason: REASON,
+          correctedBy: OTHER_USER,
+          correctedAt: clock.now(),
+        },
+        FAKE_SESSION,
+      );
+      expect(corrected.report).toMatchObject({ id: CORRECTION_ID, version: 2, status: 'approved' });
+      expect(corrected.game).toEqual({ status: 'published', revision: 4 });
+    });
+
+    it('replaces the appearances with the new participants and the game result', async () => {
+      await correct();
+
+      expect(appearances.replaceForGame).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        GAME_ID,
+        [SECOND_HOME, AWAY_ENTRY].map((entry) => ({
+          leagueId: LEAGUE_ID,
+          tournamentId: TOURNAMENT_ID,
+          gameId: GAME_ID,
+          reportId: CORRECTION_ID,
+          teamEntryId: entry.teamEntryId,
+          rosterEntryId: entry.id,
+          playerId: entry.playerId,
+          number: entry === SECOND_HOME ? 5 : 2,
+          type: 'scoresheet',
+          gameDate: '2027-03-07',
+        })),
+        FAKE_SESSION,
+      );
+      expect(games.markResultCorrected).toHaveBeenCalledWith(
+        expect.objectContaining({ id: GAME_ID, status: 'published' }),
+        {
+          homeRuns: 6,
+          awayRuns: 3,
+          inningsPlayed: 7,
+          type: 'regular',
+          winnerEntryId: HOME_ID,
+          reportId: CORRECTION_ID,
+          version: 2,
+          publishedAt: clock.now(),
+        },
+        OTHER_USER,
+        FAKE_SESSION,
+      );
+    });
+
+    it('records game.resultCorrected with the parts that changed, never the reason', async () => {
+      await correct();
+
+      expect(auditLog.record).toHaveBeenCalledWith(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_RESULT_CORRECTED,
+          actorType: 'user',
+          actorId: OTHER_USER,
+          requestId: 'req-4',
+          organizationId: LEAGUE_ID,
+          entityType: 'game',
+          entityId: GAME_ID,
+          changedFields: ['result', 'participants'],
+        },
+        FAKE_SESSION,
+      );
+      expect(JSON.stringify(auditLog.record.mock.calls)).not.toContain('Fake reason');
+    });
+
+    it('names only the participants when the score stays', async () => {
+      await correct({ ...CORRECTION, result: { ...CORRECTION.result, homeRuns: 5 } });
+
+      expect(auditLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ changedFields: ['participants'] }),
+        FAKE_SESSION,
+      );
+    });
+
+    it('accepts a finished tournament', async () => {
+      tournaments.lockUncancelledTournament.mockResolvedValue(buildTournament({ status: 'finished' }));
+
+      expect((await correct()).report.status).toBe('approved');
+    });
+
+    it('answers 400 GAME_CORRECTION_UNCHANGED to the same score and participants, writing nothing', async () => {
+      const same: CorrectGameReportInput = {
+        gameRevision: 3,
+        result: { homeRuns: 5, awayRuns: 3, inningsPlayed: 7, type: 'regular' },
+        participants: [
+          { teamEntryId: AWAY_ID, rosterEntryId: AWAY_ENTRY.id },
+          { teamEntryId: HOME_ID, rosterEntryId: HOME_ENTRY.id },
+        ],
+        reason: 'Fake reason',
+      };
+
+      expect(await errorOf(correct(same))).toMatchObject({
+        code: 'GAME_CORRECTION_UNCHANGED',
+        status: HttpStatus.BAD_REQUEST,
+      });
+      expect(repository.supersedeVersion).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 GAME_REASON_REQUIRED without a reason, writing nothing', async () => {
+      const { reason: _reason, ...withoutReason } = CORRECTION;
+
+      expect(await errorOf(correct(withoutReason))).toMatchObject({
+        code: 'GAME_REASON_REQUIRED',
+        status: HttpStatus.BAD_REQUEST,
+      });
+      expect(repository.supersedeVersion).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a stale game revision', buildGame({ status: 'published', revision: 9 }), 'GAME_REVISION_CONFLICT'],
+      ['a submitted game', buildGame({ status: 'submitted', revision: 3 }), 'GAME_STATUS_TRANSITION_INVALID'],
+      ['a scheduled game', buildGame({ status: 'scheduled', revision: 3 }), 'GAME_STATUS_TRANSITION_INVALID'],
+    ])('answers 409 to %s, writing nothing', async (_case, game, code) => {
+      games.findRecord.mockResolvedValue(game);
+
+      expect(await errorOf(correct())).toMatchObject({ code, status: HttpStatus.CONFLICT });
+      expect(repository.supersedeVersion).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 GAME_REPORT_NOT_FOUND when the latest version is not approved', async () => {
+      repository.findLatestVersion.mockResolvedValue(buildDraft(SUBMITTED_VERSION));
+
+      expect((await errorOf(correct())).code).toBe('GAME_REPORT_NOT_FOUND');
+    });
+
+    it('checks the roster as it is now: a player released before the game → 409 GAME_PARTICIPANT_INVALID', async () => {
+      rosters.findInTeamEntries.mockResolvedValue([
+        HOME_ENTRY,
+        AWAY_ENTRY,
+        { ...SECOND_HOME, status: 'released', to: '2027-03-06' },
+      ]);
+
+      expect(await errorOf(correct())).toEqual({
+        code: 'GAME_PARTICIPANT_INVALID',
+        status: HttpStatus.CONFLICT,
+        details: { rosterEntryId: SECOND_HOME.id },
+      });
+      expect(repository.supersedeVersion).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT when the approved version changes before the write', async () => {
+      repository.supersedeVersion.mockResolvedValue(null);
+
+      expect((await errorOf(correct())).code).toBe('GAME_REPORT_REVISION_CONFLICT');
+      expect(repository.createCorrection).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT when the version number is taken', async () => {
+      repository.createCorrection.mockRejectedValue(new DuplicateKeyError(['leagueId', 'gameId', 'version']));
+
+      expect((await errorOf(correct())).code).toBe('GAME_REPORT_REVISION_CONFLICT');
+      expect(appearances.replaceForGame).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 GAME_REPORT_REVISION_CONFLICT when the new appearances collide', async () => {
+      appearances.replaceForGame.mockRejectedValue(new DuplicateKeyError(['leagueId', 'gameId', 'playerId']));
+
+      expect((await errorOf(correct())).code).toBe('GAME_REPORT_REVISION_CONFLICT');
+      expect(games.markResultCorrected).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findReport of a returned game', () => {
     it('shows the comment of the returned version on the new draft', async () => {
       games.findRecord.mockResolvedValue(buildGame({ status: 'returned' }));
@@ -1252,6 +1515,50 @@ describe('ReturnGameReportDto', () => {
     const { errors } = inputOf({ gameRevision: 2, reportRevision: 1, comment: 'x'.repeat(501) });
 
     expect(errors.map(({ property }) => property)).toEqual(['comment']);
+  });
+});
+
+describe('CorrectGameReportDto', () => {
+  const BODY = {
+    gameRevision: 3,
+    result: { homeRuns: 6, awayRuns: 3, inningsPlayed: 7, type: 'regular' },
+    participants: [{ teamEntryId: HOME_ID.toUpperCase(), rosterEntryId: HOME_ENTRY.id, sheetNumber: ' 23/7 ' }],
+    reason: '  Fake reason  ',
+  };
+
+  function inputOf(body: object) {
+    const dto = plainToInstance(CorrectGameReportDto, body);
+    return { errors: validateSync(dto, { whitelist: true, forbidNonWhitelisted: true }), dto };
+  }
+
+  it('maps a valid body with lowercase ids, a trimmed sheet number and a trimmed reason', () => {
+    const { errors, dto } = inputOf(BODY);
+
+    expect(errors).toEqual([]);
+    expect(toCorrectGameReportInput(dto)).toEqual({
+      gameRevision: 3,
+      result: BODY.result,
+      participants: [{ teamEntryId: HOME_ID, rosterEntryId: HOME_ENTRY.id, sheetNumber: '23/7' }],
+      reason: 'Fake reason',
+    });
+  });
+
+  it('leaves out a reason of only spaces, so the service answers GAME_REASON_REQUIRED', () => {
+    const { errors, dto } = inputOf({ ...BODY, reason: '   ' });
+
+    expect(errors).toEqual([]);
+    expect(toCorrectGameReportInput(dto)).not.toHaveProperty('reason');
+  });
+
+  it.each([
+    ['a reason longer than 300 characters', { reason: 'x'.repeat(301) }, 'reason'],
+    ['no game revision', { gameRevision: undefined }, 'gameRevision'],
+    ['the draft revision', { revision: 1 }, 'revision'],
+    ['runs above 99', { result: { ...BODY.result, homeRuns: 100 } }, 'result'],
+  ])('refuses %s', (_case, change, property) => {
+    const { errors } = inputOf({ ...BODY, ...change });
+
+    expect(errors.map((error) => error.property)).toContain(property);
   });
 });
 

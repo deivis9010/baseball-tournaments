@@ -129,8 +129,13 @@ export class SaveGameReportDraftDto implements SaveGameReportDraftRequest {
   readonly participants!: GameParticipantInputDto[];
 }
 
-/** The service input of a validated body: ids in lowercase (as stored), absent revision as `0`. */
-export function toSaveGameReportDraftInput(dto: SaveGameReportDraftDto): SaveGameReportDraftInput {
+/**
+ * The service input of a validated body: ids in lowercase (as stored), absent revision as `0`. It also maps
+ * the `result` and `participants` of a correction (`CorrectGameReportDto`, which has no draft revision).
+ */
+export function toSaveGameReportDraftInput(
+  dto: Pick<SaveGameReportDraftDto, 'revision' | 'result' | 'participants'>,
+): SaveGameReportDraftInput {
   const { result } = dto;
   return {
     revision: dto.revision ?? NO_DRAFT_REVISION,

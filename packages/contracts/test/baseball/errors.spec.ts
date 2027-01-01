@@ -61,7 +61,7 @@ describe('BASEBALL_ERROR_CODES', () => {
     const combinedCount = Object.keys(BASEBALL_ERROR_CODES).length;
 
     expect(combinedCount).toBe(groupCount);
-    expect(combinedCount).toBe(70);
+    expect(combinedCount).toBe(71);
   });
 
   it('does not repeat a core code', () => {
@@ -95,6 +95,7 @@ describe('BASEBALL_ERROR_CODES', () => {
       'GAME_TIEBREAK_NOT_ALLOWED',
       'GAME_PARTICIPANTS_INVALID',
       'GAME_PARTICIPANT_INVALID',
+      'GAME_CORRECTION_UNCHANGED',
     ]);
   });
 

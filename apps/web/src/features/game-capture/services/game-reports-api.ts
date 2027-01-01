@@ -85,7 +85,8 @@ export function isGameReportResponse(value: unknown): value is GameReportRespons
   if (!isRecord(value)) {
     return false;
   }
-  const { id, gameId, version, status, result, participants, reviewComment, revision, submittedAt, updatedAt } = value;
+  const { id, gameId, version, status, result, participants, reviewComment, correctionReason, revision } = value;
+  const { submittedAt, updatedAt } = value;
   return (
     isNonEmptyString(id) &&
     isNonEmptyString(gameId) &&
@@ -95,6 +96,7 @@ export function isGameReportResponse(value: unknown): value is GameReportRespons
     Array.isArray(participants) &&
     participants.every(isGameReportParticipant) &&
     (reviewComment === undefined || typeof reviewComment === 'string') &&
+    (correctionReason === undefined || typeof correctionReason === 'string') &&
     isWholeNumber(revision) &&
     (submittedAt === undefined || typeof submittedAt === 'string') &&
     typeof updatedAt === 'string'

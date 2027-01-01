@@ -310,6 +310,39 @@ describe('game review page', () => {
     expect(captureApi.fetchCaptureGame).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['GAME_PARTICIPANTS_INVALID', 'GAME_PARTICIPANT_INVALID'])(
+    'points the board to "Devolver al anotador" after an approval refused with %s',
+    async (code) => {
+      const user = userEvent.setup();
+      reviewApi.approveGameReport.mockRejectedValueOnce(new ApiError({ status: 409, code }));
+      renderAppRoute(PAGE_PATH, 'es', asRole('board'));
+
+      await user.click(await screen.findByRole('button', { name: 'Aprobar y publicar' }));
+      const dialog = screen.getByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Sí, aprobar y publicar' }));
+
+      await within(dialog).findByRole('alert');
+      expect(
+        within(dialog).getByText(
+          'Volver a aprobar no lo arregla: usa «Devolver al anotador» para que corrija a los jugadores.',
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('gives no hint to an approval refused for another reason', async () => {
+    const user = userEvent.setup();
+    reviewApi.approveGameReport.mockRejectedValueOnce(new ApiError({ status: 409, code: 'TOURNAMENT_CLOSED' }));
+    renderAppRoute(PAGE_PATH, 'es', asRole('board'));
+
+    await user.click(await screen.findByRole('button', { name: 'Aprobar y publicar' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, aprobar y publicar' }));
+
+    await within(dialog).findByRole('alert');
+    expect(within(dialog).queryByText(/Devolver al anotador/)).not.toBeInTheDocument();
+  });
+
   it('shows a refusal the board can retry in the same dialog', async () => {
     const user = userEvent.setup();
     reviewApi.returnGameReport.mockRejectedValueOnce(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));

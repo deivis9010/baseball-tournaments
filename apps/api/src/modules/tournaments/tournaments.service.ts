@@ -280,6 +280,20 @@ export class TournamentsService {
   }
 
   /**
+   * As `lockOpenTournament`, for the one write a `finished` tournament still takes: the board's correction
+   * of a published result. Only a `cancelled` tournament → 409 TOURNAMENT_CLOSED (its games no longer
+   * count); a missing one or one of another league → 404 TOURNAMENT_NOT_FOUND.
+   */
+  async lockUncancelledTournament(leagueId: string, id: string, session: ClientSession): Promise<TournamentRecord> {
+    const locked = await this.repository.bumpRevision(leagueId, id, session);
+    if (locked === null) throw tournamentNotFound();
+    if (locked.status === TOURNAMENT_STATUSES.CANCELLED) {
+      throw new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT);
+    }
+    return locked;
+  }
+
+  /**
    * Deletes a `draft` tournament and records `tournament.deleted`; any other status → 409
    * TOURNAMENT_NOT_DRAFT, and a draft with registered teams → 409 TOURNAMENT_HAS_TEAMS (cancel it
    * instead). The checks and the delete run in one transaction. A concurrent status change, or a team

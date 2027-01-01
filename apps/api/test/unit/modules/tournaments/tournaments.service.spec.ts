@@ -679,4 +679,34 @@ describe('TournamentsService', () => {
       expect(error).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND', status: 404 });
     });
   });
+
+  describe('lockUncancelledTournament', () => {
+    it.each(['draft', 'active', 'finished'] as const)(
+      'locks a %s tournament with the session and returns it',
+      async (status) => {
+        repository.bumpRevision.mockResolvedValue(buildRecord({ status }));
+
+        const locked = await service.lockUncancelledTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+
+        expect(repository.bumpRevision).toHaveBeenCalledWith(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION);
+        expect(locked).toMatchObject({ id: TOURNAMENT_ID, status });
+      },
+    );
+
+    it('answers 409 TOURNAMENT_CLOSED for a cancelled tournament', async () => {
+      repository.bumpRevision.mockResolvedValue(buildRecord({ status: 'cancelled' }));
+
+      const error = await errorOf(service.lockUncancelledTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_CLOSED', status: 409 });
+    });
+
+    it('answers 404 TOURNAMENT_NOT_FOUND when the tournament is missing or of another league', async () => {
+      repository.bumpRevision.mockResolvedValue(null);
+
+      const error = await errorOf(service.lockUncancelledTournament(LEAGUE_ID, TOURNAMENT_ID, FAKE_SESSION));
+
+      expect(error).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND', status: 404 });
+    });
+  });
 });

@@ -138,6 +138,9 @@ export const ROSTER_ERROR_CODES = {
  * `GAME_PARTICIPANTS_INVALID`: a team without participants, a participant of neither team, a roster
  * entry repeated, or one player marked twice through two roster entries (`details.rosterEntryIds`). `GAME_PARTICIPANT_INVALID`: a roster entry that may not play for that side that day
  * (`details.rosterEntryId`).
+ *
+ * Correction of a published result (board): `GAME_CORRECTION_UNCHANGED`: the corrected report has the
+ * same score, innings, coin toss and participants (with their sheet numbers) as the published one.
  */
 export const GAME_ERROR_CODES = {
   GAME_NOT_FOUND: 'GAME_NOT_FOUND',
@@ -161,6 +164,7 @@ export const GAME_ERROR_CODES = {
   GAME_TIEBREAK_NOT_ALLOWED: 'GAME_TIEBREAK_NOT_ALLOWED',
   GAME_PARTICIPANTS_INVALID: 'GAME_PARTICIPANTS_INVALID',
   GAME_PARTICIPANT_INVALID: 'GAME_PARTICIPANT_INVALID',
+  GAME_CORRECTION_UNCHANGED: 'GAME_CORRECTION_UNCHANGED',
 } as const;
 
 /** Every error code of the baseball domain, grouped by area above. */

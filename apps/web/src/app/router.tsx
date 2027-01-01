@@ -19,7 +19,8 @@ import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
 import { CAPTURE_SEGMENT, GAME_ID_PARAM } from '../features/game-capture/game-capture-paths';
 import { GameCapturePage } from '../features/game-capture/pages/GameCapturePage';
-import { REVIEW_SEGMENT } from '../features/game-review/game-review-paths';
+import { CORRECTION_SEGMENT, REVIEW_SEGMENT } from '../features/game-review/game-review-paths';
+import { GameCorrectionPage } from '../features/game-review/pages/GameCorrectionPage';
 import { GameReviewPage } from '../features/game-review/pages/GameReviewPage';
 import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
@@ -258,6 +259,11 @@ export const routes: RouteObject[] = [
                             // The review of a submitted result; the API checks the board again.
                             path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${REVIEW_SEGMENT}`,
                             element: <GameReviewPage />,
+                          },
+                          {
+                            // The correction of a published result; the API checks the board again.
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${CORRECTION_SEGMENT}`,
+                            element: <GameCorrectionPage />,
                           },
                         ],
                       },

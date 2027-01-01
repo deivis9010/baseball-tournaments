@@ -39,6 +39,8 @@ export interface GameItemProps {
   onStatusChange?: (target: GameStatusTarget) => void;
   /** The board's review screen of the result; offered only while the game is `submitted`. */
   reviewPath?: string;
+  /** The board's correction screen of the result; offered only once the game is `published`. */
+  correctionPath?: string;
   /**
    * Reads who played; absent for an account that may not see them. Offered only on a published game, for
    * the board, the scorers of the league and the managers of either team.
@@ -110,19 +112,28 @@ function PublishedResult({ game }: { game: GameResponse }) {
  * One game of the list: its league time and status (a badge with text, not color alone), the home and
  * the away team, each with a bar in its primary color, the venue and, when assigned, the umpires' names and the scorer (the API only sends the scorer to the board and the super admin). The date is the heading of its
  * group, so the item only shows the time. A published game shows its result to every member and, to who
- * may see them, a "Ver jugadores" list; a submitted one offers "Revisar" to the board. Below them, the history of changes for every member and, for
+ * may see them, a "Ver jugadores" list, and "Corregir resultado" to the board; a submitted one offers "Revisar" to the board. Below them, the history of changes for every member and, for
  * the board, "Editar" and the status changes the game allows ("Posponer", "Reprogramar", "Cancelar"),
  * none for a cancelled game, which no longer changes, nor for one whose result is in review (its schedule
  * is locked). A postponed game's badge says its date is to be
  * defined. Its id (`game-<id>`) is the target of the "View game" link of a
  * double booking; `tabIndex={-1}` lets the page move the focus to it without adding it to the Tab order.
  */
-export function GameItem({ game, names, onEdit, onStatusChange, reviewPath, loadParticipants }: GameItemProps) {
+export function GameItem({
+  game,
+  names,
+  onEdit,
+  onStatusChange,
+  reviewPath,
+  correctionPath,
+  loadParticipants,
+}: GameItemProps) {
   const { t } = useTranslation();
   const teams = { home: game.home.team.name, away: game.away.team.name };
   const editable = onEdit !== undefined && game.status !== 'cancelled' && !isGameResultLocked(game.status);
   const targets = onStatusChange === undefined ? [] : statusTargetsOf(game);
   const reviewable = reviewPath !== undefined && game.status === GAME_STATUSES.SUBMITTED;
+  const correctable = correctionPath !== undefined && game.status === GAME_STATUSES.PUBLISHED;
 
   return (
     <li id={gameAnchorId(game.id)} tabIndex={-1} className="list-group-item py-3">
@@ -154,11 +165,16 @@ export function GameItem({ game, names, onEdit, onStatusChange, reviewPath, load
         <GameParticipants home={game.home} away={game.away} load={loadParticipants} />
       ) : null}
       <GameHistory history={game.changeHistory} names={names} />
-      {editable || targets.length > 0 || reviewable ? (
+      {editable || targets.length > 0 || reviewable || correctable ? (
         <div className="action-group mt-2">
           {reviewable ? (
             <ActionLink to={reviewPath} icon="check" variant="primary" aria-label={t('games.reviewLabel', teams)}>
               {t('games.review')}
+            </ActionLink>
+          ) : null}
+          {correctable ? (
+            <ActionLink to={correctionPath} icon="edit" aria-label={t('games.correctLabel', teams)}>
+              {t('games.correct')}
             </ActionLink>
           ) : null}
           {editable ? (

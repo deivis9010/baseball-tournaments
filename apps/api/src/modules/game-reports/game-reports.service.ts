@@ -40,6 +40,7 @@ import type { TournamentRecord } from '../tournaments/tournaments.types';
 import { GameReportsRepository } from './game-reports.repository';
 import type {
   ApproveGameReportInput,
+  CorrectGameReportInput,
   GameParticipantsCaller,
   GameParticipantsView,
   GameReportCaller,
@@ -52,6 +53,7 @@ import type {
   SubmitGameReportInput,
 } from './game-reports.types';
 import {
+  correctedFields,
   findIneligibleParticipant,
   findRepeatedPlayer,
   findReportRuleViolation,
@@ -150,6 +152,26 @@ const SELF_APPROVED_REASON = 'selfApproved';
  *
  * Any failure rolls all of it back. Two reviews at once are serialized by the tournament lock: the second
  * sees the game's new revision (409 GAME_REVISION_CONFLICT).
+ *
+ * The board's correction of a published result (`correct`; `@OrganizationAdmin`), in one transaction,
+ * tournament then game (each step stops at its error):
+ *
+ * 1. The DTO (400 VALIDATION_FAILED: the draft's shapes, `gameRevision` an integer, the reason at most 300
+ *    characters).
+ * 2. The league (404), `lockUncancelledTournament` (404 TOURNAMENT_NOT_FOUND; 409 TOURNAMENT_CLOSED only
+ *    for a `cancelled` tournament: a `finished` one still takes corrections), the game (404), its revision
+ *    (409 GAME_REVISION_CONFLICT), the game `published` (409 GAME_STATUS_TRANSITION_INVALID, as a review of
+ *    a game in another status), the reason (400 GAME_REASON_REQUIRED when empty), and the latest version
+ *    `approved` (404 GAME_REPORT_NOT_FOUND otherwise, a broken invariant).
+ * 3. Every rule of a save on the corrected report, on the roster and the tournament as they are now (the
+ *    same codes), then something changes: the score, the innings, the coin toss or the participants (400
+ *    GAME_CORRECTION_UNCHANGED otherwise).
+ * 4. The writes: the approved version becomes `superseded`; the correction is stored as the next version,
+ *    `approved`, with the reason and the board as its author and approver; the game's appearances are
+ *    replaced by one `scoresheet` appearance per new participant; the game keeps `published` with the new
+ *    `result` (`GamesService.markResultCorrected`: a `result` history item `5-3` → `6-3` with the code
+ *    `resultCorrected`, the next revision); and `game.resultCorrected` is audited with the parts that
+ *    changed (`result`, `participants`), never the reason. Any failure rolls all of it back.
  *
  * The participants of a published game (`findParticipants`): the game (404), then the board, a super
  * admin, a scorer of the league or a manager of one of its two teams (403 FORBIDDEN otherwise), then a
@@ -403,6 +425,108 @@ export class GameReportsService {
   }
 
   /**
+   * The board corrects the published result of a game (see the class comment for the order of the checks):
+   * the approved version becomes `superseded`, the correction is the next version, `approved`, the
+   * appearances and the game's result are replaced, and `game.resultCorrected` is recorded. All or nothing.
+   */
+  async correct(
+    leagueId: string,
+    tournamentId: string,
+    gameId: string,
+    input: CorrectGameReportInput,
+    caller: GameReportCaller,
+    context: AuditContext,
+  ): Promise<GameReportSubmissionView> {
+    return this.transactions.run(async (session) => {
+      await this.leagueContext.assertLeagueExists(leagueId, session);
+      const tournament = await this.tournaments.lockUncancelledTournament(leagueId, tournamentId, session);
+      const game = await this.games.findRecord(leagueId, tournament.id, gameId, session);
+      if (game.revision !== input.gameRevision) {
+        throw new AppError(BASEBALL_ERRORS.GAME_REVISION_CONFLICT, HttpStatus.CONFLICT);
+      }
+      if (game.status !== GAME_STATUSES.PUBLISHED) {
+        throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+      }
+      const { reason } = input;
+      if (reason === undefined) throw new AppError(BASEBALL_ERRORS.GAME_REASON_REQUIRED, HttpStatus.BAD_REQUEST);
+      const previous = await this.repository.findLatestVersion(game.leagueId, game.id, session);
+      // A published game always has its approved version as the latest; anything else is a broken invariant.
+      if (previous?.status !== GAME_REPORT_STATUSES.APPROVED) throw reportNotFound();
+      const gameDate = leagueDateTimeOf(game.startsAt).date;
+      const entries = await this.assertReportRules(input, game, tournament, gameDate, session);
+      const participants = participantRecordsOf(input, entries);
+      const changed = correctedFields(previous, { result: input.result, participants });
+      if (changed.length === 0) {
+        throw new AppError(BASEBALL_ERRORS.GAME_CORRECTION_UNCHANGED, HttpStatus.BAD_REQUEST);
+      }
+      const boardId = caller.userId.toLowerCase();
+      const now = this.clock.now();
+      const superseded = await this.repository.supersedeVersion(
+        game.leagueId,
+        game.id,
+        versionOf(previous),
+        previous.revision,
+        session,
+      );
+      if (superseded === null) throw revisionConflict();
+      const corrected = await this.repository
+        .createCorrection(
+          { leagueId: game.leagueId, tournamentId: game.tournamentId, gameId: game.id },
+          {
+            version: versionOf(previous) + 1,
+            result: { ...input.result, winnerEntryId: winnerOf(input.result, game) },
+            participants,
+            correctionReason: reason,
+            correctedBy: boardId,
+            correctedAt: now,
+          },
+          session,
+        )
+        .catch(toRevisionConflict);
+      await this.appearances
+        .replaceForGame(
+          game.leagueId,
+          game.id,
+          corrected.participants.map((participant) => ({
+            leagueId: game.leagueId,
+            tournamentId: game.tournamentId,
+            gameId: game.id,
+            reportId: corrected.id,
+            teamEntryId: participant.teamEntryId,
+            rosterEntryId: participant.rosterEntryId,
+            playerId: participant.playerId,
+            number: participant.number,
+            type: APPEARANCE_TYPES.SCORESHEET,
+            gameDate,
+          })),
+          session,
+        )
+        .catch(toRevisionConflict);
+      const updatedGame = await this.games.markResultCorrected(
+        game,
+        publishedResultOf(corrected, game, now),
+        boardId,
+        session,
+      );
+      await this.auditLog.record(
+        {
+          action: BASEBALL_AUDIT_ACTIONS.GAME_RESULT_CORRECTED,
+          ...auditContextFields(context),
+          organizationId: game.leagueId,
+          entityType: GAME_ENTITY_TYPE,
+          entityId: game.id,
+          changedFields: changed,
+        },
+        session,
+      );
+      return {
+        report: await this.viewOf(corrected, entries, caller.isBoard),
+        game: { status: updatedGame.status, revision: updatedGame.revision },
+      };
+    });
+  }
+
+  /**
    * Steps 2 and 3 of a review: the league, the tournament lock, the game, its revision, its move to
    * `target` along `GAME_RESULT_TRANSITIONS`, and its latest version, `submitted` at `reportRevision`.
    */
@@ -610,7 +734,7 @@ export class GameReportsService {
 
 /** The participants to store, with the player and the team number of each roster entry. */
 function participantRecordsOf(
-  input: SaveGameReportDraftInput,
+  input: Pick<SaveGameReportDraftInput, 'participants'>,
   entries: readonly RosterEntryRecord[],
 ): GameReportParticipantRecord[] {
   const entryById = new Map(entries.map((entry) => [entry.id, entry]));

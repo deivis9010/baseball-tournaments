@@ -54,7 +54,9 @@ export interface GameReportRecord {
   readonly submittedAt?: Date;
   /** The board's comment when it returned this version (on a draft view: the comment of the version it corrects). */
   readonly reviewComment?: string;
-  /** Who approved this version (never returned) and when; set by the approval. */
+  /** The board's reason, on a version written by a correction of the published result. */
+  readonly correctionReason?: string;
+  /** Who approved this version (never returned) and when; set by the approval (or the correction). */
   readonly approvedBy?: string;
   readonly approvedAt?: Date;
   readonly revision: number;
@@ -101,13 +103,35 @@ export interface ReturnGameReportInput {
 /** An approval as the service receives it: the revisions the screen showed. */
 export type ApproveGameReportInput = SubmitGameReportInput;
 
+/**
+ * A correction as the service receives it: the game's revision the screen showed, the whole corrected
+ * report (ids in lowercase, sheet numbers trimmed) and the trimmed reason (absent when empty).
+ */
+export interface CorrectGameReportInput {
+  readonly gameRevision: number;
+  readonly result: GameResultInput;
+  readonly participants: readonly GameParticipantInput[];
+  readonly reason?: string;
+}
+
+/** What the repository writes for a correction: a new approved version of the game. */
+export interface GameReportCorrection {
+  readonly version: number;
+  readonly result: GameResult;
+  readonly participants: readonly GameReportParticipantRecord[];
+  readonly correctionReason: string;
+  /** The board account: it both wrote (`submittedBy`) and approved (`approvedBy`) the version. */
+  readonly correctedBy: string;
+  readonly correctedAt: Date;
+}
+
 /** What the repository writes when the board approves a version. */
 export interface GameReportApproval {
   readonly approvedBy: string;
   readonly approvedAt: Date;
 }
 
-/** What the submission, the return and the approval return: the version and the game as it was left. */
+/** What the submission, the review and the correction return: the version and the game as it was left. */
 export interface GameReportSubmissionView {
   readonly report: GameReportView;
   readonly game: { readonly status: GameRecord['status']; readonly revision: number };

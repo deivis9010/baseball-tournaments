@@ -1,5 +1,6 @@
 import type {
   ApproveGameReportRequest,
+  CorrectGameReportRequest,
   GameParticipantsResponse,
   GameReportReviewResponse,
   ReturnGameReportRequest,
@@ -73,6 +74,27 @@ export async function approveGameReport(
   body: ApproveGameReportRequest,
 ): Promise<GameReportReviewResponse> {
   const response = await client.post(`${gamePath(leagueId, tournamentId, gameId)}/report/approval`, { body });
+  if (!isGameReportReviewResponse(response)) {
+    throw unexpectedResponse();
+  }
+  return response;
+}
+
+/**
+ * Corrects the result of a published game (board) with the whole corrected report and a reason, from the
+ * game's revision the screen showed; answers the new approved version and the game. Rejects with `400
+ * GAME_REASON_REQUIRED`, `GAME_CORRECTION_UNCHANGED`, `GAME_PARTICIPANTS_INVALID` or `VALIDATION_FAILED`,
+ * `403 FORBIDDEN`, `409 GAME_REVISION_CONFLICT`, `GAME_STATUS_TRANSITION_INVALID`, `GAME_PARTICIPANT_INVALID`
+ * or `TOURNAMENT_CLOSED` (a cancelled tournament).
+ */
+export async function correctGameReport(
+  client: HttpClient,
+  leagueId: string,
+  tournamentId: string,
+  gameId: string,
+  body: CorrectGameReportRequest,
+): Promise<GameReportReviewResponse> {
+  const response = await client.post(`${gamePath(leagueId, tournamentId, gameId)}/report/correction`, { body });
   if (!isGameReportReviewResponse(response)) {
     throw unexpectedResponse();
   }

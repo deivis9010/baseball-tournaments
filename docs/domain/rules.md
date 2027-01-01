@@ -563,6 +563,44 @@ publicar" or "Devolver al anotador", each confirmed in a dialog.
 - **Appearances.** One per player per game (`appearances {leagueId, gameId, playerId}` unique). They feed
   the playoff minimum later; counting is not built yet.
 
+## Result correction (board) [D] (built)
+
+A published result never goes back to the scorer: the board corrects it. From the games of the tournament
+the board opens "Corregir resultado" on a `published` game: the capture form prefilled with the published
+version, a required reason, and a confirmation with the score before and after ("5-3 → 6-3").
+
+- **Endpoint.** `POST …/games/:gameId/report/correction` with `{gameRevision, result, participants,
+reason}` (`result` and `participants` exactly as a draft: the same limits; the client never sends the
+  player or the team number, the whitelist refuses them); board (and super admin) only, `200`,
+  `Cache-Control: no-store`, answer `{report, game: {status, revision}}` as a review.
+- **Tournament.** Allowed while the tournament is open **or finished** (a mistake found after the last
+  game is still fixed); a `cancelled` tournament → `409 TOURNAMENT_CLOSED`. The tournament is locked first
+  and then the game, as every game write.
+- **Checks, in order.** The tournament of the league (`404`), not cancelled (`409 TOURNAMENT_CLOSED`), the
+  game (`404`), its `revision` (`409 GAME_REVISION_CONFLICT`), the game `published`
+  (`409 GAME_STATUS_TRANSITION_INVALID`, the code of a review of a game in another status), the reason
+  (1–300 characters once trimmed: empty → `400 GAME_REASON_REQUIRED`, longer → `400 VALIDATION_FAILED`),
+  the latest version `approved` (`404 GAME_REPORT_NOT_FOUND`, a broken invariant), then every rule of a
+  save on the corrected report against the roster and the tournament **as they are now** (the same codes:
+  `GAME_RESULT_TIED`, `GAME_PARTICIPANTS_INVALID` with `details.rosterEntryIds` for one player marked
+  twice, `GAME_TIEBREAK_NOT_ALLOWED`, `GAME_PARTICIPANT_INVALID`), and finally that something changes: the
+  runs, the innings, the coin-toss winner or the participants (side, roster entry and sheet number, in any
+  order); otherwise `400 GAME_CORRECTION_UNCHANGED`.
+- **What it writes, in one transaction.** The approved version becomes `superseded` (kept, readable by
+  the board in the data); the correction is stored as the next version (`version` = highest + 1), `manual`,
+  directly `approved`, with `correctionReason` and the board account as both `submittedBy` and
+  `approvedBy`; the game's appearances are deleted and one `scoresheet` appearance per new participant is
+  inserted; the game keeps `published` with the new `result` (winner by runs or coin toss, the new version)
+  and a history item `{field: result, from: "5-3", to: "6-3"}` (home-away runs; a correction of only the
+  innings, the coin toss or the players keeps the same score on both sides) whose reason is the code
+  `resultCorrected`; then `game.resultCorrected` is audited with `changedFields` `result` and/or
+  `participants`. The free-text reason is never in the history every member reads nor in the audit log: it
+  stays on the version, read by the board and the game's scorer (`GET …/report`). Any failure rolls
+  everything back. Two corrections at once: the second gets `409 GAME_REVISION_CONFLICT` (or
+  `GAME_REPORT_REVISION_CONFLICT`).
+- **Visibility.** Unchanged: `GameResponse.result` shows the corrected score to every member, the
+  participants endpoint lists the new players, and `GET …/report` gives the board the corrected version.
+
 ## Schedule generation
 
 **[D]** The system generates the games: at least round robin with a number of rounds, and by groups.

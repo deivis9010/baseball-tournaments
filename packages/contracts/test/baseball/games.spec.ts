@@ -5,6 +5,7 @@ import {
   GAME_MIN_GAP_MINUTES,
   GAME_RESULT_STATUSES,
   GAME_STATUSES,
+  gameScoreLabel,
   isGameResultLocked,
   isValidGameUmpireList,
   type ChangeGameStatusRequest,
@@ -89,9 +90,25 @@ describe('GAME_MIN_GAP_MINUTES', () => {
 });
 
 describe('GAME_CHANGE_FIELDS', () => {
-  it('names the start, the venue and both sides as the fields a change keeps in the history', () => {
-    expect(Object.values(GAME_CHANGE_FIELDS)).toEqual(['startsAt', 'venueId', 'homeEntryId', 'awayEntryId', 'status']);
-    expectTypeOf<GameChangeField>().toEqualTypeOf<'startsAt' | 'venueId' | 'homeEntryId' | 'awayEntryId' | 'status'>();
+  it('names the start, the venue, both sides, the status and the result as the fields the history keeps', () => {
+    expect(Object.values(GAME_CHANGE_FIELDS)).toEqual([
+      'startsAt',
+      'venueId',
+      'homeEntryId',
+      'awayEntryId',
+      'status',
+      'result',
+    ]);
+    expectTypeOf<GameChangeField>().toEqualTypeOf<
+      'startsAt' | 'venueId' | 'homeEntryId' | 'awayEntryId' | 'status' | 'result'
+    >();
+  });
+});
+
+describe('gameScoreLabel', () => {
+  it('writes the home runs, a hyphen and the away runs', () => {
+    expect(gameScoreLabel({ homeRuns: 5, awayRuns: 3 })).toBe('5-3');
+    expect(gameScoreLabel({ homeRuns: 0, awayRuns: 12 })).toBe('0-12');
   });
 });
 

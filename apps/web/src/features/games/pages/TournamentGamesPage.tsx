@@ -28,7 +28,7 @@ import { ActionButton } from '../../../core/ui/ActionButton';
 import { ErrorAlert } from '../../../core/ui/ErrorAlert';
 import { LoadingStatus } from '../../../core/ui/LoadingStatus';
 import { Notice } from '../../../core/ui/Notice';
-import { gameReviewPath } from '../../game-review/game-review-paths';
+import { gameCorrectionPath, gameReviewPath } from '../../game-review/game-review-paths';
 import { fetchGameParticipants } from '../../game-review/services/game-review-api';
 import { useLeague } from '../../leagues/league-context';
 import { leaguePath } from '../../leagues/league-paths';
@@ -212,6 +212,8 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
   const closed =
     tournament.status === TOURNAMENT_STATUSES.FINISHED || tournament.status === TOURNAMENT_STATUSES.CANCELLED;
   const canCreate = canWrite && !closed;
+  // A finished tournament still takes the board's corrections of a published result; a cancelled one does not.
+  const canCorrect = canWrite && tournament.status !== TOURNAMENT_STATUSES.CANCELLED;
   const notice = closed
     ? t(tournament.status === TOURNAMENT_STATUSES.FINISHED ? 'games.closedFinished' : 'games.closedCancelled')
     : undefined;
@@ -379,6 +381,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
                     }
                     // The review needs an open tournament, as every write of its games.
                     reviewPath={canCreate ? gameReviewPath(league.id, tournament.id, game.id) : undefined}
+                    correctionPath={canCorrect ? gameCorrectionPath(league.id, tournament.id, game.id) : undefined}
                     loadParticipants={
                       session.status === 'authenticated' && canSeeGameParticipants(session.me, league.id, game)
                         ? () => fetchGameParticipants(apiClient, league.id, tournament.id, game.id)

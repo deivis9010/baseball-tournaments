@@ -1,6 +1,7 @@
 import type { GameParticipantInput, GameResultInput } from '@baseball-tournaments/contracts/baseball';
 import { describe, expect, it } from '@jest/globals';
 import {
+  correctedFields,
   findIneligibleParticipant,
   findRepeatedPlayer,
   findReportRuleViolation,
@@ -167,5 +168,40 @@ describe('winnerOf', () => {
 
   it('throws on a tie without a tiebreak, which the rules refuse first', () => {
     expect(() => winnerOf({ homeRuns: 1, awayRuns: 1, inningsPlayed: 7, type: 'regular' }, SIDES)).toThrow();
+  });
+});
+
+describe('correctedFields', () => {
+  it('finds nothing changed in the same report with the participants in another order', () => {
+    const previous = input({}, [{ ...participant(HOME, 'r1'), sheetNumber: '23' }, participant(AWAY, 'r2')]);
+    const next = input({}, [participant(AWAY, 'r2'), { ...participant(HOME, 'r1'), sheetNumber: '23' }]);
+
+    expect(correctedFields(previous, next)).toEqual([]);
+  });
+
+  it.each([
+    ['the runs', input(), input({ homeRuns: 6 })],
+    ['the innings', input(), input({ inningsPlayed: 9 })],
+    [
+      'the coin-toss winner',
+      input({ homeRuns: 3, tiebreak: COIN_FOR_HOME }),
+      input({ homeRuns: 3, tiebreak: { method: 'coinToss', winnerEntryId: AWAY } }),
+    ],
+  ])('names the result when %s change', (_case, previous, next) => {
+    expect(correctedFields(previous, next)).toEqual(['result']);
+  });
+
+  it.each([
+    ['a player more', [...BOTH_SIDES, participant(HOME, 'r3')]],
+    ['another player', [participant(HOME, 'r3'), participant(AWAY, 'r2')]],
+    ['a sheet number', [{ ...participant(HOME, 'r1'), sheetNumber: '7' }, participant(AWAY, 'r2')]],
+  ])('names the participants for %s', (_case, participants) => {
+    expect(correctedFields(input(), input({}, participants))).toEqual(['participants']);
+  });
+
+  it('names both when the score and the players change', () => {
+    expect(
+      correctedFields(input(), input({ awayRuns: 4 }, [participant(HOME, 'r3'), participant(AWAY, 'r2')])),
+    ).toEqual(['result', 'participants']);
   });
 });

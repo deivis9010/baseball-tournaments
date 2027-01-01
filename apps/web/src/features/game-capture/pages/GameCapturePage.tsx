@@ -36,6 +36,7 @@ import { ParticipantsPicker } from '../components/ParticipantsPicker';
 import { ScoreFields } from '../components/ScoreFields';
 import { SubmitReportDialog } from '../components/SubmitReportDialog';
 import { SubmittedReport } from '../components/SubmittedReport';
+import { TiebreakFields } from '../components/TiebreakFields';
 import {
   captureFormValuesOf,
   type CaptureFormProblems,
@@ -371,36 +372,16 @@ function CaptureForm({ data, leagueId, tournamentId, onReload, onSubmitted }: Ca
         inningsId={inningsId}
       />
       {tied ? (
-        <fieldset className="mb-4" aria-describedby={`${tieId}-help${problems.tie ? ` ${tieId}-error` : ''}`}>
-          <legend className="h4">{t('gameCapture.tie.legend')}</legend>
-          <p id={`${tieId}-help`} className="mb-2">
-            {t('gameCapture.tie.help')}
-          </p>
-          {problems.tie ? (
-            <p id={`${tieId}-error`} className="text-danger fw-semibold mb-2">
-              {t('gameCapture.tie.missing')}
-            </p>
-          ) : null}
-          {(
-            [
-              ['home', game.home],
-              ['away', game.away],
-            ] as const
-          ).map(([key, side]) => (
-            <Form.Check
-              key={key}
-              type="radio"
-              name={`${tieId}-winner`}
-              id={`${tieId}-${key}`}
-              className="capture-winner"
-              checked={values.winnerEntryId === side.entryId}
-              onChange={() => {
-                change({ ...values, winnerEntryId: side.entryId });
-              }}
-              label={<span className="text-break">{t('gameCapture.tie.winner', { team: side.team.name })}</span>}
-            />
-          ))}
-        </fieldset>
+        <TiebreakFields
+          idBase={tieId}
+          home={game.home}
+          away={game.away}
+          winnerEntryId={values.winnerEntryId}
+          missing={problems.tie === true}
+          onWinner={(entryId) => {
+            change({ ...values, winnerEntryId: entryId });
+          }}
+        />
       ) : null}
       {(
         [

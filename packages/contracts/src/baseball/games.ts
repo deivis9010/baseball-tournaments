@@ -200,8 +200,9 @@ export interface CreateGameRequest {
 
 /**
  * Fields of a game whose change is kept in its `changeHistory` and needs a reason: the schedule (edited
- * with `UpdateGameRequest`) and the status (changed with `ChangeGameStatusRequest`). Stable values: they
- * are stored, so a value is never renamed.
+ * with `UpdateGameRequest`), the status (changed with `ChangeGameStatusRequest`) and the published result
+ * (corrected by the board, `CorrectGameReportRequest`). Stable values: they are stored, so a value is never
+ * renamed.
  */
 export const GAME_CHANGE_FIELDS = {
   STARTS_AT: 'startsAt',
@@ -209,6 +210,7 @@ export const GAME_CHANGE_FIELDS = {
   HOME_ENTRY_ID: 'homeEntryId',
   AWAY_ENTRY_ID: 'awayEntryId',
   STATUS: 'status',
+  RESULT: 'result',
 } as const;
 
 export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHANGE_FIELDS];
@@ -221,14 +223,25 @@ export const GAME_RESULT_CHANGE_REASONS = {
   SUBMITTED: 'resultSubmitted',
   RETURNED: 'resultReturned',
   PUBLISHED: 'resultPublished',
+  CORRECTED: 'resultCorrected',
 } as const;
 
 export type GameResultChangeReason = (typeof GAME_RESULT_CHANGE_REASONS)[keyof typeof GAME_RESULT_CHANGE_REASONS];
 
 /**
+ * The score of a result as the history stores it (`GAME_CHANGE_FIELDS.RESULT`): home runs, a hyphen, away
+ * runs (`5-3`). The innings and the coin toss are not part of it: a correction of only those keeps the
+ * same text on both sides of the history item.
+ */
+export function gameScoreLabel(result: { readonly homeRuns: number; readonly awayRuns: number }): string {
+  return `${String(result.homeRuns)}-${String(result.awayRuns)}`;
+}
+
+/**
  * One change of one field of a game. `from` and `to` are the previous and the new value: an ISO 8601
- * instant in UTC for `startsAt`, a `GameStatus` for `status`, an id for the others. All the items of one request share `at` and
- * `reason`. Who made the change is stored but never returned.
+ * instant in UTC for `startsAt`, a `GameStatus` for `status`, the score (`gameScoreLabel`, `5-3`) for
+ * `result`, an id for the others. All the items of one request share `at` and `reason`. Who made the
+ * change is stored but never returned.
  */
 export interface GameChange {
   /** ISO 8601 instant in UTC. */

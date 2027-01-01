@@ -96,6 +96,7 @@ export const GAME_CHANGE_FIELD_TEXTS: Readonly<Record<GameChangeField, Translati
   homeEntryId: 'games.history.fields.homeEntryId',
   awayEntryId: 'games.history.fields.awayEntryId',
   status: 'games.history.fields.status',
+  result: 'games.history.fields.result',
 };
 
 /** Names the screen knows, to write the ids of the history for people. */
@@ -169,6 +170,7 @@ export const GAME_RESULT_REASON_TEXTS = {
   resultSubmitted: 'games.history.resultSubmitted',
   resultReturned: 'games.history.resultReturned',
   resultPublished: 'games.history.resultPublished',
+  resultCorrected: 'games.history.resultCorrected',
 } as const satisfies Readonly<Record<GameResultChangeReason, TranslationKey>>;
 
 const RESULT_REASONS: readonly string[] = Object.values(GAME_RESULT_CHANGE_REASONS);

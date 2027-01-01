@@ -1,4 +1,5 @@
 import {
+  GAME_LIMITS,
   GAME_REPORT_LIMITS,
   type GameReportParticipant,
   type GameReportResponse,
@@ -47,4 +48,13 @@ export function returnCommentProblem(comment: string): 'required' | 'tooLong' | 
     return 'required';
   }
   return textLength(trimmed) > GAME_REPORT_LIMITS.reviewComment.maxLength ? 'tooLong' : undefined;
+}
+
+/** Problems of the reason of a correction before sending: required once trimmed, within `GAME_LIMITS.reason`. */
+export function correctionReasonProblem(reason: string): 'required' | 'tooLong' | undefined {
+  const trimmed = reason.trim();
+  if (trimmed === '') {
+    return 'required';
+  }
+  return textLength(trimmed) > GAME_LIMITS.reason.maxLength ? 'tooLong' : undefined;
 }

@@ -105,6 +105,9 @@ export class GameReportResponseDto implements GameReportResponse {
   @ApiPropertyOptional({ description: "The board's comment when it returned the report." })
   readonly reviewComment?: string;
 
+  @ApiPropertyOptional({ description: "The board's reason, on a version that corrects a published result." })
+  readonly correctionReason?: string;
+
   @ApiProperty({ example: 1, description: 'The revision of the draft, for the next save to send back.' })
   readonly revision!: number;
 
@@ -186,6 +189,7 @@ export function toGameReportResponse(view: GameReportView): GameReportResponse {
     },
     participants: view.participants.map(toParticipant),
     ...(view.reviewComment === undefined ? {} : { reviewComment: view.reviewComment }),
+    ...(view.correctionReason === undefined ? {} : { correctionReason: view.correctionReason }),
     revision: view.revision,
     ...(view.submittedAt === undefined ? {} : { submittedAt: view.submittedAt.toISOString() }),
     updatedAt: view.updatedAt.toISOString(),
@@ -220,14 +224,17 @@ export function toSubmitGameReportResponse(view: GameReportSubmissionView): Subm
 
 /** OpenAPI description of `GameReportReviewResponse`. */
 export class GameReportReviewResponseDto implements GameReportReviewResponse {
-  @ApiProperty({ type: GameReportResponseDto, description: 'The version, now `returned` or `approved`.' })
+  @ApiProperty({
+    type: GameReportResponseDto,
+    description: 'The version, now `returned` or `approved` (a correction: the new approved version).',
+  })
   readonly report!: GameReportResponseDto;
 
   @ApiProperty({ type: SubmittedGameDto, description: 'The game, now `returned` or `published`.' })
   readonly game!: SubmittedGameDto;
 }
 
-/** The answer of a return or an approval, field by field. */
+/** The answer of a return, an approval or a correction, field by field. */
 export function toGameReportReviewResponse(view: GameReportSubmissionView): GameReportReviewResponse {
   return toSubmitGameReportResponse(view);
 }

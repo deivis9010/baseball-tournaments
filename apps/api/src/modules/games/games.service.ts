@@ -1,5 +1,6 @@
 import {
   canTransition,
+  GAME_CHANGE_FIELDS,
   GAME_RESULT_CHANGE_REASONS,
   GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
@@ -9,6 +10,7 @@ import {
   type GameStatus,
   LEAGUE_ROLES,
   type GameUmpireConflictDetails,
+  gameScoreLabel,
   isGameResultLocked,
   isValidGameUmpireList,
   leagueDateTimeOf,
@@ -600,6 +602,32 @@ export class GamesService {
   }
 
   /**
+   * For the board's correction of a published result, inside its transaction (it has locked the tournament
+   * and checked the game's revision): replaces the `result` of a `published` game (another status → 409
+   * GAME_STATUS_TRANSITION_INVALID), which stays `published`, with a `result` history item from the old
+   * score to the new one (`gameScoreLabel`, `5-3` → `6-3`) whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.CORRECTED` (the board's free-text reason stays on the report version, never
+   * in the history every member reads) and the next revision. Not audited here: the correction records
+   * `game.resultCorrected`.
+   */
+  async markResultCorrected(
+    game: GameRecord,
+    result: GamePublishedResultRecord,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<GameRecord> {
+    if (game.status !== GAME_STATUSES.PUBLISHED || game.result === undefined) {
+      throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+    }
+    const draft: GameChangeDraft = {
+      field: GAME_CHANGE_FIELDS.RESULT,
+      from: gameScoreLabel(game.result),
+      to: gameScoreLabel(result),
+    };
+    return this.writeResult(game, game.status, draft, GAME_RESULT_CHANGE_REASONS.CORRECTED, actorId, session, result);
+  }
+
+  /**
    * One move of the result flow: the new status (and the published result), one `status` history item
    * with the reason code and `actorId` (never returned), and the next revision, so a screen that still has
    * the old one gets 409 GAME_REVISION_CONFLICT instead of overwriting it. Only when the game is still at
@@ -613,7 +641,20 @@ export class GamesService {
     session: ClientSession,
     result?: GamePublishedResultRecord,
   ): Promise<GameRecord> {
-    const history = toGameChangeRecords([statusDraft(game.status, status)], this.clock.now(), actorId, reason);
+    return this.writeResult(game, status, statusDraft(game.status, status), reason, actorId, session, result);
+  }
+
+  /** The write of `moveResult` and `markResultCorrected`: one history item `draft`, conditional on the revision. */
+  private async writeResult(
+    game: GameRecord,
+    status: GameStatus,
+    draft: GameChangeDraft,
+    reason: GameResultChangeReason,
+    actorId: string,
+    session: ClientSession,
+    result?: GamePublishedResultRecord,
+  ): Promise<GameRecord> {
+    const history = toGameChangeRecords([draft], this.clock.now(), actorId, reason);
     const write: GameUpdateData = {
       startsAt: game.startsAt,
       venueId: game.venueId,

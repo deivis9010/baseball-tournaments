@@ -1883,4 +1883,82 @@ describe('GamesService', () => {
       },
     );
   });
+
+  describe('markResultCorrected', () => {
+    const SESSION = Object.freeze({}) as unknown as ClientSession;
+    const PUBLISHED = {
+      homeRuns: 5,
+      awayRuns: 3,
+      inningsPlayed: 7,
+      type: 'regular' as const,
+      winnerEntryId: HOME_ID,
+      reportId: '665f1c2e8a1b2c3d4e5f6c01',
+      version: 1,
+      publishedAt: CHANGED_AT,
+    };
+    const CORRECTED = { ...PUBLISHED, homeRuns: 6, reportId: '665f1c2e8a1b2c3d4e5f6c02', version: 2 };
+
+    it('replaces the result of a published game with a result history item from 5-3 to 6-3', async () => {
+      const game = buildStoredGame({ status: 'published', result: PUBLISHED });
+
+      await service.markResultCorrected(game, CORRECTED, ACTOR_ID, SESSION);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        LEAGUE_ID,
+        TOURNAMENT_ID,
+        game.id,
+        3,
+        {
+          startsAt: game.startsAt,
+          venueId: VENUE_ID,
+          homeEntryId: HOME_ID,
+          awayEntryId: AWAY_ID,
+          status: 'published',
+          result: CORRECTED,
+        },
+        [
+          {
+            field: 'result',
+            from: '5-3',
+            to: '6-3',
+            at: CHANGED_AT,
+            actorId: ACTOR_ID,
+            reason: 'resultCorrected',
+          },
+        ],
+        SESSION,
+      );
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
+    it.each(['scheduled', 'submitted', 'returned', 'cancelled'] as const)(
+      'refuses a %s game with 409 GAME_STATUS_TRANSITION_INVALID, writing nothing',
+      async (status) => {
+        const error = await service
+          .markResultCorrected(buildStoredGame({ status }), CORRECTED, ACTOR_ID, SESSION)
+          .catch((caught: unknown) => caught);
+
+        expect(error).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: 409 });
+        expect(repository.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a published game without a stored result, a broken invariant', async () => {
+      const error = await service
+        .markResultCorrected(buildStoredGame({ status: 'published' }), CORRECTED, ACTOR_ID, SESSION)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ code: 'GAME_STATUS_TRANSITION_INVALID', status: 409 });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT when the game changed in between', async () => {
+      repository.update.mockImplementation(() => track<GameRecord | null>('update', null));
+
+      const error = await service
+        .markResultCorrected(buildStoredGame({ status: 'published', result: PUBLISHED }), CORRECTED, ACTOR_ID, SESSION)
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT', status: 409 });
+    });
+  });
 });

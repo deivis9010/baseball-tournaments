@@ -5,6 +5,7 @@ import mongoose, { type ClientSession, type Model, Types } from 'mongoose';
 import { toDuplicateKeyError } from '../../common/database/duplicate-key-error';
 import type {
   GameReportApproval,
+  GameReportCorrection,
   GameReportDraftData,
   GameReportDraftOwner,
   GameReportParticipantRecord,
@@ -192,6 +193,61 @@ export class GameReportsRepository {
   }
 
   /**
+   * Stores the board's correction of the game as version `correction.version`, `approved`, at the first
+   * revision, with the board account as `submittedBy` and `approvedBy`. A version number already taken →
+   * `DuplicateKeyError` (the unique `{leagueId, gameId, version}` index).
+   */
+  async createCorrection(
+    owner: GameReportDraftOwner,
+    correction: GameReportCorrection,
+    session?: ClientSession,
+  ): Promise<GameReportRecord> {
+    const board = new Types.ObjectId(correction.correctedBy);
+    try {
+      const created = await new this.reportModel({
+        leagueId: owner.leagueId,
+        tournamentId: owner.tournamentId,
+        gameId: owner.gameId,
+        version: correction.version,
+        status: GAME_REPORT_STATUSES.APPROVED,
+        result: toResultFields(correction.result),
+        participants: correction.participants.map(toParticipantFields),
+        correctionReason: correction.correctionReason,
+        submittedBy: board,
+        submittedAt: correction.correctedAt,
+        approvedBy: board,
+        approvedAt: correction.correctedAt,
+      }).save({ session });
+      return toGameReportRecord(created.toObject<GameReportStored>());
+    } catch (error) {
+      throw toDuplicateKeyError(error);
+    }
+  }
+
+  /**
+   * Marks the approved version `version` of the game `superseded` (a correction replaced it), adding one to
+   * its revision, only while it is still `approved` at `revision`; otherwise it writes nothing and returns
+   * `null`.
+   */
+  async supersedeVersion(
+    leagueId: string,
+    gameId: string,
+    version: number,
+    revision: number,
+    session?: ClientSession,
+  ): Promise<GameReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        { leagueId, gameId, version, status: GAME_REPORT_STATUSES.APPROVED, revision },
+        { $set: { status: GAME_REPORT_STATUSES.SUPERSEDED }, $inc: { revision: 1 } },
+        { returnDocument: 'after', runValidators: true, session: session ?? null },
+      )
+      .lean<GameReportStored>()
+      .exec();
+    return updated === null ? null : toGameReportRecord(updated);
+  }
+
+  /**
    * The approved version of the game with the highest number, or `null`. Uses the
    * `{leagueId, gameId, version}` index (the query repeats its `$exists` filter).
    */
@@ -311,6 +367,7 @@ function toGameReportRecord(stored: GameReportStored): GameReportRecord {
     ...(stored.submittedBy === undefined ? {} : { submittedBy: stored.submittedBy.toHexString() }),
     ...(stored.submittedAt === undefined ? {} : { submittedAt: stored.submittedAt }),
     ...(stored.reviewComment === undefined ? {} : { reviewComment: stored.reviewComment }),
+    ...(stored.correctionReason === undefined ? {} : { correctionReason: stored.correctionReason }),
     ...(stored.approvedBy === undefined ? {} : { approvedBy: stored.approvedBy.toHexString() }),
     ...(stored.approvedAt === undefined ? {} : { approvedAt: stored.approvedAt }),
     revision: stored.revision,

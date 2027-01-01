@@ -317,6 +317,87 @@ describe('GameReportsRepository (integration)', () => {
       );
     });
   });
+
+  describe('correction', () => {
+    const BOARD = new Types.ObjectId().toHexString();
+    const CORRECTED_AT = new Date('2027-03-12T18:00:00.000Z');
+
+    function correction(version: number, overrides: { correctionReason?: string } = {}) {
+      return {
+        version,
+        ...buildData({ result: { homeRuns: 6, awayRuns: 3, inningsPlayed: 7, type: 'regular', winnerEntryId: HOME } }),
+        correctionReason: 'Fake reason: one more run',
+        correctedBy: BOARD,
+        correctedAt: CORRECTED_AT,
+        ...overrides,
+      };
+    }
+
+    /** Version 1 approved, as a publication leaves it. */
+    async function storeApproved(gameId: string): Promise<void> {
+      await storeVersion(gameId, 1);
+      await repository.approveVersion(LEAGUE_A, gameId, 1, 1, { approvedBy: BOARD, approvedAt: CORRECTED_AT });
+    }
+
+    it('keeps version 1 as superseded and stores version 2 approved by the board, found as the approved one', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeApproved(gameId);
+
+      const superseded = await repository.supersedeVersion(LEAGUE_A, gameId, 1, 2);
+      const created = await repository.createCorrection(ownerOf(gameId), correction(2));
+      const approved = await repository.findApprovedVersion(LEAGUE_A, gameId);
+      const latest = await repository.findLatestVersion(LEAGUE_A, gameId);
+
+      expect(superseded).toMatchObject({ version: 1, status: 'superseded', revision: 3, approvedBy: BOARD });
+      expect(created).toMatchObject({
+        version: 2,
+        status: 'approved',
+        source: 'manual',
+        level: 'quick',
+        revision: 1,
+        result: { homeRuns: 6, awayRuns: 3, winnerEntryId: HOME },
+        correctionReason: 'Fake reason: one more run',
+        submittedBy: BOARD,
+        submittedAt: CORRECTED_AT,
+        approvedBy: BOARD,
+        approvedAt: CORRECTED_AT,
+      });
+      expect(created.participants).toHaveLength(2);
+      expect(approved?.id).toBe(created.id);
+      expect(latest?.id).toBe(created.id);
+      expect(await reportModel.countDocuments({ gameId: new Types.ObjectId(gameId) })).toBe(2);
+    });
+
+    it('supersedes only an approved version at its revision and of its league', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeVersion(gameId, 1);
+
+      const submitted = await repository.supersedeVersion(LEAGUE_A, gameId, 1, 1);
+      await repository.approveVersion(LEAGUE_A, gameId, 1, 1, { approvedBy: BOARD, approvedAt: CORRECTED_AT });
+      const stale = await repository.supersedeVersion(LEAGUE_A, gameId, 1, 1);
+      const otherLeague = await repository.supersedeVersion(LEAGUE_B, gameId, 1, 2);
+
+      expect([submitted, stale, otherLeague]).toEqual([null, null, null]);
+      expect(await repository.findApprovedVersion(LEAGUE_A, gameId)).toMatchObject({ version: 1 });
+    });
+
+    it('refuses a correction with a version number the game already has', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+      await storeApproved(gameId);
+
+      await expect(repository.createCorrection(ownerOf(gameId), correction(1))).rejects.toBeInstanceOf(
+        DuplicateKeyError,
+      );
+    });
+
+    it('refuses a reason longer than 300 characters in the schema too', async () => {
+      const gameId = new Types.ObjectId().toHexString();
+
+      await expect(
+        repository.createCorrection(ownerOf(gameId), correction(1, { correctionReason: 'x'.repeat(301) })),
+      ).rejects.toBeInstanceOf(mongoose.Error.ValidationError);
+    });
+  });
 });
 
 /** The `winningPlan` of an `explain('queryPlanner')`, searched in its nested objects. */

@@ -43,6 +43,7 @@ import {
   toApproveGameReportInput,
   toReturnGameReportInput,
 } from './dto/review-game-report.dto';
+import { CorrectGameReportDto, toCorrectGameReportInput } from './dto/correct-game-report.dto';
 import { SaveGameReportDraftDto, toSaveGameReportDraftInput } from './dto/save-game-report-draft.dto';
 import { SubmitGameReportDto, toSubmitGameReportInput } from './dto/submit-game-report.dto';
 import type { GameReportCaller } from './game-reports.types';
@@ -74,7 +75,7 @@ const REVIEW_CONFLICT =
  *
  * The scorer saves the draft and submits it to review (`@OrganizationRoles(scorer)`; the service also
  * requires the game's assigned scorer). The board returns the submitted version or approves and publishes
- * it (`@OrganizationAdmin()`). The board and the assigned scorer read it and the roster to capture from
+ * it, and corrects a published result (`@OrganizationAdmin()`). The board and the assigned scorer read it and the roster to capture from
  * (`@OrganizationMember()`, narrowed by the service).
  */
 @ApiTags('game-reports')
@@ -260,6 +261,51 @@ export class GameReportsController {
       auditContextOf(user, req),
     );
     return toGameReportReviewResponse(approved);
+  }
+
+  @Post('correction')
+  @OrganizationAdmin()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    type: GameReportReviewResponseDto,
+    description:
+      'The correction, a new `approved` version (the previous one is now `superseded`), and the game, still ' +
+      '`published` with the new result at its next revision.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      `${VALIDATION_FAILED} Also an invalid body: the shapes of a draft, \`gameRevision\` a required integer, ` +
+      'the reason at most 300 characters. GAME_REASON_REQUIRED: no reason (or only spaces). GAME_RESULT_TIED, ' +
+      'GAME_PARTICIPANTS_INVALID (`details.rosterEntryIds` for one player marked twice): the rules of a draft. ' +
+      'GAME_CORRECTION_UNCHANGED: the same score, innings, coin toss and participants as the published result.',
+  })
+  @ApiForbiddenResponse({ description: REVIEW_FORBIDDEN })
+  @ApiNotFoundResponse({ description: `${NOT_FOUND} ORGANIZATION_NOT_FOUND.` })
+  @ApiConflictResponse({
+    description:
+      'TOURNAMENT_CLOSED: the tournament is cancelled (a finished one is corrected). GAME_REVISION_CONFLICT: ' +
+      'the game changed after `gameRevision`. GAME_STATUS_TRANSITION_INVALID: the game is not `published`. ' +
+      'GAME_TIEBREAK_NOT_ALLOWED, GAME_PARTICIPANT_INVALID (`details.rosterEntryId`): the tournament or the ' +
+      'roster as they are now. GAME_REPORT_REVISION_CONFLICT: another correction was written at the same time.',
+  })
+  async correct(
+    @CurrentOrganizationId() organizationId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('tournamentId', ParseObjectIdPipe) tournamentId: string,
+    @Param('gameId', ParseObjectIdPipe) gameId: string,
+    @Body() dto: CorrectGameReportDto,
+    @Req() req: AuthRequest,
+  ): Promise<GameReportReviewResponse> {
+    const corrected = await this.reports.correct(
+      organizationId,
+      tournamentId,
+      gameId,
+      toCorrectGameReportInput(dto),
+      this.callerOf(user, organizationId),
+      auditContextOf(user, req),
+    );
+    return toGameReportReviewResponse(corrected);
   }
 
   @Get()

@@ -29,6 +29,7 @@ The conversation happens in Spanish; code always uses the English name in this t
 | Historial de cambios         | `changeHistory`       | Dated changes of a game or of tournament settings, each with its reason        | Fecha y hora: 10:00 → 12:00                        |
 | Captura                      | `GameReport`          | One version of what was entered for a game                                     | Version 1, manual                                  |
 | Borrador (de captura)        | `draft`               | The capture of a game in progress, one per game, saved by its scorer           | 5–3 in 7 innings, not submitted                    |
+| Corrección (de resultado)    | `correction`          | The board's change of a published result: a new approved version, with reason  | 5-3 → 6-3, the previous version `superseded`       |
 | Línea del jugador            | `BoxScoreLine`        | A player's stats in one game                                                   | 4 AB, 2 H                                          |
 | Participación (aparición)    | `Appearance`          | An appearance that counts toward playoff eligibility, one per player per game  | Score sheet (`scoresheet`), later lineup or credit |
 | Estadio                      | `Venue`               | Field where games are played                                                   | —                                                  |
@@ -52,12 +53,12 @@ The conversation happens in Spanish; code always uses the English name in this t
 
 ## Statuses
 
-| Entity      | Code values                                                                 | Flow                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Season      | `planned`, `active`, `finished`                                             | `planned` → `active` → `finished`; closed by hand by the board; no way back                                                                                   |
-| Tournament  | `draft`, `active`, `finished`, `cancelled`                                  | `draft` → `active` → `finished`; `cancelled` from `draft` or `active`; no way back                                                                            |
-| Game        | `scheduled`, `postponed`, `cancelled`, `submitted`, `returned`, `published` | `scheduled` ⇄ `postponed` (reschedule); `cancelled` from either, final; each with a reason; `submitted`, `returned` and `published` belong to the result flow |
-| Game report | `draft`, `submitted`, `returned`, `approved`, `superseded`                  | The scorer saves a `draft` of a `scheduled` or `returned` game; submitting and the review come next                                                           |
+| Entity      | Code values                                                                 | Flow                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Season      | `planned`, `active`, `finished`                                             | `planned` → `active` → `finished`; closed by hand by the board; no way back                                                                                     |
+| Tournament  | `draft`, `active`, `finished`, `cancelled`                                  | `draft` → `active` → `finished`; `cancelled` from `draft` or `active`; no way back                                                                              |
+| Game        | `scheduled`, `postponed`, `cancelled`, `submitted`, `returned`, `published` | `scheduled` ⇄ `postponed` (reschedule); `cancelled` from either, final; each with a reason; `submitted`, `returned` and `published` belong to the result flow   |
+| Game report | `draft`, `submitted`, `returned`, `approved`, `superseded`                  | The scorer saves a `draft` of a `scheduled` or `returned` game and submits it; the board returns or approves it; a board correction supersedes the approved one |
 
 ## Roles
 

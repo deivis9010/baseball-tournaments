@@ -2,6 +2,7 @@ import '../../../core/ui/list-page.css';
 import '../game-review.css';
 
 import {
+  BASEBALL_ERROR_CODES,
   GAME_REPORT_STATUSES,
   GAME_STATUSES,
   type GameReportResponse,
@@ -33,6 +34,15 @@ import { ReviewDialog } from '../components/ReviewDialog';
 import { ReviewParticipants } from '../components/ReviewParticipants';
 import { type ReviewWarning, reviewWarningsOf } from '../review-warnings';
 import { approveGameReport, returnGameReport } from '../services/game-review-api';
+
+/**
+ * Refusals of an approval because of the players marked: approving again cannot fix them, so the dialog
+ * points the board to "Devolver al anotador".
+ */
+const PARTICIPANT_CODES: readonly string[] = [
+  BASEBALL_ERROR_CODES.GAME_PARTICIPANTS_INVALID,
+  BASEBALL_ERROR_CODES.GAME_PARTICIPANT_INVALID,
+];
 
 /** What the page loads: the game, its report (`null`: none) and the roster of the game's day. */
 interface ReviewData {
@@ -251,6 +261,7 @@ function ReviewContent({ data, leagueId, tournamentId, gamesPath, onReload }: Re
             setDialog(null);
           }}
           onReload={onReload}
+          errorHint={(code) => (PARTICIPANT_CODES.includes(code) ? t('gameReview.approve.useReturn') : undefined)}
         >
           <ReportSummary game={game} summary={summary} />
           <p className="fw-semibold mb-0">{t('gameReview.approve.final')}</p>

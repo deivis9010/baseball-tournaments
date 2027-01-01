@@ -905,6 +905,35 @@ invented data.
 | Switch to English                                                                                                   | "Review result", "Approve and publish", "Send back to the scorer", "See the tournament games"                                                                                  |
 | When done, delete the `appearances`, the `gameReports` and the `result` of the game, and set it back to `scheduled` | "Por capturar" lists it again                                                                                                                                                  |
 
+### 4.31 Correct a published result (B4, PR2, task 7)
+
+Prerequisite: section 4.30 done up to a published game of "Fake Scorer Uno" (5–3, active tournament),
+with at least two approved players on the home roster. Use only invented data.
+
+| Step                                                                                             | Expected                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| As the board, "Partidos de …" of the tournament                                                  | The published game has "Corregir resultado"; scheduled, submitted and returned games do not                                                            |
+| "Corregir resultado"                                                                             | "Corregir resultado", "Resultado publicado: Fake Lions 5 – 3 Fake Bears", the form with 5 and 3, the innings and the checked players                   |
+| "Revisar corrección" without changing anything, with a reason                                    | "No cambiaste nada: modifica el marcador…" is announced; no dialog                                                                                     |
+| "+" once on the home team, empty reason, "Revisar corrección"                                    | "Escribe por qué corriges el resultado." under "Motivo de la corrección", which gets the focus; the counter reads "0 de 300 caracteres"                |
+| Uncheck the first home player, check the second, write "Fake: faltó una carrera en la 5a"        | The counter follows the text                                                                                                                           |
+| "Revisar corrección"                                                                             | A dialog "¿Corregir el resultado publicado?" with "Marcador (Fake Lions-Fake Bears): 5-3 → 6-3", the summary and "Motivo: Fake: faltó…"                |
+| Esc                                                                                              | The dialog closes and the focus is back on "Revisar corrección"; nothing was sent                                                                      |
+| Open the page in two tabs; "Sí, corregir" in the first, then in the second                       | First: "Corregiste el resultado: 5-3 → 6-3." (announced, with the focus). Second: "Alguien más cambió este partido mientras lo corregías…", "Recargar" |
+| "Ver los partidos del torneo"                                                                    | "Fake Lions 6 – 3 Fake Bears"; the history reads "Marcador (local-visitante): 5-3 → 6-3" and "Motivo: La directiva corrigió el resultado publicado"    |
+| "Ver jugadores"                                                                                  | The second home player is listed, the first one is not                                                                                                 |
+| As a manager of either team, the same list                                                       | The new score and players; no "Corregir resultado" and no reason text anywhere                                                                         |
+| As "Fake Scorer Uno", type the address `…/games/<id>/correction`                                 | "Sin acceso"; nothing is requested                                                                                                                     |
+| As the board, set the tournament to "Terminado"; "Corregir resultado" again, change the innings  | The action is still there; the correction is saved ("5-3 → 6-3" on both sides of the history item when only the innings change)                        |
+| As the board, a published game of another active tournament that you then cancel                 | No "Corregir resultado"; through the address, "Sí, corregir" shows "El torneo está terminado o cancelado…"                                             |
+| As the board, a correction with a player the roster released before the game date (section 4.15) | "Uno de los jugadores marcados ya no puede jugar este partido…" and "Recargar"                                                                         |
+| In MongoDB, `gameReports`, `games`, `appearances`                                                | Version 1 `superseded`; the last version `approved` with `correctionReason`; `games.result` with the new `version`; one appearance per new player      |
+| In MongoDB, `auditLogs`                                                                          | `game.resultCorrected` with `changedFields` `result` and/or `participants`, without the reason text                                                    |
+| DevTools, Network: `POST …/report/correction`                                                    | `200`, `Cache-Control: no-store`; `{report, game: {status: "published", revision}}`, without `approvedBy` or `submittedBy`                             |
+| As the board, a submitted game whose approval is refused for a player (released since)           | Under the error: "Volver a aprobar no lo arregla: usa «Devolver al anotador»…"                                                                         |
+| Phone view (360 px), keyboard only                                                               | Steppers and checkboxes 44 px; "Revisar corrección" full width; the dialog fits without horizontal scroll; focus visible                               |
+| Switch to English                                                                                | "Correct result", "Reason for the correction", "Review correction", "Yes, correct", "You corrected the result: 5-3 → 6-3."                             |
+
 ## 5. Clean up
 
 `docker compose down` stops MongoDB and keeps the data; `docker compose down -v` also deletes it

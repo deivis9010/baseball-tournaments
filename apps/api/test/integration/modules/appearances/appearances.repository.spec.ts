@@ -102,6 +102,28 @@ describe('AppearancesRepository (integration)', () => {
     expect(await appearanceModel.countDocuments()).toBe(0);
   });
 
+  it('deletes every appearance of a game of the league, leaving other games and leagues', async () => {
+    const first = buildAppearance();
+    const otherGame = buildAppearance({ playerId: first.playerId });
+    const otherLeague = buildAppearance({ leagueId: LEAGUE_B, gameId: first.gameId });
+    await repository.insertMany([first, buildAppearance({ gameId: first.gameId }), otherGame, otherLeague]);
+
+    const deleted = await repository.deleteForGame(LEAGUE_A, first.gameId);
+
+    expect(deleted).toBe(2);
+    expect(await appearanceModel.countDocuments({ gameId: first.gameId, leagueId: LEAGUE_A })).toBe(0);
+    expect(await appearanceModel.countDocuments()).toBe(2);
+  });
+
+  it('deletes nothing from a game without appearances', async () => {
+    await repository.insertMany([buildAppearance()]);
+
+    const deleted = await repository.deleteForGame(LEAGUE_A, new Types.ObjectId().toHexString());
+
+    expect(deleted).toBe(0);
+    expect(await appearanceModel.countDocuments()).toBe(1);
+  });
+
   it('refuses a malformed league date', async () => {
     await expect(repository.insertMany([buildAppearance({ gameDate: '07/03/2027' })])).rejects.toThrow();
   });

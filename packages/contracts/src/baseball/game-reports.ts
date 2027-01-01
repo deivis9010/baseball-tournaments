@@ -30,7 +30,8 @@ export const GAME_CAPTURE_RESULT_TYPES = [GAME_RESULT_TYPES.REGULAR] as const sa
 
 /**
  * Status of one version of a report. `draft`: the scorer's work in progress, one per game, without a
- * version number. `superseded`: a later version replaced it.
+ * version number. `superseded`: an approved version that a correction of the board replaced (it stays
+ * stored, the board still reads it).
  */
 export const GAME_REPORT_STATUSES = {
   DRAFT: 'draft',
@@ -139,7 +140,8 @@ export interface GameReportParticipant {
  * The report of a game as the API returns it: the draft, or else its latest version. `version` is absent
  * on a draft and grows with every submission; `reviewComment` is the board's comment when it returned the
  * report (on the draft of a returned game, the comment of the version it corrects, so the scorer keeps
- * seeing it after saving); `revision` grows with every save, for optimistic concurrency like a game's. `submittedAt` is
+ * seeing it after saving); `correctionReason` is the board's reason on a version that corrects a published
+ * result; `revision` grows with every save, for optimistic concurrency like a game's. `submittedAt` is
  * set on a submitted version (when the scorer sent it to review). `updatedAt` and `submittedAt` are ISO
  * 8601 instants in UTC.
  */
@@ -151,6 +153,8 @@ export interface GameReportResponse {
   readonly result: GameResult;
   readonly participants: readonly GameReportParticipant[];
   readonly reviewComment?: string;
+  /** The board's reason, on a version written by a correction of the published result. */
+  readonly correctionReason?: string;
   readonly revision: number;
   readonly submittedAt?: string;
   readonly updatedAt: string;
@@ -233,7 +237,22 @@ export interface ApproveGameReportRequest {
 }
 
 /**
- * Answer of a return or an approval: the version as it was left (`returned` with its `reviewComment`, or
+ * Body of `POST …/games/:gameId/report/correction` (board): corrects the result of a `published` game with
+ * the whole corrected report, as a draft carries it (the same limits and rules), from the game's revision
+ * the screen showed, and the reason (trimmed, `GAME_LIMITS.reason`; empty → `400 GAME_REASON_REQUIRED`).
+ * It becomes a new approved version that replaces the published one (now `superseded`), its appearances
+ * and the game's result; the answer is a `GameReportReviewResponse`. A report equal to the published one
+ * → `400 GAME_CORRECTION_UNCHANGED`.
+ */
+export interface CorrectGameReportRequest {
+  readonly gameRevision: number;
+  readonly result: GameResultInput;
+  readonly participants: readonly GameParticipantInput[];
+  readonly reason: string;
+}
+
+/**
+ * Answer of a return, an approval or a correction: the version as it was left (`returned` with its `reviewComment`, or
  * `approved`) and the game's new status (`returned` or `published`) and revision.
  */
 export interface GameReportReviewResponse {

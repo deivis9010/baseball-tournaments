@@ -22,6 +22,7 @@ import {
   type GameResultTiebreak,
   type GameResultType,
   type ApproveGameReportRequest,
+  type CorrectGameReportRequest,
   type GameParticipantsResponse,
   type GameReportReviewResponse,
   type GameResponse,
@@ -140,6 +141,7 @@ describe('GAME_RESULT_CHANGE_REASONS', () => {
       SUBMITTED: 'resultSubmitted',
       RETURNED: 'resultReturned',
       PUBLISHED: 'resultPublished',
+      CORRECTED: 'resultCorrected',
     });
   });
 });
@@ -156,6 +158,16 @@ describe('review shapes', () => {
       readonly reportRevision: number;
     }>();
     expectTypeOf<GameReportReviewResponse['report']>().toEqualTypeOf<GameReportResponse>();
+  });
+
+  it('corrects with the game revision, the whole report as a draft carries it and a reason', () => {
+    expectTypeOf<CorrectGameReportRequest>().toEqualTypeOf<{
+      readonly gameRevision: number;
+      readonly result: SaveGameReportDraftRequest['result'];
+      readonly participants: SaveGameReportDraftRequest['participants'];
+      readonly reason: string;
+    }>();
+    expectTypeOf<GameReportResponse['correctionReason']>().toEqualTypeOf<string | undefined>();
   });
 
   it('shows the published result on the game, with a winner always set', () => {

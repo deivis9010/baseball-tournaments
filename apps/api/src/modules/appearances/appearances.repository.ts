@@ -33,4 +33,10 @@ export class AppearancesRepository {
       throw toDuplicateKeyError(error);
     }
   }
+
+  /** Deletes every appearance of the game of the league (none is fine); returns how many it deleted. */
+  async deleteForGame(leagueId: string, gameId: string, session?: ClientSession): Promise<number> {
+    const { deletedCount } = await this.appearanceModel.deleteMany({ leagueId, gameId }, { session }).exec();
+    return deletedCount;
+  }
 }

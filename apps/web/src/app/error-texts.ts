@@ -81,6 +81,7 @@ export const BASEBALL_ERROR_TEXTS = {
   GAME_TIEBREAK_NOT_ALLOWED: 'baseballErrors.GAME_TIEBREAK_NOT_ALLOWED',
   GAME_PARTICIPANTS_INVALID: 'baseballErrors.GAME_PARTICIPANTS_INVALID',
   GAME_PARTICIPANT_INVALID: 'baseballErrors.GAME_PARTICIPANT_INVALID',
+  GAME_CORRECTION_UNCHANGED: 'baseballErrors.GAME_CORRECTION_UNCHANGED',
 } as const satisfies Readonly<Record<BaseballErrorCode, TranslationKey | ErrorText>>;
 
 const KNOWN_BASEBALL_CODES: readonly string[] = Object.values(BASEBALL_ERROR_CODES);

@@ -171,6 +171,8 @@ export const es = mergeMessages(coreEs, {
       'Marca al menos un jugador de cada equipo y no repitas a ninguno: un jugador que cambió de equipo juega solo con uno.',
     GAME_PARTICIPANT_INVALID:
       'Uno de los jugadores marcados ya no puede jugar este partido con su equipo. Recarga la nómina y quítalo.',
+    GAME_CORRECTION_UNCHANGED:
+      'La corrección es igual al resultado publicado: cambia el marcador, las entradas, el volado o los jugadores.',
   } satisfies Readonly<Record<BaseballErrorCode, string>>,
 });
 

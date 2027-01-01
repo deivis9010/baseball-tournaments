@@ -23,6 +23,8 @@ export const gamesEn: GamesMessages = {
   editLabel: 'Edit {home} vs. {away}',
   review: 'Review',
   reviewLabel: 'Review the result of {home} vs. {away}',
+  correct: 'Correct result',
+  correctLabel: 'Correct the result of {home} vs. {away}',
   result: {
     score: '{home} {homeRuns} – {awayRuns} {away}',
     innings: '{innings} innings played',
@@ -116,12 +118,14 @@ export const gamesEn: GamesMessages = {
     resultSubmitted: 'The scorer submitted the result for review',
     resultReturned: 'The board sent the result back to the scorer',
     resultPublished: 'The board approved and published the result',
+    resultCorrected: 'The board corrected the published result',
     fields: {
       startsAt: 'Date and time',
       venueId: 'Venue',
       homeEntryId: 'Home team',
       awayEntryId: 'Away team',
       status: 'Status',
+      result: 'Score (home-away)',
     },
   },
   statusChange: {

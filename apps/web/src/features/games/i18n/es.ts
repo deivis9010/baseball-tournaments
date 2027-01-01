@@ -21,6 +21,8 @@ export const gamesEs = {
   editLabel: 'Editar {home} vs. {away}',
   review: 'Revisar',
   reviewLabel: 'Revisar el resultado de {home} vs. {away}',
+  correct: 'Corregir resultado',
+  correctLabel: 'Corregir el resultado de {home} vs. {away}',
   result: {
     score: '{home} {homeRuns} – {awayRuns} {away}',
     innings: '{innings} entradas jugadas',
@@ -114,12 +116,14 @@ export const gamesEs = {
     resultSubmitted: 'El anotador envió el resultado a revisión',
     resultReturned: 'La directiva devolvió el resultado al anotador',
     resultPublished: 'La directiva aprobó y publicó el resultado',
+    resultCorrected: 'La directiva corrigió el resultado publicado',
     fields: {
       startsAt: 'Fecha y hora',
       venueId: 'Estadio',
       homeEntryId: 'Equipo local',
       awayEntryId: 'Equipo visitante',
       status: 'Estado',
+      result: 'Marcador (local-visitante)',
     },
   },
   statusChange: {

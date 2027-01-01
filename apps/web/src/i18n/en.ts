@@ -163,5 +163,7 @@ export const en: Messages = mergeMessages<CoreMessages, AppMessages>(coreEn, {
       'Check at least one player of each team and do not repeat any: a player who changed teams plays for only one.',
     GAME_PARTICIPANT_INVALID:
       'One of the checked players can no longer play this game for their team. Reload the roster and remove them.',
+    GAME_CORRECTION_UNCHANGED:
+      'The correction is the same as the published result: change the score, the innings, the coin toss or the players.',
   },
 });

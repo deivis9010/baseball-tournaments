@@ -141,3 +141,39 @@ export function findRepeatedPlayer(
   }
   return [...byPlayer.values()].find((ids) => ids.length > 1) ?? null;
 }
+
+/** What a correction compares of a report: the result and each participant's side, entry and sheet number. */
+export interface ComparableReport {
+  readonly result: GameResultInput;
+  readonly participants: readonly GameParticipantInput[];
+}
+
+/** The parts of a report a correction may change, as the audit names them. */
+export type CorrectedReportField = 'result' | 'participants';
+
+/**
+ * The parts of `next` that differ from `previous`, in the order result, participants; `[]` when the
+ * correction changes nothing (400 GAME_CORRECTION_UNCHANGED). The result compares the runs, the innings, the
+ * type and the coin-toss winner; the participants compare the set of side, roster entry and sheet number
+ * (absent and empty are the same), in any order.
+ */
+export function correctedFields(previous: ComparableReport, next: ComparableReport): CorrectedReportField[] {
+  const resultKey = ({ result }: ComparableReport): string =>
+    JSON.stringify([
+      result.homeRuns,
+      result.awayRuns,
+      result.inningsPlayed,
+      result.type,
+      result.tiebreak?.winnerEntryId ?? null,
+    ]);
+  const participantsKey = ({ participants }: ComparableReport): string =>
+    JSON.stringify(
+      participants
+        .map(({ teamEntryId, rosterEntryId, sheetNumber }) => [rosterEntryId, teamEntryId, sheetNumber ?? ''])
+        .sort(([left = ''], [right = '']) => left.localeCompare(right)),
+    );
+  return [
+    ...(resultKey(previous) === resultKey(next) ? [] : (['result'] as const)),
+    ...(participantsKey(previous) === participantsKey(next) ? [] : (['participants'] as const)),
+  ];
+}

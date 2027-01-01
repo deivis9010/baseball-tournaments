@@ -1,4 +1,5 @@
 import {
+  GAME_LIMITS,
   GAME_REPORT_LIMITS,
   GAME_REPORT_STATUSES,
   GAME_RESULT_TYPES,
@@ -116,6 +117,11 @@ export class GameReportParticipantFields {
  * with `reviewComment` (1–500 characters, trimmed) or `status: approved` with `approvedBy` (never
  * returned) and `approvedAt`; each adds one to `revision`.
  *
+ * A correction of the published result by the board is a new version (the highest + 1) stored directly as
+ * `approved`, with `correctionReason` (1–300 characters, trimmed) and the board account as both
+ * `submittedBy` and `approvedBy` (the same instant as `submittedAt` and `approvedAt`): the board wrote it
+ * and approved it. The approved version it replaces becomes `superseded` (its revision + 1) and stays.
+ *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
  */
@@ -164,6 +170,14 @@ export class GameReport {
     }),
   })
   reviewComment?: string;
+
+  @Prop({
+    type: String,
+    trim: true,
+    default: undefined,
+    validate: textLengthValidators({ min: GAME_LIMITS.reason.minLength, max: GAME_LIMITS.reason.maxLength }),
+  })
+  correctionReason?: string;
 
   @Prop({ type: SchemaTypes.ObjectId, default: undefined })
   approvedBy?: Types.ObjectId;

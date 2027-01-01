@@ -1562,5 +1562,60 @@ describe('tournament games page', () => {
 
       expect(within(summary.closest('details') as HTMLElement).getByText(text)).toBeInTheDocument();
     });
+
+    it.each(['active', 'finished'] as const)(
+      'links the board to the correction of a published game in an %s tournament',
+      async (status) => {
+        tournament = buildTournament({ status, startsOn: '2027-03-01', endsOn: '2027-07-31' });
+        games = [lionsBears({ status: 'published', result: PUBLISHED })];
+        renderAppRoute(PATH, 'es', signedInAs('board'));
+
+        const correct = await screen.findByRole('link', {
+          name: 'Corregir el resultado de Fake Lions vs. Fake Bears',
+        });
+
+        expect(correct).toHaveTextContent('Corregir resultado');
+        expect(correct).toHaveAttribute(
+          'href',
+          `/admin/leagues/${FAKE_ORGANIZATION_ID}/tournaments/${FAKE_TOURNAMENT_ID}/games/game-1/correction`,
+        );
+      },
+    );
+
+    it.each([
+      ['a scorer', 'scorer', 'published', 'active'],
+      ['a manager', 'manager', 'published', 'active'],
+      ['the board, on a submitted game', 'board', 'submitted', 'active'],
+      ['the board, in a cancelled tournament', 'board', 'published', 'cancelled'],
+    ] as const)('offers no correction to %s', async (_case, role, gameStatus, tournamentStatus) => {
+      tournament = buildTournament({ status: tournamentStatus, startsOn: '2027-03-01', endsOn: '2027-07-31' });
+      games = [lionsBears({ status: gameStatus, ...(gameStatus === 'published' ? { result: PUBLISHED } : {}) })];
+      renderAppRoute(PATH, 'es', signedInAs(role));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('link', { name: /Corregir/ })).not.toBeInTheDocument();
+    });
+
+    it('writes a correction in the history as the score before and after and its reason in words', async () => {
+      games = [
+        lionsBears({
+          status: 'published',
+          result: { ...PUBLISHED, homeRuns: 6 },
+          changeHistory: [
+            { at: '2027-03-01T18:30:00.000Z', field: 'result', from: '5-3', to: '6-3', reason: 'resultCorrected' },
+          ],
+        }),
+      ];
+      renderAppRoute(PATH, 'es', signedInAs('manager'));
+
+      const summary = await screen.findByText('Historial de cambios (1)');
+
+      const scope = within(summary.closest('details') as HTMLElement);
+      expect(scope.getByText('Marcador (local-visitante)')).toBeInTheDocument();
+      expect(scope.getByText('5-3 → 6-3')).toBeInTheDocument();
+      expect(scope.getByText('La directiva corrigió el resultado publicado')).toBeInTheDocument();
+      expect(scope.queryByText('resultCorrected')).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { returnCommentProblem, reviewWarningsOf } from '../../../src/features/game-review/review-warnings';
+import {
+  correctionReasonProblem,
+  returnCommentProblem,
+  reviewWarningsOf,
+} from '../../../src/features/game-review/review-warnings';
 import {
   AWAY_ROSTER_IDS,
   buildGameReport,
@@ -70,5 +74,15 @@ describe('review warnings', () => {
     ['x'.repeat(501), 'tooLong'],
   ] as const)('checks the return comment %#', (comment, problem) => {
     expect(returnCommentProblem(comment)).toBe(problem);
+  });
+
+  it.each([
+    ['', 'required'],
+    ['   ', 'required'],
+    ['Fake: una carrera más en la 5a', undefined],
+    [` ${'x'.repeat(300)} `, undefined],
+    ['x'.repeat(301), 'tooLong'],
+  ] as const)('checks the reason of a correction %#', (reason, problem) => {
+    expect(correctionReasonProblem(reason)).toBe(problem);
   });
 });

@@ -119,7 +119,21 @@ not waiting for review shows a notice instead. A published game in the list show
 innings and the coin-toss winner of a tie to every member, and "Ver jugadores" (`aria-expanded`, loads
 on first open) to the board, the scorers and the managers of either team. The history reads "La
 directiva devolvió el resultado al anotador" and "La directiva aprobó y publicó el resultado". Not built
-yet: the photo next to the capture and the runs by inning.
+yet: the photo next to the capture and the runs by inning. When an approval is refused because of the
+players (`GAME_PARTICIPANTS_INVALID`, `GAME_PARTICIPANT_INVALID`) the dialog adds that approving again will
+not fix it and points to "Devolver al anotador".
+
+Built for D9 (B4, task 7, correction): on a `published` game the board sees "Corregir resultado" (a
+secondary link) in the games of the tournament, also when the tournament is finished, never when it is
+cancelled, and never for a scorer or a manager. The correction page shows the published score and the
+capture form prefilled with it (steppers, innings, coin toss on a tie, players with their sheet numbers),
+then "Motivo de la corrección" (required, up to 300 characters, with a counter; `aria-invalid` and the error
+tied with `aria-describedby`). "Revisar corrección" checks the form (the first field with a problem takes
+the focus) and that something changed ("No cambiaste nada…"), then confirms in a dialog with "Marcador
+(local-visitante): 5-3 → 6-3", the summary and the reason. A conflict says "Alguien más cambió este partido
+mientras lo corregías…" with "Recargar". On success the page says "Corregiste el resultado: 5-3 → 6-3."
+(announced, with the focus). In the history the item reads "Marcador (local-visitante): 5-3 → 6-3" and "La
+directiva corrigió el resultado publicado".
 
 ### Manager
 
