@@ -1,4 +1,5 @@
 import { LEAGUE_ROLES } from '@baseball-tournaments/contracts/baseball';
+import { PLATFORM_ROLES } from '@baseball-tournaments/contracts/core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -83,6 +84,7 @@ describe('Game report review (e2e)', () => {
   let rosterModel: Model<RosterEntry>;
   let appearanceModel: Model<Appearance>;
   let auditLog: Model<AuditLog>;
+  let membershipModel: Model<Membership>;
   let organizations: OrganizationsService;
   let users: UsersRepository;
   let organizationA: string;
@@ -240,6 +242,7 @@ describe('Game report review (e2e)', () => {
     rosterModel = app.get<Model<RosterEntry>>(getModelToken(RosterEntry.name));
     appearanceModel = app.get<Model<Appearance>>(getModelToken(Appearance.name));
     auditLog = app.get<Model<AuditLog>>(getModelToken(AuditLog.name));
+    membershipModel = app.get<Model<Membership>>(getModelToken(Membership.name));
     organizations = app.get(OrganizationsService);
     users = app.get(UsersRepository);
     // The unique indexes back the 409 checks; transactions need the collections to exist.
@@ -618,6 +621,20 @@ describe('Game report review (e2e)', () => {
       expectErrorBody(response.body, 'FORBIDDEN');
     });
 
+    it('answers 404 to the participants through another league’s route, without any participant', async () => {
+      await approve(board.token).expect(200);
+      const bothBoards = await account([
+        { organizationId: organizationA, role: LEAGUE_ROLES.BOARD },
+        { organizationId: organizationB, role: LEAGUE_ROLES.BOARD },
+      ]);
+      const path = `${gamesOf({ ...fixture, organizationId: organizationB })}/${gameId}/participants`;
+
+      const response = await send('get', path, bothBoards.token).expect(404);
+
+      expect(response.body).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
+      expect(response.body).not.toHaveProperty('participants');
+    });
+
     it('answers 404 GAME_REPORT_NOT_FOUND before the game is published, and 401 without a session', async () => {
       const notPublished = await send('get', `${gamesOf()}/${gameId}/participants`, board.token).expect(404);
       const anonymous = await send('get', `${gamesOf()}/${gameId}/participants`, null).expect(401);
@@ -649,6 +666,211 @@ describe('Game report review (e2e)', () => {
       expect((await storedGame()).result).toMatchObject({ homeRuns: 6, version: 2 });
       expect(await reportModel.countDocuments({ status: 'returned' })).toBe(1);
       expect(await appearanceModel.countDocuments()).toBe(2);
+    });
+  });
+
+  describe('a new scorer for a returned game', () => {
+    const GAME_REVISION_RETURNED = 3;
+
+    function reassign(token: string, body: object, path = `${gamesOf()}/${gameId}`) {
+      return send('patch', path, token).send(body);
+    }
+
+    async function scorerIdOf(): Promise<string | undefined> {
+      return (await gameModel.findById(gameId).lean().exec())?.scorerId?.toString();
+    }
+
+    /** Returns the game, then the old scorer saves a draft of 6–3 and loses the scorer role. */
+    async function returnedWithAStrandedDraft(): Promise<void> {
+      await returnReport(board.token).expect(200);
+      await send('put', reportOf(), scorer.token)
+        .send(draftBody({ result: { homeRuns: 6, awayRuns: 3, inningsPlayed: 7, type: 'regular' } }))
+        .expect(200);
+      await membershipModel.deleteOne({ userId: scorer.id, organizationId: organizationA }).exec();
+    }
+
+    it('lets the board replace the scorer; the new one reads the draft, saves it and resubmits', async () => {
+      await returnedWithAStrandedDraft();
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+
+      const reassigned = await reassign(board.token, {
+        revision: GAME_REVISION_RETURNED,
+        scorerId: newScorer.id,
+      }).expect(200);
+      const draft = await send('get', reportOf(), newScorer.token).expect(200);
+      const ofOldScorer = await send('get', reportOf(), scorer.token).expect(403);
+      const saved = await send('put', reportOf(), newScorer.token)
+        .send({
+          ...draftBody({ result: { homeRuns: 7, awayRuns: 3, inningsPlayed: 7, type: 'regular' } }),
+          revision: 1,
+        })
+        .expect(200);
+      const resubmitted = await send('post', `${reportOf()}/submission`, newScorer.token)
+        .send({ gameRevision: GAME_REVISION_RETURNED + 1, reportRevision: 2 })
+        .expect(200);
+
+      expect(reassigned.body).toMatchObject({
+        status: 'returned',
+        revision: GAME_REVISION_RETURNED + 1,
+        scorer: { userId: newScorer.id },
+      });
+      expect(draft.body).toMatchObject({
+        status: 'draft',
+        revision: 1,
+        result: { homeRuns: 6 },
+        reviewComment: COMMENT,
+      });
+      expectErrorBody(ofOldScorer.body, 'FORBIDDEN');
+      expect(saved.body).toMatchObject({ status: 'draft', revision: 2, result: { homeRuns: 7 } });
+      expect(resubmitted.body).toMatchObject({ report: { version: 2 }, game: { status: 'submitted' } });
+      expect(await scorerIdOf()).toBe(newScorer.id);
+      // The scorer change adds no history item: the last one is still the resubmission.
+      expect(lastHistoryItem(await storedGame())).toMatchObject({ field: 'status', to: 'submitted' });
+      expect(await auditLog.countDocuments({ action: 'game.updated', entityId: gameId })).toBe(1);
+    });
+
+    it('answers 409 GAME_RESULT_LOCKED to another field, a reason or a removal of the scorer', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+      const revision = GAME_REVISION_RETURNED;
+
+      const responses = await Promise.all(
+        [
+          { revision, scorerId: newScorer.id, venueId: fixture.venueId },
+          { revision, scorerId: newScorer.id, umpireIds: [] },
+          { revision, scorerId: newScorer.id, reason: 'Fake reason: the scorer left' },
+          { revision, scorerId: null },
+          { revision, venueId: fixture.venueId },
+        ].map(async (body) => (await reassign(board.token, body)).body as unknown),
+      );
+
+      for (const body of responses) expect(body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+      expect(await storedGame()).toMatchObject({ status: 'returned', revision: GAME_REVISION_RETURNED });
+      expect(await scorerIdOf()).toBe(scorer.id);
+    });
+
+    it('answers 409 GAME_SCORER_INVALID for an account that is not a scorer of the league', async () => {
+      await returnReport(board.token).expect(200);
+      const notAScorer = await account([{ organizationId: organizationB, role: LEAGUE_ROLES.SCORER }]);
+
+      const response = await reassign(board.token, { revision: GAME_REVISION_RETURNED, scorerId: notAScorer.id });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_SCORER_INVALID' });
+    });
+
+    it('answers 409 GAME_REVISION_CONFLICT to a stale revision', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+
+      const response = await reassign(board.token, { revision: 2, scorerId: newScorer.id });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_REVISION_CONFLICT' });
+    });
+
+    it('answers 409 GAME_RESULT_LOCKED to a new scorer of a submitted or published game', async () => {
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+
+      const ofSubmitted = await reassign(board.token, { revision: 2, scorerId: newScorer.id });
+      await approve(board.token).expect(200);
+      const ofPublished = await reassign(board.token, { revision: 3, scorerId: newScorer.id });
+
+      expect(ofSubmitted.status).toBe(409);
+      expect(ofSubmitted.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+      expect(ofPublished.status).toBe(409);
+      expect(ofPublished.body).toStrictEqual({ code: 'GAME_RESULT_LOCKED' });
+    });
+
+    it('lets a super admin without a membership replace the scorer', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+      const admin = await users.create(buildUserInput({ platformRoles: [PLATFORM_ROLES.SUPER_ADMIN] }));
+      const { token } = await app.get(AccessTokenService).sign({ sub: admin.id, tv: admin.tokenVersion });
+
+      const response = await reassign(token, { revision: GAME_REVISION_RETURNED, scorerId: newScorer.id }).expect(200);
+
+      expect(response.body).toMatchObject({ status: 'returned', scorer: { userId: newScorer.id } });
+      expect(await scorerIdOf()).toBe(newScorer.id);
+    });
+
+    it('answers 400 VALIDATION_FAILED to an unknown field before the lock, writing nothing', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+
+      const response = await reassign(board.token, {
+        revision: GAME_REVISION_RETURNED,
+        scorerId: newScorer.id,
+        status: 'scheduled',
+      }).expect(400);
+
+      expectErrorBody(response.body, 'VALIDATION_FAILED');
+      expect(await storedGame()).toMatchObject({ status: 'returned', revision: GAME_REVISION_RETURNED });
+      expect(await scorerIdOf()).toBe(scorer.id);
+    });
+
+    it('takes a reason of only spaces as no reason and replaces the scorer', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+
+      await reassign(board.token, { revision: GAME_REVISION_RETURNED, scorerId: newScorer.id, reason: '   ' }).expect(
+        200,
+      );
+
+      expect(await scorerIdOf()).toBe(newScorer.id);
+    });
+
+    it('answers 409 GAME_SCORER_INVALID for a member of the league who is not a scorer', async () => {
+      await returnReport(board.token).expect(200);
+      const manager = await account([
+        { organizationId: organizationA, role: LEAGUE_ROLES.MANAGER, teamId: fixture.homeTeamId },
+      ]);
+
+      const response = await reassign(board.token, { revision: GAME_REVISION_RETURNED, scorerId: manager.id });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toStrictEqual({ code: 'GAME_SCORER_INVALID' });
+      expect(await scorerIdOf()).toBe(scorer.id);
+    });
+
+    it('moves the game under "returned" to the new scorer’s games and out of the old one’s', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+      await reassign(board.token, { revision: GAME_REVISION_RETURNED, scorerId: newScorer.id }).expect(200);
+
+      const ofNew = await send('get', `${under(organizationA, 'my-games')}?status=returned`, newScorer.token).expect(
+        200,
+      );
+      const ofOld = await send('get', under(organizationA, 'my-games'), scorer.token).expect(200);
+
+      expect(ofNew.body).toMatchObject({ items: [{ id: gameId, status: 'returned', revision: 4 }] });
+      expect(ofOld.body).toMatchObject({ items: [] });
+    });
+
+    it('answers 403 FORBIDDEN to the scorer and to a manager, and 404 through another league’s route', async () => {
+      await returnReport(board.token).expect(200);
+      const newScorer = await account([{ organizationId: organizationA, role: LEAGUE_ROLES.SCORER }]);
+      const manager = await account([
+        { organizationId: organizationA, role: LEAGUE_ROLES.MANAGER, teamId: fixture.homeTeamId },
+      ]);
+      const bothBoards = await account([
+        { organizationId: organizationA, role: LEAGUE_ROLES.BOARD },
+        { organizationId: organizationB, role: LEAGUE_ROLES.BOARD },
+      ]);
+      const body = { revision: GAME_REVISION_RETURNED, scorerId: newScorer.id };
+
+      const ofScorer = await reassign(scorer.token, body).expect(403);
+      const ofManager = await reassign(manager.token, body).expect(403);
+      const ofOtherLeague = await reassign(
+        bothBoards.token,
+        body,
+        `${gamesOf({ ...fixture, organizationId: organizationB })}/${gameId}`,
+      ).expect(404);
+
+      expectErrorBody(ofScorer.body, 'FORBIDDEN');
+      expectErrorBody(ofManager.body, 'FORBIDDEN');
+      expect(ofOtherLeague.body).toMatchObject({ code: 'TOURNAMENT_NOT_FOUND' });
+      expect(await storedGame()).toMatchObject({ status: 'returned', revision: GAME_REVISION_RETURNED });
     });
   });
 

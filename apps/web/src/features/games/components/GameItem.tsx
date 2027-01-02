@@ -33,6 +33,12 @@ export interface GameItemProps {
    */
   onEdit?: () => void;
   /**
+   * Opens the change of the scorer; absent for an account that may not change it. Offered only while the
+   * game is `returned`, the one edit its locked schedule takes (so a scorer who can no longer resubmit
+   * can be replaced).
+   */
+  onChangeScorer?: () => void;
+  /**
    * Opens the confirmation of a status change; absent for an account that may not change it. The item
    * offers the changes `GAME_STATUS_TRANSITIONS` allows from the game's status.
    */
@@ -115,7 +121,7 @@ function PublishedResult({ game }: { game: GameResponse }) {
  * may see them, a "Ver jugadores" list, and "Corregir resultado" to the board; a submitted one offers "Revisar" to the board. Below them, the history of changes for every member and, for
  * the board, "Editar" and the status changes the game allows ("Posponer", "Reprogramar", "Cancelar"),
  * none for a cancelled game, which no longer changes, nor for one whose result is in review (its schedule
- * is locked). A postponed game's badge says its date is to be
+ * is locked); a returned game offers the board only "Cambiar anotador". A postponed game's badge says its date is to be
  * defined. Its id (`game-<id>`) is the target of the "View game" link of a
  * double booking; `tabIndex={-1}` lets the page move the focus to it without adding it to the Tab order.
  */
@@ -123,6 +129,7 @@ export function GameItem({
   game,
   names,
   onEdit,
+  onChangeScorer,
   onStatusChange,
   reviewPath,
   correctionPath,
@@ -132,6 +139,7 @@ export function GameItem({
   const teams = { home: game.home.team.name, away: game.away.team.name };
   const editable = onEdit !== undefined && game.status !== 'cancelled' && !isGameResultLocked(game.status);
   const targets = onStatusChange === undefined ? [] : statusTargetsOf(game);
+  const scorerChangeable = onChangeScorer !== undefined && game.status === GAME_STATUSES.RETURNED;
   const reviewable = reviewPath !== undefined && game.status === GAME_STATUSES.SUBMITTED;
   const correctable = correctionPath !== undefined && game.status === GAME_STATUSES.PUBLISHED;
 
@@ -165,7 +173,7 @@ export function GameItem({
         <GameParticipants home={game.home} away={game.away} load={loadParticipants} />
       ) : null}
       <GameHistory history={game.changeHistory} names={names} />
-      {editable || targets.length > 0 || reviewable || correctable ? (
+      {editable || scorerChangeable || targets.length > 0 || reviewable || correctable ? (
         <div className="action-group mt-2">
           {reviewable ? (
             <ActionLink to={reviewPath} icon="check" variant="primary" aria-label={t('games.reviewLabel', teams)}>
@@ -180,6 +188,11 @@ export function GameItem({
           {editable ? (
             <ActionButton icon="edit" onClick={onEdit} aria-label={t('games.editLabel', teams)}>
               {t('games.edit')}
+            </ActionButton>
+          ) : null}
+          {scorerChangeable ? (
+            <ActionButton icon="edit" onClick={onChangeScorer} aria-label={t('games.changeScorerLabel', teams)}>
+              {t('games.changeScorer')}
             </ActionButton>
           ) : null}
           {targets.map((target) => (

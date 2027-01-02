@@ -1603,14 +1603,30 @@ describe('GamesService', () => {
     }
 
     it.each([
-      ['edit of the start', { revision: 3, start: { date: '2027-03-07', time: '12:00' }, reason: REASON }],
-      ['change of the umpires', { revision: 3, umpireIds: [UMPIRE_ID] }],
-      ['change of the scorer', { revision: 3, scorerId: SCORER_ID }],
-      ['request that changes nothing', { revision: 3, venueId: VENUE_ID }],
-    ] satisfies readonly (readonly [string, UpdateGameInput])[])(
-      'answers 409 GAME_RESULT_LOCKED for an %s of a game in each result status, writing nothing',
-      async (_name, input) => {
-        for (const status of RESULT_STATUSES) {
+      [
+        'edit of the start',
+        { revision: 3, start: { date: '2027-03-07', time: '12:00' }, reason: REASON },
+        RESULT_STATUSES,
+      ],
+      ['change of the umpires', { revision: 3, umpireIds: [UMPIRE_ID] }, RESULT_STATUSES],
+      ['change of the scorer', { revision: 3, scorerId: SCORER_ID }, ['submitted', 'published']],
+      ['request that changes nothing', { revision: 3, venueId: VENUE_ID }, RESULT_STATUSES],
+      ['removal of the scorer', { revision: 3, scorerId: null }, RESULT_STATUSES],
+      [
+        'scorer change with an unchanged venue',
+        { revision: 3, scorerId: SCORER_ID, venueId: VENUE_ID },
+        RESULT_STATUSES,
+      ],
+      [
+        'scorer change with an unchanged umpire list',
+        { revision: 3, scorerId: SCORER_ID, umpireIds: [] },
+        RESULT_STATUSES,
+      ],
+      ['scorer change with a reason', { revision: 3, scorerId: SCORER_ID, reason: REASON }, RESULT_STATUSES],
+    ] satisfies readonly (readonly [string, UpdateGameInput, readonly GameStatus[]])[])(
+      'answers 409 GAME_RESULT_LOCKED for an %s of a game in each locked status, writing nothing',
+      async (_name, input, statuses) => {
+        for (const status of statuses) {
           storedWith(status);
 
           const error = await errorOf(service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, input, CONTEXT));
@@ -1623,6 +1639,93 @@ describe('GamesService', () => {
         expect(repository.update).not.toHaveBeenCalled();
       },
     );
+
+    describe('scorer of a returned game', () => {
+      const NEW_SCORER_ID = '665f1c2e8a1b2c3d4e5f6a92';
+
+      function storedReturned(): void {
+        repository.findById.mockImplementation(() =>
+          track<GameRecord | null>('findGame', buildStoredGame({ status: 'returned', scorerId: SCORER_ID })),
+        );
+      }
+
+      it('replaces it: checks the new scorer, writes it at the next revision without history, audits scorerId', async () => {
+        storedReturned();
+
+        const result = await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, scorerId: NEW_SCORER_ID },
+          CONTEXT,
+        );
+
+        expect(organizations.hasActiveMembership).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          NEW_SCORER_ID,
+          'scorer',
+          FAKE_SESSION,
+        );
+        expect(repository.update).toHaveBeenCalledWith(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          3,
+          expect.objectContaining({ scorerId: NEW_SCORER_ID }),
+          [],
+          FAKE_SESSION,
+        );
+        expect(repository.update.mock.calls[0]?.[4]).not.toHaveProperty('status');
+        expect(auditLog.record.mock.calls[0]?.[0]).toMatchObject({
+          action: 'game.updated',
+          changedFields: ['scorerId'],
+        });
+        expect(venues.lockActiveVenue).not.toHaveBeenCalled();
+        expect(repository.findTeamConflict).not.toHaveBeenCalled();
+        expect(repository.findVenueConflict).not.toHaveBeenCalled();
+        expect(repository.findUmpireConflict).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ revision: 4, scorer: { userId: NEW_SCORER_ID } });
+      });
+
+      it('answers 409 GAME_SCORER_INVALID for an account that is not an active scorer, writing nothing', async () => {
+        storedReturned();
+        organizations.hasActiveMembership.mockResolvedValue(false);
+
+        const error = await errorOf(
+          service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 3, scorerId: NEW_SCORER_ID }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({ code: 'GAME_SCORER_INVALID', status: HttpStatus.CONFLICT });
+        expect(repository.update).not.toHaveBeenCalled();
+      });
+
+      it('returns the game as it is for its own scorer, writing nothing', async () => {
+        storedReturned();
+
+        const result = await service.update(
+          LEAGUE_ID,
+          TOURNAMENT_ID,
+          GAME_ID,
+          { revision: 3, scorerId: SCORER_ID },
+          CONTEXT,
+        );
+
+        expect(repository.update).not.toHaveBeenCalled();
+        expect(auditLog.record).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ status: 'returned', revision: 3 });
+      });
+
+      it('answers 409 GAME_REVISION_CONFLICT for a stale revision', async () => {
+        storedReturned();
+
+        const error = await errorOf(
+          service.update(LEAGUE_ID, TOURNAMENT_ID, GAME_ID, { revision: 2, scorerId: NEW_SCORER_ID }, CONTEXT),
+        );
+
+        expect(error).toMatchObject({ code: 'GAME_REVISION_CONFLICT' });
+        expect(repository.update).not.toHaveBeenCalled();
+      });
+    });
 
     it.each(RESULT_STATUSES)('answers 409 GAME_RESULT_LOCKED for a status change of a %s game', async (status) => {
       storedWith(status);

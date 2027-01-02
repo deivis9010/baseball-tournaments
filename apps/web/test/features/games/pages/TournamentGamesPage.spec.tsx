@@ -817,6 +817,257 @@ describe('tournament games page', () => {
     });
   });
 
+  describe('scorer of a returned game', () => {
+    const FORMER: ScorerResponse = {
+      userId: '665f1c2a9b1e8a00cccc0009',
+      displayName: 'Fake Scorer Viejo',
+      email: 'viejo@example.test',
+    };
+
+    function returnedGame(overrides: Partial<GameResponse> = {}): GameResponse {
+      return buildGame({
+        id: 'game-1',
+        status: 'returned',
+        revision: 3,
+        home: { entryId: LIONS.id, team: LIONS.team },
+        away: { entryId: BEARS.id, team: BEARS.team },
+        venue: { id: BALLPARK.id, name: BALLPARK.name },
+        scorer: FORMER,
+        ...overrides,
+      });
+    }
+
+    async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await screen.findByRole('button', { name: 'Cambiar el anotador de Fake Lions vs. Fake Bears' }));
+      return screen.findByRole('dialog', { name: 'Cambiar anotador' });
+    }
+
+    beforeEach(() => {
+      games = [returnedGame()];
+    });
+
+    it('offers the board only "Cambiar anotador" on a returned game', async () => {
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      const item = within(await screen.findByRole('list', { name: '7 de marzo de 2027' })).getByRole('listitem');
+
+      expect(
+        within(item)
+          .queryAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Cambiar anotador']);
+    });
+
+    it.each(['submitted', 'published', 'scheduled'] as const)(
+      'offers no "Cambiar anotador" on a %s game',
+      async (status) => {
+        games = [returnedGame({ status })];
+        renderAppRoute(PATH, 'es', signedInAs('board'));
+
+        await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+        expect(screen.queryByRole('button', { name: /Cambiar el anotador/ })).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(['scorer', 'manager'] as const)('offers no "Cambiar anotador" to a %s', async (role) => {
+      renderAppRoute(PATH, 'es', signedInAs(role));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('button', { name: /Cambiar el anotador/ })).not.toBeInTheDocument();
+    });
+
+    it('offers no "Cambiar anotador" in a finished tournament', async () => {
+      tournament = buildTournament({ startsOn: '2027-03-01', endsOn: '2027-07-31', status: 'finished' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('button', { name: /Cambiar el anotador/ })).not.toBeInTheDocument();
+    });
+
+    it('offers the active scorers and the current one, marked, without "Sin anotador"', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      const select = within(dialog).getByRole('combobox', { name: 'Anotador' });
+
+      expect(select).toHaveValue(FORMER.userId);
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual([
+        'Fake Scorer Uno (scorer.uno@example.test)',
+        'scorer.dos@example.test',
+        'Fake Scorer Viejo (viejo@example.test), ya no es anotador de la liga',
+      ]);
+      expect(select).toHaveAccessibleDescription(/No hace falta motivo/);
+    });
+
+    it('sends only the revision and the new scorer, shows it and announces it', async () => {
+      gamesApi.updateGame.mockImplementation(() => Promise.resolve(returnedGame({ revision: 4, scorer: SCORER_UNO })));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      expect(
+        await screen.findByText('Se cambió el anotador del partido Fake Lions vs. Fake Bears.'),
+      ).toBeInTheDocument();
+      expect(gamesApi.updateGame).toHaveBeenCalledWith(
+        expect.anything(),
+        FAKE_ORGANIZATION_ID,
+        FAKE_TOURNAMENT_ID,
+        'game-1',
+        { revision: 3, scorerId: SCORER_UNO.userId },
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByText('Anotador: Fake Scorer Uno')).toBeInTheDocument();
+    });
+
+    it('closes without sending when the same scorer stays', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('shows GAME_SCORER_INVALID in the dialog and keeps it open', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_SCORER_INVALID' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/no es anotadora activa de la liga/);
+      expect(within(dialog).getByRole('button', { name: 'Cambiar anotador' })).toBeEnabled();
+    });
+
+    it('offers "Recargar" when someone else changed the game meanwhile', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_REVISION_CONFLICT' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      expect(await within(dialog).findByRole('button', { name: 'Recargar' })).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Cambiar anotador' })).not.toBeInTheDocument();
+    });
+
+    it('closes with "Volver" and returns the focus to the button that opened it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Volver' }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Cambiar el anotador de Fake Lions vs. Fake Bears' })).toHaveFocus();
+      });
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('shows the change of the scorer in English', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'en', signedInAs('board'));
+
+      await user.click(await screen.findByRole('button', { name: 'Change the scorer of Fake Lions vs. Fake Bears' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Change scorer' })).toHaveTextContent(
+        /continues the saved draft/,
+      );
+    });
+
+    it('offers no "Cambiar anotador" in a cancelled tournament', async () => {
+      tournament = buildTournament({ startsOn: '2027-03-01', endsOn: '2027-07-31', status: 'cancelled' });
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+
+      await screen.findByRole('list', { name: '7 de marzo de 2027' });
+
+      expect(screen.queryByRole('button', { name: /Cambiar el anotador/ })).not.toBeInTheDocument();
+    });
+
+    it('closes with Escape and returns the focus to the button that opened it', async () => {
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      await openDialog(user);
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('button', { name: 'Cambiar el anotador de Fake Lions vs. Fake Bears' })).toHaveFocus();
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('asks to choose a scorer when the game has none, without sending', async () => {
+      const { scorer: _scorer, ...withoutScorer } = returnedGame();
+      games = [withoutScorer];
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+      const select = within(dialog).getByRole('combobox', { name: 'Anotador' });
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      expect(select).toHaveValue('');
+      expect(select).toHaveAttribute('aria-invalid', 'true');
+      expect(select).toHaveFocus();
+      expect(select).toHaveAccessibleDescription(/Elige el anotador que enviará el resultado/);
+      expect(within(select).queryByRole('option', { name: 'Sin anotador' })).not.toBeInTheDocument();
+      expect(gamesApi.updateGame).not.toHaveBeenCalled();
+    });
+
+    it('moves the focus to the error and reloads with "Recargar" after GAME_RESULT_LOCKED', async () => {
+      gamesApi.updateGame.mockRejectedValue(new ApiError({ status: 409, code: 'GAME_RESULT_LOCKED' }));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+      await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+      const alert = await within(dialog).findByRole('alert');
+      await waitFor(() => {
+        expect(alert.parentElement).toHaveFocus();
+      });
+
+      await user.click(within(dialog).getByRole('button', { name: 'Recargar' }));
+
+      await waitFor(() => {
+        expect(gamesApi.fetchAllGames).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('disables its buttons while the change is being sent', async () => {
+      gamesApi.updateGame.mockImplementation(() => new Promise(() => undefined));
+      const user = userEvent.setup();
+      renderAppRoute(PATH, 'es', signedInAs('board'));
+      const dialog = await openDialog(user);
+      await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Anotador' }), SCORER_UNO.userId);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cambiar anotador' }));
+
+      expect(within(dialog).getByRole('button', { name: 'Volver' })).toBeDisabled();
+      expect(within(dialog).queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument();
+      expect(gamesApi.updateGame).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('editing', () => {
     const REASON = 'Fake reason: field maintenance';
     const CHANGE_AT = '2027-03-01T18:30:00.000Z';
@@ -1154,7 +1405,7 @@ describe('tournament games page', () => {
       ['postponed', ['Editar', 'Reprogramar', 'Cancelar']],
       ['cancelled', []],
       ['submitted', []],
-      ['returned', []],
+      ['returned', ['Cambiar anotador']],
       // A published game only offers its players; a submitted one offers "Revisar", a link.
       ['published', ['Ver jugadores']],
     ] as const)('offers the board the changes a %s game allows', async (status, actions) => {

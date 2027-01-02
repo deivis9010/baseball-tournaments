@@ -31,6 +31,7 @@ import {
   gameProblemsOf,
   gameProblemText,
   hasGameProblems,
+  scorerOptionsOf,
   toggleUmpire,
 } from '../game-form';
 
@@ -93,20 +94,6 @@ function umpireOptionsOf(active: readonly GameUmpire[], original: GameResponse |
     ...active.map((umpire) => ({ id: umpire.id, name: umpire.name, inactive: false })),
     ...kept.map((umpire) => ({ id: umpire.id, name: umpire.name, inactive: true })),
   ];
-}
-
-/** A scorer the select offers; `stale` for the game's scorer that is no longer an active scorer. */
-interface ScorerOption extends ScorerResponse {
-  readonly stale: boolean;
-}
-
-/** The active scorers, then the edited game's scorer when it is no longer among them. */
-function scorerOptionsOf(active: readonly ScorerResponse[], original: GameResponse | undefined): ScorerOption[] {
-  const options = active.map((scorer) => ({ ...scorer, stale: false }));
-  const kept = original?.scorer;
-  return kept === undefined || active.some(({ userId }) => userId === kept.userId)
-    ? options
-    : [...options, { ...kept, stale: true }];
 }
 
 type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;

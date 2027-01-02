@@ -23,6 +23,8 @@ export const gamesEs = {
   reviewLabel: 'Revisar el resultado de {home} vs. {away}',
   correct: 'Corregir resultado',
   correctLabel: 'Corregir el resultado de {home} vs. {away}',
+  changeScorer: 'Cambiar anotador',
+  changeScorerLabel: 'Cambiar el anotador de {home} vs. {away}',
   result: {
     score: '{home} {homeRuns} – {awayRuns} {away}',
     innings: '{innings} entradas jugadas',
@@ -125,6 +127,17 @@ export const gamesEs = {
       status: 'Estado',
       result: 'Marcador (local-visitante)',
     },
+  },
+  scorerChange: {
+    title: 'Cambiar anotador',
+    close: 'Cerrar',
+    explain:
+      'El resultado fue devuelto y espera que el anotador lo vuelva a enviar. El nuevo anotador continúa el borrador guardado; el anterior deja de verlo.',
+    choose: 'Elige un anotador',
+    help: 'Solo aparecen los anotadores activos de la liga. No hace falta motivo: el cambio no entra al historial.',
+    required: 'Elige el anotador que enviará el resultado.',
+    confirm: 'Cambiar anotador',
+    done: 'Se cambió el anotador del partido {home} vs. {away}.',
   },
   statusChange: {
     actionLabel: '{action} {home} vs. {away}',

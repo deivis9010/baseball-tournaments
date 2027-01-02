@@ -1,9 +1,9 @@
 # Status
 
-Updated: 2026-12-31. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
+Updated: 2027-01-01. Phase: **B4, result capture and review**. B3 is merged (PR3 #42). B4 PR1 (tasks
 1–3: shared admin check, result statuses and schedule lock, "Mis partidos" for the scorer) is merged
-(#43). B4 PR2 in progress: tasks 4 (draft capture), 5 (submit to review), 6 (board review) and 7 (board
-correction of a published result) done.
+(#43). B4 PR2 (tasks 4–8: draft capture, submit to review, board review, board correction, docs) is
+done, pull request pending. Next: B4 PR3 (tasks 9–12).
 
 The orchestrator (`/iterate`) updates this file when an iteration closes.
 
@@ -163,48 +163,42 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
 ## In progress
 
 - **B4 — Result capture and review**, plan approved 2026-12-29, in three pull requests (provisional
-  players, roster deadline and forfeit by offense moved to B4b). PR1 (tasks 1–3, done 2026-12-30,
-  pending merge). Task 1 (refactor, shared organization admin check) done. Task 2 done:
-  `GAME_STATUSES` adds `submitted`, `returned` and `published` with their own
-  `GAME_RESULT_TRANSITIONS`; the board's status changes never reach them; a game in a result status has
-  its schedule locked (`409 GAME_RESULT_LOCKED`) and no longer blocks a slot. The report shapes
-  (`GameResult`, `GameParticipant`, `GameReportResponse`) are in the contracts, not used by an endpoint
-  yet. Browser steps in [manual testing](guides/manual-testing.md) 4.26 (through MongoDB until task 5).
-  Task 3 done: N1 "Mis partidos" for the scorer. `GET /api/organizations/:organizationId/my-games`
-  (scorer role, `no-store`, paged) lists the caller's games of every tournament of the league,
-  `scheduled`, `returned` and `submitted` by default (`?status=` also takes `published`); the service
-  checks the scorer membership again (empty page without it). The league home shows a "Mis partidos"
-  card only to scorers; the page groups "Por capturar", "Devueltos" and "Enviados". New index
-  `games {leagueId, scorerId, startsAt, _id}` (partial on `scorerId`, not unique). Browser steps in
-  [manual testing](guides/manual-testing.md) 4.27.
-  PR2 (tasks 4–8) in progress. Task 4 done: the scorer saves a draft of a `scheduled` or `returned` game
-  (`PUT …/games/:gameId/report`, one draft per game with its `revision`; reads `GET …/report` and
-  `GET …/report/roster`), with the [capture rules](domain/rules.md#result-capture-scorer-d-built-draft-and-submission)
-  (score, innings, coin toss only on a tie and when the tournament allows it, players who may play that
-  day). New collection `gameReports` and 8 error codes. "Mis partidos" hides the games of finished or
-  cancelled tournaments (decided 2026-12-30) and offers "Capturar". Screen N2 built as a draft. Browser
-  steps in [manual testing](guides/manual-testing.md) 4.28.
-  Task 5 done: the scorer submits the draft to review (`POST …/report/submission` with the game and draft
-  revisions, one transaction): the draft becomes version N, `submitted` and immutable; the game moves to
-  `submitted` with the next revision and a history item; audit `gameReport.submitted`. The rules of a save
-  run again on the stored draft. The page confirms in a dialog and then shows the submission read-only.
-  Browser steps in [manual testing](guides/manual-testing.md) 4.29.
-  Task 6 done: the board reviews a submitted result (D9) and returns it with a required comment
-  (`POST …/report/return`) or approves and publishes it (`POST …/report/approval`), each in one
-  transaction with the [review rules](domain/rules.md#result-review-board-d-built). Publishing writes
-  `games.result`, one `scoresheet` appearance per player (new collection `appearances`) and the audit
-  `game.published` (reason `selfApproved` when the approver submitted it). Every member sees the score;
-  `GET …/participants` shows who played to the board, the scorers and the managers of both teams. The
-  draft of a returned game shows the board's comment. Browser steps in
-  [manual testing](guides/manual-testing.md) 4.30.
-  Task 7 done: the board corrects a published result (`POST …/report/correction`, the whole report and a
-  reason, one transaction) with the [correction rules](domain/rules.md#result-correction-board-d-built):
-  also in a finished tournament, never in a cancelled one. The correction is the next version, directly
-  approved; the previous one becomes `superseded`; the appearances and `games.result` are replaced, the
-  history shows `5-3 → 6-3` with the code `resultCorrected`, and `game.resultCorrected` is audited
-  without the reason text. New error code `GAME_CORRECTION_UNCHANGED`. The approval dialog now points the
-  board to "Devolver al anotador" when the players are refused. Browser steps in
-  [manual testing](guides/manual-testing.md) 4.31.
+  players, roster deadline and forfeit by offense moved to B4b).
+  - PR1 (#43, tasks 1–3, done 2026-12-30, merged): task 1, a shared organization admin check
+    (refactor). Task 2: `GAME_STATUSES` adds `submitted`, `returned` and `published` with their own
+    `GAME_RESULT_TRANSITIONS`; the board's status changes never reach them; a game in a result status
+    has its schedule locked (`409 GAME_RESULT_LOCKED`) and no longer blocks a slot. Task 3: N1 "Mis
+    partidos" for the scorer, `GET /api/organizations/:organizationId/my-games` (scorer role,
+    `no-store`, paged; `scheduled`, `returned` and `submitted` by default, `?status=` also takes
+    `published`; the service checks the scorer membership again). New index
+    `games {leagueId, scorerId, startsAt, _id}` (partial on `scorerId`, not unique). Browser steps in
+    [manual testing](guides/manual-testing.md) 4.26–4.27.
+  - PR2 (tasks 4–8, done, pull request pending):
+    - Task 4 (2026-12-30): the scorer saves a draft of a `scheduled` or `returned` game whose day has
+      come (`PUT …/games/:gameId/report`, one draft per game with its `revision`; reads `GET …/report`
+      and `GET …/report/roster`), with the
+      [capture rules](domain/rules.md#result-capture-scorer-d-built-draft-and-submission). New
+      collection `gameReports`. "Mis partidos" hides the games of finished or cancelled tournaments
+      (decided 2026-12-30) and offers "Capturar". Manual testing 4.28.
+    - Task 5 (2026-12-31): the scorer submits the draft (`POST …/report/submission`, one
+      transaction): it becomes version N, `submitted` and immutable; the game moves to `submitted`;
+      audit `gameReport.submitted`. Manual testing 4.29.
+    - Task 6 (2026-12-31): the board returns a submitted result with a comment
+      (`POST …/report/return`) or approves and publishes it (`POST …/report/approval`) with the
+      [review rules](domain/rules.md#result-review-board-d-built). Publishing writes `games.result`,
+      one `scoresheet` appearance per player (new collection `appearances`) and `game.published`
+      (reason `selfApproved` when the approver submitted it). Every member sees the score;
+      `GET …/participants` shows who played to the board, the scorers and the managers of both teams.
+      Decided 2026-12-31: a participant needs no roster start before the game. Manual testing 4.30.
+    - Task 7 (2027-01-01): the board corrects a published result (`POST …/report/correction`, whole
+      report and a reason) with the
+      [correction rules](domain/rules.md#result-correction-board-d-built), also in a finished
+      tournament; the previous version becomes `superseded`, appearances and result are replaced, the
+      history shows `5-3 → 6-3`, audit `game.resultCorrected` without the reason text. New code
+      `GAME_CORRECTION_UNCHANGED`. The approval dialog points to "Devolver al anotador" when the
+      players are refused. Manual testing 4.31.
+    - Task 8 (2027-01-01): docs closed for PR2 (changelog, architecture, data model, screens, manual
+      testing).
 
 ## Pending (deferred on purpose)
 
@@ -221,11 +215,13 @@ The orchestrator (`/iterate`) updates this file when an iteration closes.
   [deploy guide](guides/deploy.md) 4.5 for `games {leagueId, scorerId, startsAt, _id}` (partial on
   `scorerId` existing, not unique); the query is not hinted, so without it "my games" still answers,
   reading every game of the league's open tournaments through another index.
-- **Production indexes for B4 PR2 (after it merges):** run `sync-indexes` for
-  `gameReports {leagueId, gameId, version}` (unique, partial on `version` existing) and
-  `gameReports {leagueId, gameId}` (unique, partial `status: draft`); without the second one two first saves at once could create two drafts.
-  Task 6 adds `appearances {leagueId, gameId, playerId}` (unique); without it a duplicated appearance
-  would not be refused.
+- **Production indexes for B4 PR2 (after it merges):** run `sync-indexes` (diff, `--apply`, diff) as
+  in [deploy guide](guides/deploy.md) 4.5 for `gameReports {leagueId, gameId, version}` (unique,
+  partial on `version` existing), `gameReports {leagueId, gameId}` (unique, partial `status: draft`)
+  and `appearances {leagueId, gameId, playerId}` (unique). Without the draft index two first saves at
+  once could create two drafts; without the appearances index a duplicated appearance is not refused.
+- "Capturar" also shows in "Mis partidos" on a game whose day has not come; the capture page then says
+  from which day it can be captured. Hide or disable it there later.
 - **Browser checks of B3 and B4 not done yet:** manual testing 4.18–4.31, phone view (360 px) and keyboard.
 - Known limit: `OrganizationsService.listMembershipsOfRole` reads at most `ROLE_MEMBERS_LIMIT` (500)
   memberships and truncates silently, so a league with more scorers would not list them all in
@@ -334,10 +330,10 @@ number, _id}` and `rosterEntries {leagueId, playerId, tournamentId}`. Without th
 
 ## Next
 
-| Milestone | Content                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------- |
-| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                    |
-| B4        | Apply the PR1 index; PR2 task 8 (tasks 4–7, draft, submit, review and correction, done). |
+| Milestone | Content                                                                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| B3        | Apply the B3 indexes in production; run the browser checks 4.18–4.25.                                                                   |
+| B4        | Apply the PR1 and PR2 indexes; PR3 tasks 9–12: forfeit with credits, double forfeit, voided game and replay, rain-shortened game, docs. |
 
 ## Open questions with the league
 

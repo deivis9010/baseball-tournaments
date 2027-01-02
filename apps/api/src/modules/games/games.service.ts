@@ -128,8 +128,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    index is the last barrier of the venue rule: its duplicate key → 409 GAME_VENUE_BUSY without
  *    `details` (the failed write aborts the transaction, so the clashing game cannot be read in it).
  *
- * Editing (`update`), in this order. Allowed on `scheduled` and `postponed` games; editing the date of
- * a postponed game keeps it `postponed` (rescheduling it is a status change).
+ * Editing (`update`), in this order. Allowed on `scheduled` and `postponed` games, and on a `returned`
+ * one only to replace its scorer (step 5); editing the date of a postponed game keeps it `postponed`
+ * (rescheduling it is a status change).
  *
  * 1. The DTO (400 VALIDATION_FAILED: shapes, `startDate` and `startTime` both or neither, at least one
  *    field), then the start date exists (400 VALIDATION_FAILED on `startDate`), before the transaction.
@@ -142,7 +143,10 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    with the current revision the caller saw the status, so it gets the status error.
  * 5. A `cancelled` game → 409 GAME_CANCELLED; a game whose result is in the review flow (`submitted`,
  *    `returned` or `published`) → 409 GAME_RESULT_LOCKED, also for a change of its umpires or scorer
- *    alone or a request that changes nothing.
+ *    alone or a request that changes nothing. One exception (`isScorerReassignment`): a `returned` game
+ *    takes a request with only a scorer id (no other field, not even an unchanged one, no reason, not
+ *    `null`), so the board can replace a scorer who can no longer resubmit. It follows the rest of the
+ *    steps as any scorer change; a returned game never takes a slot, so step 10 does not apply.
  * 6. The diff of the resulting game (`game-changes.ts`): the schedule fields, and the umpire list as a
  *    set (`diffGameUmpires`). No real change → the game as it is: nothing is written to the game or the
  *    audit log, the revision stays and a reason sent is ignored (only the tournament lock's internal
@@ -269,9 +273,10 @@ export class GamesService {
   }
 
   /**
-   * Changes the start, the venue, the teams or the umpires of a `scheduled` or `postponed` game, keeps the
-   * history of every changed schedule field and records `game.updated` (see the class comment for the
-   * order of the checks). Returns the game as it is when nothing really changes.
+   * Changes the start, the venue, the teams, the umpires or the scorer of a `scheduled` or `postponed` game
+   * (only the scorer of a `returned` one), keeps the history of every changed schedule field and records
+   * `game.updated` (see the class comment for the order of the checks). Returns the game as it is when
+   * nothing really changes.
    */
   async update(
     leagueId: string,
@@ -288,7 +293,8 @@ export class GamesService {
       if (current.status === GAME_STATUSES.CANCELLED) {
         throw new AppError(BASEBALL_ERRORS.GAME_CANCELLED, HttpStatus.CONFLICT);
       }
-      assertNotResultLocked(current);
+      // A returned game waits for its scorer to resubmit: only the scorer may change, so it can be replaced.
+      if (current.status !== GAME_STATUSES.RETURNED || !isScorerReassignment(input)) assertNotResultLocked(current);
       const next = resultingSchedule(current, {
         startsAt,
         venueId: input.venueId,
@@ -928,6 +934,16 @@ function assertResultTransition(game: GameRecord, status: GameStatus): void {
 /** A game whose result is in the review flow keeps its schedule → 409 GAME_RESULT_LOCKED. */
 function assertNotResultLocked(game: GameRecord): void {
   if (isGameResultLocked(game.status)) throw new AppError(BASEBALL_ERRORS.GAME_RESULT_LOCKED, HttpStatus.CONFLICT);
+}
+
+/**
+ * Whether an edit only sets a new scorer: a scorer id and nothing else but the revision (no schedule field,
+ * no umpires, no reason, and not `null`, since a returned game needs someone to resubmit it). The one
+ * edit a `returned` game takes.
+ */
+function isScorerReassignment(input: UpdateGameInput): boolean {
+  const { revision: _revision, scorerId, ...others } = input;
+  return typeof scorerId === 'string' && Object.keys(others).length === 0;
 }
 
 function gameNotFound(): AppError {

@@ -165,7 +165,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | `venues`        | name, address, location, active, revision (internal)                                                                                                                                                                   |
 | `umpires`       | name, active, revision (internal)                                                                                                                                                                                      |
 | `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[umpireId], scorerId, status, revision, changeHistory, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
-| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                                          |
+| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, result, participants[], linescore, lines[], photos[], submittedBy, approvedBy, reviewComment, correctionReason                                    |
 | `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
 | `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                                           |
 | `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                               |
@@ -176,7 +176,7 @@ extraInningsThenCoin, maxExtraInnings}.
 - `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
 - `games` **[D] built in B3:** `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`,
   `startsAt`, `umpires`, `scorerId`, `status`, `revision`, `changeHistory`. **Planned, left out of B3:**
-  `scheduleId`, `group`, `round` and `matchday` (with the schedule generator), `result`, `rosterDeadlineAt`,
+  `scheduleId`, `group`, `round` and `matchday` (with the schedule generator), `result` (built in B4, below), `rosterDeadlineAt`,
   `rosterReview` and `replaysGameId` (with the capture and the game decisions). `scorerId` is optional: the account of an active `scorer` membership when assigned (a removed
   membership leaves it in place, see [scorer assignment](rules.md#scorer-assignment-d)), returned as
   `scorer` only to the board and the super admin.
@@ -197,8 +197,9 @@ extraInningsThenCoin, maxExtraInnings}.
   `submitted` / `returned` / `published` (result, `GAME_RESULT_TRANSITIONS`; values introduced in B4 task
   2, set by the capture and the review of B4 tasks 5–6). `returned` replaces the earlier proposed `inReview`;
   `suspended` is not modeled. A game in a result status has its schedule locked
-  (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
-- `gameReports` **[D] built in B4 (draft, submission and review):** `leagueId`, `tournamentId`, `gameId`, `version`
+  (`409 GAME_RESULT_LOCKED`; only the scorer of a `returned` game may still change) and no longer counts
+  for double booking.
+- `gameReports` **[D] built in B4 (draft, submission, review and correction):** `leagueId`, `tournamentId`, `gameId`, `version`
   (absent on the draft; 1, 2… on submitted versions), `source` (`manual`), `level` (`quick`), `status`
   (`draft` / `submitted` / `returned` / `approved` / `superseded`), `result` (`type` `regular`, `homeRuns`, `awayRuns` 0–99,
   `inningsPlayed` 1–20, optional `tiebreak` `{method: coinToss, winnerEntryId}`), `participants[]`

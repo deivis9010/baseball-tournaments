@@ -25,6 +25,8 @@ export const gamesEn: GamesMessages = {
   reviewLabel: 'Review the result of {home} vs. {away}',
   correct: 'Correct result',
   correctLabel: 'Correct the result of {home} vs. {away}',
+  changeScorer: 'Change scorer',
+  changeScorerLabel: 'Change the scorer of {home} vs. {away}',
   result: {
     score: '{home} {homeRuns} – {awayRuns} {away}',
     innings: '{innings} innings played',
@@ -127,6 +129,17 @@ export const gamesEn: GamesMessages = {
       status: 'Status',
       result: 'Score (home-away)',
     },
+  },
+  scorerChange: {
+    title: 'Change scorer',
+    close: 'Close',
+    explain:
+      'The result was returned and waits for the scorer to send it again. The new scorer continues the saved draft; the previous one no longer sees it.',
+    choose: 'Choose a scorer',
+    help: 'Only the active scorers of the league are listed. No reason needed: the change is not kept in the history.',
+    required: 'Choose the scorer who will send the result.',
+    confirm: 'Change scorer',
+    done: 'The scorer of the game {home} vs. {away} was changed.',
   },
   statusChange: {
     actionLabel: '{action} {home} vs. {away}',

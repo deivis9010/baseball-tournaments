@@ -24,7 +24,8 @@ export type GameStatus = (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
 /**
  * The statuses of a game whose result is in the review flow (captured, sent back or published). Its
  * schedule is locked: editing it, changing its status, its umpires or its scorer answers 409
- * GAME_RESULT_LOCKED.
+ * GAME_RESULT_LOCKED. One exception: the board may replace the scorer of a `returned` game (a request
+ * with only a new `scorerId`), so someone can resubmit it.
  */
 export const GAME_RESULT_STATUSES = [
   GAME_STATUSES.SUBMITTED,

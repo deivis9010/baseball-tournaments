@@ -41,6 +41,7 @@ import { fetchUmpirePage } from '../../umpires/services/umpires-api';
 import { fetchVenuePage } from '../../venues/services/venues-api';
 import { GameForm } from '../components/GameForm';
 import { GameItem } from '../components/GameItem';
+import { GameScorerDialog } from '../components/GameScorerDialog';
 import { GameStatusDialog } from '../components/GameStatusDialog';
 import { gameAnchorId, type GameFormValues, toCreateGameRequest, toUpdateGameRequest } from '../game-form';
 import { gameNamesOf, groupGamesByDate } from '../game-labels';
@@ -90,7 +91,8 @@ async function loadLists(
  * that may write schedules a new game, or edits one that is not cancelled, while the tournament is a
  * draft or active; a finished or cancelled tournament shows the list with a notice instead. Every member
  * sees the history of changes of each game and the result of a published one; the board reviews a
- * submitted one ("Revisar"), and the board, the scorers and the managers of its teams see who played.
+ * submitted one ("Revisar") or changes the scorer of a returned one ("Cambiar anotador"), and the board,
+ * the scorers and the managers of its teams see who played.
  */
 export function TournamentGamesPage() {
   const { t } = useTranslation();
@@ -185,6 +187,8 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
     readonly gameId: string;
     readonly target: GameStatusTarget;
   } | null>(null);
+  /** The returned game whose scorer change dialog is open. */
+  const [scorerChangeId, setScorerChangeId] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
   const noticeId = useId();
@@ -221,6 +225,7 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
   const days = useMemo(() => groupGamesByDate(games), [games]);
   const names = useMemo(() => gameNamesOf(games, entries, activeVenues), [games, entries, activeVenues]);
   const editingGame = editingId === null ? undefined : games.find((game) => game.id === editingId);
+  const scorerGame = scorerChangeId === null ? undefined : games.find((game) => game.id === scorerChangeId);
   const changingGame = statusChange === null ? undefined : games.find((game) => game.id === statusChange.gameId);
   // The venue of the edited (or rescheduled) game stays among the options even if it was deactivated since.
   const venuesFor = useCallback(
@@ -261,6 +266,17 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
     setGames((current) => current.map((item) => (item.id === changed.id ? changed : item)));
     setStatusChange(null);
     setDone(t(`games.statusChange.${target}.done`, { home: changed.home.team.name, away: changed.away.team.name }));
+  }
+
+  async function handleScorerChange(game: GameResponse, scorerId: string) {
+    // A returned game takes only its scorer: the body carries nothing else.
+    const updated = await updateGame(apiClient, league.id, tournament.id, game.id, {
+      revision: game.revision,
+      scorerId,
+    });
+    setGames((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    setScorerChangeId(null);
+    setDone(t('games.scorerChange.done', { home: updated.home.team.name, away: updated.away.team.name }));
   }
 
   async function handleUpdate(game: GameResponse, values: GameFormValues) {
@@ -348,6 +364,18 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
           onReload={onReload}
         />
       ) : null}
+      {canCreate && scorerGame !== undefined ? (
+        <GameScorerDialog
+          key={scorerGame.id}
+          game={scorerGame}
+          scorers={scorers}
+          onSubmit={(scorerId) => handleScorerChange(scorerGame, scorerId)}
+          onClose={() => {
+            setScorerChangeId(null);
+          }}
+          onReload={onReload}
+        />
+      ) : null}
       {days.length === 0 ? (
         <p className="list-empty">{canCreate ? t('games.emptyWriter') : t('games.empty')}</p>
       ) : (
@@ -368,6 +396,14 @@ function TournamentGamesView({ initial, canWrite, onReload }: TournamentGamesVie
                             setDone(null);
                             setCreating(false);
                             setEditingId(game.id);
+                          }
+                        : undefined
+                    }
+                    onChangeScorer={
+                      canCreate
+                        ? () => {
+                            setDone(null);
+                            setScorerChangeId(game.id);
                           }
                         : undefined
                     }

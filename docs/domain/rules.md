@@ -198,7 +198,9 @@ game is kept but adds no stats or appearances.
 
 ### Ties [D]
 
-- No ties for now; a winner must be decided: extra innings or a coin toss.
+- No ties for now; a winner must be decided: extra innings or a coin toss. Built for the quick
+  capture: equal runs need the coin-toss winner, refused when the tournament only plays extra innings
+  ([result capture](#result-capture-scorer-d-built-draft-and-submission)).
 - [P] Configurable per tournament: extra innings up to a limit, then a coin toss; optional runner on second.
 - [P] The result records the method (`extraInnings` or `coinToss`), who decided and why. Extra-inning stats
   count; the coin only decides the winner.
@@ -258,7 +260,7 @@ generation](#schedule-generation)).
 - **Statuses:** a game starts `scheduled` and moves along `GAME_STATUS_TRANSITIONS`: `scheduled` →
   `postponed` or `cancelled`, `postponed` → `scheduled` (reschedule) or `cancelled`, `cancelled` is final.
   Postponing needs no date ([game status changes](#game-status-changes-d)).
-- **Result statuses (introduced in B4, task 2; capture and review built in tasks 4–6):**
+- **Result statuses (introduced in B4, task 2; capture, review and correction built in tasks 4–7):**
   `submitted` (the assigned scorer sent the result), `returned` (the board sent it back with a comment)
   and `published` (the board approved it). They move along their own `GAME_RESULT_TRANSITIONS`
   (`scheduled` → `submitted`, `submitted` → `returned` or `published`, `returned` → `submitted`,
@@ -267,7 +269,10 @@ generation](#schedule-generation)).
   `409 GAME_STATUS_TRANSITION_INVALID`.
 - **Result lock:** once a game is `submitted`, `returned` or `published` its schedule is locked: an edit
   (start, venue, teams, umpires or scorer, even a request that changes nothing) or a status change →
-  `409 GAME_RESULT_LOCKED`. A cancelled game keeps its own `409 GAME_CANCELLED`.
+  `409 GAME_RESULT_LOCKED`. A cancelled game keeps its own `409 GAME_CANCELLED`. One exception: the
+  board may **replace the scorer of a `returned` game** ([a new scorer for a returned
+  game](#scorer-assignment-d)), so a game whose scorer lost the role is not stuck waiting for a
+  resubmission nobody can send.
 - **Reasons and history:** a change of the start, the venue or a team, and every status change, needs a
   reason (1–300 characters) and adds `changeHistory` items ([editing games](#editing-games-d)). Changes of
   the umpires or the scorer need no reason and add no history item.
@@ -389,7 +394,8 @@ there are no positions: a game has a plain list of distinct umpires, 0 to `GAME_
 
 The board may name one scorer per game when it schedules it (`POST …/games`, `scorerId`) or edits it
 (`PATCH …/games/:id`, `scorerId`; `null` removes it). It is optional. The scorer is an account with an
-active `scorer` membership in the league; B4 will let only that account capture the game.
+active `scorer` membership in the league; only that account captures the game
+([result capture](#result-capture-scorer-d-built-draft-and-submission)).
 
 - The board picks from `GET /api/organizations/:organizationId/scorers` (board and super admin,
   `Cache-Control: no-store`): `{ userId, displayName?, email }` of every active account with the scorer
@@ -400,13 +406,25 @@ active `scorer` membership in the league; B4 will let only that account capture 
   is `400 VALIDATION_FAILED`. Removing the scorer checks nothing.
 - **A stale scorer stays.** If the membership is removed or the account deactivated after the
   assignment, the game keeps its scorer until the board changes it; the web lists it marked "ya no es
-  anotador de la liga". B4 checks the membership again when the scorer captures the game.
+  anotador de la liga". The capture checks the membership again, so a stale scorer cannot capture.
 - Concurrency: no lock. The membership is checked inside the transaction of the game but not locked, so
   a role removed at the same instant may leave a stale scorer, which the previous rule already tolerates.
 - **Who sees it.** Only the board and the super admin receive `scorer` on a game (lists, single game,
   edit and status change answers); scorers and managers never see it, because it carries an email.
 - A change of the scorer needs no reason and adds no history item; the audit log (`game.updated`) lists
   `scorerId` among `changedFields`, never ids or emails. A cancelled game refuses it (`409 GAME_CANCELLED`).
+- **A new scorer for a returned game.** A `returned` game waits for its scorer to resubmit; if that
+  scorer lost the role or the account, nobody could. So the board may change the scorer of a `returned`
+  game, and only the scorer: the body of `PATCH …/games/:id` must carry `revision` and a `scorerId` and
+  nothing else. Any other field, even with its current value, or a `reason` → `409 GAME_RESULT_LOCKED`
+  (the lock rule stays simple: the request is either a pure scorer change or locked). `scorerId: null`
+  → `409 GAME_RESULT_LOCKED` too: a returned game needs someone to resubmit it. The new scorer is checked
+  as any scorer change (`409 GAME_SCORER_INVALID`), the revision moves (`409 GAME_REVISION_CONFLICT` for
+  a stale one), the status stays `returned`, no reason and no history item, audited as `game.updated`
+  with `scorerId`. The draft belongs to the game: the new scorer reads it (with the board's comment),
+  saves it and submits it; the old scorer gets `403 FORBIDDEN` on the report. The same scorer again is no
+  change (nothing written). `submitted` and `published` games stay fully locked (the board returns,
+  approves or corrects them instead). The web offers "Cambiar anotador" on a returned game to the board.
 
 ## Game status changes [D]
 
