@@ -259,6 +259,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `no-store`, paged, optional `?status=`) lists the games assigned to the caller across the league; the
   league home shows a card only to scorers and the page groups games to capture, returned and
   submitted. New partial index `games {leagueId, scorerId, startsAt, _id}` needs `sync-indexes --apply`.
+- Result capture as a draft (B4, PR2). "Capturar" in "Mis partidos" opens the quick capture of a
+  `scheduled` or `returned` game once its day has come: runs and innings with steppers, the coin-toss
+  winner only on a tie and only when the tournament allows it, and the players who may play that day
+  with the optional number written on the sheet. `PUT …/games/:gameId/report` saves one draft per game
+  with a `revision` check (`409 GAME_REPORT_REVISION_CONFLICT`, "Recargar"); `GET …/report` and
+  `GET …/report/roster` read it. "Mis partidos" hides the games of finished or cancelled tournaments.
+- Submit a result for review (B4, PR2). "Enviar a revisión" confirms in a dialog and sends the saved
+  draft (`POST …/report/submission`): it becomes version 1, 2… and read-only, and the game moves to
+  `submitted` with a history item; audited as `gameReport.submitted`.
+- Board review of a submitted result (B4, PR2). "Revisar" on a submitted game shows the score, the
+  players and informational warnings, then "Devolver al anotador" with a required comment
+  (`POST …/report/return`, the scorer sees the comment on the returned game) or "Aprobar y publicar"
+  (`POST …/report/approval`), which checks the rules again, writes the game's result and one appearance
+  per player; audited as `gameReport.returned` and `game.published` (reason `selfApproved` when the
+  approver submitted it). When the players are refused, the dialog points to "Devolver al anotador".
+- New scorer for a returned game (B4, PR2). "Cambiar anotador" on a `returned` game lets the board
+  replace a scorer who can no longer resubmit (`PATCH …/games/:gameId` with only `revision` and
+  `scorerId`); the new scorer continues the saved draft and the old one loses access. Any other field, a
+  reason or `scorerId: null` on a returned game stays `409 GAME_RESULT_LOCKED`, and `submitted` and
+  `published` games stay fully locked.
+- Published results visible to the league (B4, PR2). Every member sees the score, the innings and the
+  coin-toss winner of a published game; "Ver jugadores" (`GET …/games/:gameId/participants`, `no-store`)
+  lists who played to the board, the scorers and the managers of both teams.
+- Correction of a published result by the board (B4, PR2). "Corregir resultado" (also in a finished
+  tournament, never in a cancelled one) takes the whole report and a required reason
+  (`POST …/report/correction`): a new approved version replaces the previous one (`superseded`), the
+  appearances and the result are replaced, and the history reads `5-3 → 6-3`; audited as
+  `game.resultCorrected` without the reason text. A correction that changes nothing is
+  `400 GAME_CORRECTION_UNCHANGED`.
+- New error codes for the capture (B4, PR2): `GAME_NOT_CAPTURABLE`, `GAME_NOT_STARTED`,
+  `GAME_REPORT_NOT_FOUND`, `GAME_REPORT_REVISION_CONFLICT`, `GAME_RESULT_TIED`,
+  `GAME_TIEBREAK_NOT_ALLOWED`, `GAME_PARTICIPANTS_INVALID`, `GAME_PARTICIPANT_INVALID` and
+  `GAME_CORRECTION_UNCHANGED`, with texts in Spanish and English.
+- New collections `gameReports` and `appearances` (B4, PR2). Their indexes need `sync-indexes --apply`:
+  `gameReports {leagueId, gameId, version}` (unique, partial on `version`), `gameReports {leagueId,
+gameId}` (unique, partial `status: draft`) and `appearances {leagueId, gameId, playerId}` (unique).
+  `GameResponse` gains `result` for published games.
 
 ### Changed
 

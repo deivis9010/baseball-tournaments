@@ -180,6 +180,16 @@ describe('My games (e2e)', () => {
     return idOf(response.body as unknown);
   }
 
+  function patch(path: string, token: string): request.Test {
+    return request(app.getHttpServer()).patch(path).set('Authorization', `Bearer ${token}`);
+  }
+
+  async function setTournamentStatus(of: Fixture, status: string): Promise<void> {
+    await patch(`${under(of.organizationId, 'tournaments')}/${of.tournamentId}/status`, boardToken)
+      .send({ status })
+      .expect(200);
+  }
+
   async function setStatus(gameId: string, status: string): Promise<void> {
     await gameModel.collection.updateOne({ _id: new Types.ObjectId(gameId) }, { $set: { status } });
   }
@@ -374,6 +384,49 @@ describe('My games (e2e)', () => {
 
       expect(idsOf(inA.body as unknown)).toEqual([mine]);
       expect(idsOf(inB.body as unknown)).toEqual([gameOfB]);
+    });
+
+    it('hides the games of a finished or a cancelled tournament, also a returned one, and keeps a draft one', async () => {
+      const finished = await createFixture();
+      const cancelled = await createFixture();
+      const open = await scheduled('2027-03-07', scorer.id);
+      const returned = await scheduled('2027-03-14', scorer.id, finished);
+      await scheduled('2027-03-21', scorer.id, cancelled);
+      await setStatus(returned, 'returned');
+      await setTournamentStatus(finished, 'active');
+      await setTournamentStatus(finished, 'finished');
+      await setTournamentStatus(cancelled, 'cancelled');
+
+      const response = await get(route, scorer.token).expect(200);
+      const returnedOnly = await get(`${route}?status=returned`, scorer.token).expect(200);
+
+      expect(idsOf(response.body as unknown)).toEqual([open]);
+      expect(response.body).toMatchObject({ total: 1 });
+      expect(idsOf(returnedOnly.body as unknown)).toEqual([]);
+    });
+
+    it('answers an empty page when every tournament of the league is closed', async () => {
+      await scheduled('2027-03-07', scorer.id);
+      await setTournamentStatus(fixture, 'cancelled');
+
+      const response = await get(route, scorer.token).expect(200);
+
+      expect(response.body).toStrictEqual({ items: [], total: 0, page: 1, limit: 20 });
+    });
+
+    it('still answers the list when the scorer index is missing (production before sync-indexes)', async () => {
+      const game = await scheduled('2027-03-07', scorer.id);
+      await gameModel.collection.dropIndex('leagueId_1_scorerId_1_startsAt_1__id_1');
+
+      try {
+        const response = await get(route, scorer.token);
+
+        expect(response.status).toBe(200);
+        expect(idsOf(response.body as unknown)).toEqual([game]);
+        expect(response.body).toMatchObject({ total: 1 });
+      } finally {
+        await gameModel.syncIndexes();
+      }
     });
 
     it('lists only the published games with ?status=published', async () => {

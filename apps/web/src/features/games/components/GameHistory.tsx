@@ -4,9 +4,11 @@ import { formatCalendarDate } from '../../../core/dates/calendar-date';
 import { useTranslation } from '../../../core/i18n/use-translation';
 import {
   GAME_CHANGE_FIELD_TEXTS,
+  GAME_RESULT_REASON_TEXTS,
   GAME_STATUS_TEXTS,
   type GameNames,
   groupGameChanges,
+  isGameResultChangeReason,
   isGameStatus,
   leagueDateTimeOfInstant,
 } from '../game-labels';
@@ -21,7 +23,7 @@ export interface GameHistoryProps {
  * The changes of one game, visible to every member of the league: a disclosure ("Historial de cambios
  * (n)") with one item per edit, newest first, each with when it was made, every field before and after
  * (status by name, start on the league's wall clock, teams and venues by name, or a generic text when the screen does
- * not know the id) and the reason. Who made the change is not shown: the API does not send it. Nothing
+ * not know the id, the score of a corrected result as `5-3`) and the reason (a code of the result flow, written by the app, in words). Who made the change is not shown: the API does not send it. Nothing
  * is drawn for a game that never changed.
  */
 export function GameHistory({ history, names }: GameHistoryProps) {
@@ -48,6 +50,9 @@ export function GameHistory({ history, names }: GameHistoryProps) {
         return names.teams.get(value) ?? t('games.history.unknownTeam');
       case 'status':
         return isGameStatus(value) ? t(GAME_STATUS_TEXTS[value]) : t('games.history.unknownStatus');
+      case 'result':
+        // The score as stored (`5-3`, home first): digits and a hyphen read the same in every language.
+        return value;
     }
   }
 
@@ -75,7 +80,10 @@ export function GameHistory({ history, names }: GameHistoryProps) {
               ))}
               <div>
                 <dt className="d-inline">{t('games.history.reason')}</dt>{' '}
-                <dd className="d-inline text-break">{group.reason}</dd>
+                <dd className="d-inline text-break">
+                  {/* The result flow writes a code, not a person's text: it is shown translated. */}
+                  {isGameResultChangeReason(group.reason) ? t(GAME_RESULT_REASON_TEXTS[group.reason]) : group.reason}
+                </dd>
               </div>
             </dl>
           </li>

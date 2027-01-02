@@ -45,23 +45,48 @@ export {
   VENUE_ERROR_CODES,
 } from './errors.js';
 export type { BaseballErrorCode } from './errors.js';
-export { GAME_REPORT_STATUSES, GAME_RESULT_TYPES } from './game-reports.js';
+export {
+  GAME_CAPTURABLE_STATUSES,
+  GAME_CAPTURE_RESULT_TYPES,
+  GAME_REPORT_LIMITS,
+  GAME_REPORT_STATUSES,
+  GAME_RESULT_TYPES,
+  isGameCapturable,
+} from './game-reports.js';
 export type {
-  GameParticipant,
+  GameParticipantInput,
+  GameParticipantInvalidDetails,
+  GameParticipantsInvalidDetails,
+  GameReportParticipant,
+  GameReportPlayer,
   GameReportResponse,
+  GameReportRosterPlayer,
+  GameReportRosterResponse,
+  GameReportRosterSide,
   GameReportStatus,
   GameResult,
+  GameResultInput,
   GameResultTiebreak,
   GameResultType,
+  ApproveGameReportRequest,
+  CorrectGameReportRequest,
+  GameParticipantsResponse,
+  GameReportReviewResponse,
+  ReturnGameReportRequest,
+  SaveGameReportDraftRequest,
+  SubmitGameReportRequest,
+  SubmitGameReportResponse,
 } from './game-reports.js';
 export {
   GAME_CHANGE_FIELDS,
+  GAME_RESULT_CHANGE_REASONS,
   GAME_LIMITS,
   GAME_MIN_GAP_MINUTES,
   GAME_RESULT_STATUSES,
   GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
+  gameScoreLabel,
   isGameResultLocked,
   isValidGameUmpireList,
 } from './games.js';
@@ -70,6 +95,7 @@ export type {
   CreateGameRequest,
   GameChange,
   GameChangeField,
+  GameResultChangeReason,
   GameConflictDetails,
   GameResponse,
   GameSide,
@@ -78,6 +104,7 @@ export type {
   GameUmpireConflictDetails,
   GameVenue,
   ListGamesQuery,
+  PublishedGameResult,
   UpdateGameRequest,
 } from './games.js';
 export {

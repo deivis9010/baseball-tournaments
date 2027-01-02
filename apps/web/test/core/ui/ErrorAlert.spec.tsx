@@ -28,6 +28,17 @@ describe('ErrorAlert', () => {
     expect(alert).toHaveTextContent('Cannot reach the server. Check your internet connection and try again.');
   });
 
+  it('shows the text the screen gives instead of the code, keeping the reference', () => {
+    const error = new ApiError({ status: 409, code: 'FORBIDDEN', requestId: 'req-abc-123' });
+    renderWithProviders(<ErrorAlert error={error} text="Fake screen text" />, { locale: 'es' });
+
+    const alert = screen.getByRole('alert');
+
+    expect(alert).toHaveTextContent('Fake screen text');
+    expect(alert).not.toHaveTextContent('No tienes permiso');
+    expect(alert).toHaveTextContent('req-abc-123');
+  });
+
   it('does not show the server message or details', () => {
     const body = { code: 'INTERNAL_ERROR', message: sensitiveMessage, details: { host: 'db-internal-host' } };
     renderWithProviders(<ErrorAlert error={ApiError.fromResponse(500, body)} />);

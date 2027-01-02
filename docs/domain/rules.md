@@ -198,7 +198,9 @@ game is kept but adds no stats or appearances.
 
 ### Ties [D]
 
-- No ties for now; a winner must be decided: extra innings or a coin toss.
+- No ties for now; a winner must be decided: extra innings or a coin toss. Built for the quick
+  capture: equal runs need the coin-toss winner, refused when the tournament only plays extra innings
+  ([result capture](#result-capture-scorer-d-built-draft-and-submission)).
 - [P] Configurable per tournament: extra innings up to a limit, then a coin toss; optional runner on second.
 - [P] The result records the method (`extraInnings` or `coinToss`), who decided and why. Extra-inning stats
   count; the coin only decides the winner.
@@ -258,7 +260,7 @@ generation](#schedule-generation)).
 - **Statuses:** a game starts `scheduled` and moves along `GAME_STATUS_TRANSITIONS`: `scheduled` →
   `postponed` or `cancelled`, `postponed` → `scheduled` (reschedule) or `cancelled`, `cancelled` is final.
   Postponing needs no date ([game status changes](#game-status-changes-d)).
-- **Result statuses (introduced in B4, task 2; the capture and review flow comes in later tasks):**
+- **Result statuses (introduced in B4, task 2; capture, review and correction built in tasks 4–7):**
   `submitted` (the assigned scorer sent the result), `returned` (the board sent it back with a comment)
   and `published` (the board approved it). They move along their own `GAME_RESULT_TRANSITIONS`
   (`scheduled` → `submitted`, `submitted` → `returned` or `published`, `returned` → `submitted`,
@@ -267,7 +269,10 @@ generation](#schedule-generation)).
   `409 GAME_STATUS_TRANSITION_INVALID`.
 - **Result lock:** once a game is `submitted`, `returned` or `published` its schedule is locked: an edit
   (start, venue, teams, umpires or scorer, even a request that changes nothing) or a status change →
-  `409 GAME_RESULT_LOCKED`. A cancelled game keeps its own `409 GAME_CANCELLED`.
+  `409 GAME_RESULT_LOCKED`. A cancelled game keeps its own `409 GAME_CANCELLED`. One exception: the
+  board may **replace the scorer of a `returned` game** ([a new scorer for a returned
+  game](#scorer-assignment-d)), so a game whose scorer lost the role is not stuck waiting for a
+  resubmission nobody can send.
 - **Reasons and history:** a change of the start, the venue or a team, and every status change, needs a
   reason (1–300 characters) and adds `changeHistory` items ([editing games](#editing-games-d)). Changes of
   the umpires or the scorer need no reason and add no history item.
@@ -389,7 +394,8 @@ there are no positions: a game has a plain list of distinct umpires, 0 to `GAME_
 
 The board may name one scorer per game when it schedules it (`POST …/games`, `scorerId`) or edits it
 (`PATCH …/games/:id`, `scorerId`; `null` removes it). It is optional. The scorer is an account with an
-active `scorer` membership in the league; B4 will let only that account capture the game.
+active `scorer` membership in the league; only that account captures the game
+([result capture](#result-capture-scorer-d-built-draft-and-submission)).
 
 - The board picks from `GET /api/organizations/:organizationId/scorers` (board and super admin,
   `Cache-Control: no-store`): `{ userId, displayName?, email }` of every active account with the scorer
@@ -400,13 +406,25 @@ active `scorer` membership in the league; B4 will let only that account capture 
   is `400 VALIDATION_FAILED`. Removing the scorer checks nothing.
 - **A stale scorer stays.** If the membership is removed or the account deactivated after the
   assignment, the game keeps its scorer until the board changes it; the web lists it marked "ya no es
-  anotador de la liga". B4 checks the membership again when the scorer captures the game.
+  anotador de la liga". The capture checks the membership again, so a stale scorer cannot capture.
 - Concurrency: no lock. The membership is checked inside the transaction of the game but not locked, so
   a role removed at the same instant may leave a stale scorer, which the previous rule already tolerates.
 - **Who sees it.** Only the board and the super admin receive `scorer` on a game (lists, single game,
   edit and status change answers); scorers and managers never see it, because it carries an email.
 - A change of the scorer needs no reason and adds no history item; the audit log (`game.updated`) lists
   `scorerId` among `changedFields`, never ids or emails. A cancelled game refuses it (`409 GAME_CANCELLED`).
+- **A new scorer for a returned game.** A `returned` game waits for its scorer to resubmit; if that
+  scorer lost the role or the account, nobody could. So the board may change the scorer of a `returned`
+  game, and only the scorer: the body of `PATCH …/games/:id` must carry `revision` and a `scorerId` and
+  nothing else. Any other field, even with its current value, or a `reason` → `409 GAME_RESULT_LOCKED`
+  (the lock rule stays simple: the request is either a pure scorer change or locked). `scorerId: null`
+  → `409 GAME_RESULT_LOCKED` too: a returned game needs someone to resubmit it. The new scorer is checked
+  as any scorer change (`409 GAME_SCORER_INVALID`), the revision moves (`409 GAME_REVISION_CONFLICT` for
+  a stale one), the status stays `returned`, no reason and no history item, audited as `game.updated`
+  with `scorerId`. The draft belongs to the game: the new scorer reads it (with the board's comment),
+  saves it and submits it; the old scorer gets `403 FORBIDDEN` on the report. The same scorer again is no
+  change (nothing written). `submitted` and `published` games stay fully locked (the board returns,
+  approves or corrects them instead). The web offers "Cambiar anotador" on a returned game to the board.
 
 ## Game status changes [D]
 
@@ -444,7 +462,8 @@ reason (trimmed, 1–300 characters; missing or blank → `400 GAME_REASON_REQUI
 
 The scorer assigned to a game finds it in "Mis partidos" (N1), the start of the capture.
 `GET /api/organizations/:organizationId/my-games` (scorer role of the league; `Cache-Control: no-store`)
-lists the games of the league whose `scorerId` is the caller, in every tournament, by start then id,
+lists the games of the league whose `scorerId` is the caller, in every open tournament (`draft` or
+`active`: a finished or cancelled tournament can no longer be captured, so its games are hidden), by start then id,
 paged with `?page&limit` like every list.
 
 - Without `status` it lists `scheduled` (to capture), `returned` (sent back by the board) and
@@ -459,6 +478,146 @@ paged with `?page&limit` like every list.
   whose role was removed, gets an empty page even if games still name it ([a stale scorer
   stays](#scorer-assignment-d)).
 - Index: `games {leagueId, scorerId, startsAt, _id}`, partial on `scorerId` existing, not unique.
+
+## Result capture (scorer) [D] (built: draft and submission)
+
+From "Mis partidos" the assigned scorer opens "Capturar" on a `scheduled` or `returned` game (N2, quick
+capture), saves a draft as many times as needed and submits it to the board's review
+([result review](#result-review-board-d)).
+
+- **Save the draft.** `PUT /api/organizations/:organizationId/tournaments/:tournamentId/games/:gameId/report`
+  (scorer role; `Cache-Control: no-store`) with `{revision?, result, participants}`. Checks, in order:
+  the tournament of the league (`404 TOURNAMENT_NOT_FOUND`), open (`409 TOURNAMENT_CLOSED`), the game
+  (`404 GAME_NOT_FOUND`), the caller is the game's `scorerId` with an active `scorer` membership
+  (otherwise `403 FORBIDDEN`: a stale scorer and a super admin are refused), the draft's `revision`
+  (absent or `0` for the first save; a mismatch → `409 GAME_REPORT_REVISION_CONFLICT`), the game is
+  `scheduled` or `returned` (`409 GAME_NOT_CAPTURABLE`) and its league date has arrived
+  (`409 GAME_NOT_STARTED`). The tournament is locked in the transaction, so two saves are serialized.
+- **One draft per game.** It belongs to the game, not to the person: a scorer assigned later finds and
+  continues it. A draft has no version number; it gets one when it is submitted. No audit entry for a
+  draft.
+- **Result.** Only `type: regular` for now. Runs 0–99 per team and innings 1–20, integers
+  (`400 VALIDATION_FAILED`). Equal runs need `tiebreak: {method: coinToss, winnerEntryId}` with one of
+  the two teams (`400 GAME_RESULT_TIED`); a tiebreak with different runs → `400 VALIDATION_FAILED`
+  (`result.tiebreak`). A coin toss in a tournament whose tiebreak is `extraInnings` →
+  `409 GAME_TIEBREAK_NOT_ALLOWED` (the winner of extra innings is the one with more runs).
+- **Participants.** At least one per team and each roster entry once (`400 GAME_PARTICIPANTS_INVALID`);
+  each player once too: a player transferred between the two teams of the game may be on both rosters
+  that day but plays for one, so two of their entries → `400 GAME_PARTICIPANTS_INVALID` with
+  `details.rosterEntryIds`, checked after the eligibility (the unique appearances index only defends
+  against a race); more than 100 → `400 VALIDATION_FAILED`. Each must be an entry of its side's team
+  that may play on the game's date: `proposed` or `approved`, or `released` on or after that date;
+  the entry may have been added after the game (decided 2026-12-31: no `from` check), but its
+  appearance only counts once the player is approved at some point; anything else →
+  `409 GAME_PARTICIPANT_INVALID` with `details.rosterEntryId`. The player and the team number are copied
+  from the entry; the client sends only `sheetNumber` (optional text, 1–10 characters, as written on the
+  sheet).
+- **Submit.** `POST …/report/submission` (scorer role; `200`, `Cache-Control: no-store`) with
+  `{gameRevision, reportRevision}`, the revisions the screen showed. One transaction, the tournament
+  locked first and then the game written. Checks, in order: the tournament and its being open, the game,
+  the assigned scorer (as when saving), the game's `revision` (`409 GAME_REVISION_CONFLICT`, before the
+  status, so a stale screen reloads), the game `scheduled` or `returned` — the sources of `submitted`
+  in `GAME_RESULT_TRANSITIONS` — (`409 GAME_NOT_CAPTURABLE`, the same code as saving: an already
+  submitted game is no longer capturable), its date reached (`409 GAME_NOT_STARTED`), a draft
+  (`404 GAME_REPORT_NOT_FOUND`) at `reportRevision` (`409 GAME_REPORT_REVISION_CONFLICT`), then every
+  rule of a save again on the stored draft, with the same codes: the roster or the tournament's tiebreak
+  may have changed since it was saved.
+- **What a submission writes.** The draft becomes version N (the highest version of the game + 1, so 1,
+  2… after each return; the unique version index backs it), `submitted` and immutable, with
+  `submittedBy` (never returned), `submittedAt` and `result.winnerEntryId` (more runs, or the coin-toss
+  winner). No draft remains: after a return, the next save creates a new one. The game moves to
+  `submitted` with the next `revision` (so a schedule edit from the old one gets
+  `409 GAME_REVISION_CONFLICT`, and one from the new one `409 GAME_RESULT_LOCKED`) and a `status` history
+  item whose reason is the code `resultSubmitted` (shown translated). Audit `gameReport.submitted` with
+  the field names only. Any failure rolls everything back. The answer is
+  `{report, game: {status, revision}}`, so the screen needs no reload. Afterwards saving answers
+  `409 GAME_NOT_CAPTURABLE` and `GET …/report` returns the submitted version.
+- **Read.** `GET …/report` returns the draft or, without one, the latest version
+  (`404 GAME_REPORT_NOT_FOUND` when there is neither). `GET …/report/roster` returns, per side, the
+  entries that may play on the game's date. Both answer the board (and super admin) and the assigned scorer;
+  anyone else of the league → `403 FORBIDDEN`. For anyone but the board a player linked by CURP and not
+  approved yet is hidden (`player: null`), as on the roster ([CURP privacy](#curp-privacy)).
+- **Screen.** Steppers for the runs, the innings, the coin-toss winner only while the runs are equal,
+  and a checklist of players per team with the optional sheet number. A returned game shows the board's
+  comment (also on the new draft that corrects it: `GET …/report` gives the draft the comment of the
+  returned version, read from it, never copied). A conflict offers "Recargar". "Enviar a revisión" is enabled only with a saved draft and no
+  unsaved change; it confirms in a dialog with the summary and "Una vez enviado no podrás cambiarlo",
+  then the page is read-only: "Enviado a revisión el …" and the summary.
+
+## Result review (board) [D] (built)
+
+From the games of the tournament the board opens "Revisar" on a `submitted` game (D9): the score, the
+players of each team with the sheet number, informational warnings (a `proposed` player, a sheet number
+different from the team number, a player the roster no longer lets play that day), then "Aprobar y
+publicar" or "Devolver al anotador", each confirmed in a dialog.
+
+- **Endpoints.** `POST …/games/:gameId/report/return` with `{gameRevision, reportRevision, comment}` and
+  `POST …/report/approval` with `{gameRevision, reportRevision}`; board (and super admin) only, `200`,
+  `Cache-Control: no-store`, answer `{report, game: {status, revision}}`.
+- **Checks, in order.** One transaction, the tournament locked first: the tournament of the league
+  (`404 TOURNAMENT_NOT_FOUND`), open (`409 TOURNAMENT_CLOSED`), the game (`404 GAME_NOT_FOUND`), its
+  `revision` (`409 GAME_REVISION_CONFLICT`), the game `submitted` (`409 GAME_STATUS_TRANSITION_INVALID`),
+  the latest version `submitted` (`404 GAME_REPORT_NOT_FOUND`) at `reportRevision`
+  (`409 GAME_REPORT_REVISION_CONFLICT`). Two boards deciding at once: the second gets
+  `409 GAME_REVISION_CONFLICT`.
+- **Return.** The comment is required once trimmed (`400 GAME_REASON_REQUIRED`, checked after the status,
+  as a game's reason) and up to 500 characters (`400 VALIDATION_FAILED`). The version becomes
+  `returned` with `reviewComment`; the game moves to `returned` (next `revision`, history reason
+  `resultReturned`). Audit `gameReport.returned` with the field names, never the comment. The comment is
+  read only by the board and the game's scorer; the scorer finds the game under "Devueltos".
+- **Approve.** Every rule of a submission runs again on the version (roster eligibility on the game's
+  date, the tournament's tiebreak), with the same codes. The version becomes `approved` (`approvedBy`,
+  `approvedAt`; never returned); the game gets `result` (score, innings, type, winner, coin toss) and
+  moves to `published` (history reason `resultPublished`); each participant gets one appearance of type
+  `scoresheet`. Audit `game.published`; when the approver is the account that submitted the version,
+  the entry carries the reason `selfApproved` (allowed, but visible). Write order: version, appearances,
+  game, audit; any failure rolls everything back. A duplicated appearance (unique index) →
+  `409 GAME_REPORT_REVISION_CONFLICT`.
+- **Visibility.** `GameResponse.result` is shown to every member of the league once the game is
+  `published`. `GET …/games/:gameId/participants` (`no-store`) returns who played, from the approved
+  version, to the board, the scorers of the league and the managers of either team; anyone else →
+  `403 FORBIDDEN`; before publication → `404 GAME_REPORT_NOT_FOUND`. The CURP privacy rule applies
+  (`player: null` for a player not approved yet, except for the board).
+- **Appearances.** One per player per game (`appearances {leagueId, gameId, playerId}` unique). They feed
+  the playoff minimum later; counting is not built yet.
+
+## Result correction (board) [D] (built)
+
+A published result never goes back to the scorer: the board corrects it. From the games of the tournament
+the board opens "Corregir resultado" on a `published` game: the capture form prefilled with the published
+version, a required reason, and a confirmation with the score before and after ("5-3 → 6-3").
+
+- **Endpoint.** `POST …/games/:gameId/report/correction` with `{gameRevision, result, participants,
+reason}` (`result` and `participants` exactly as a draft: the same limits; the client never sends the
+  player or the team number, the whitelist refuses them); board (and super admin) only, `200`,
+  `Cache-Control: no-store`, answer `{report, game: {status, revision}}` as a review.
+- **Tournament.** Allowed while the tournament is open **or finished** (a mistake found after the last
+  game is still fixed); a `cancelled` tournament → `409 TOURNAMENT_CLOSED`. The tournament is locked first
+  and then the game, as every game write.
+- **Checks, in order.** The tournament of the league (`404`), not cancelled (`409 TOURNAMENT_CLOSED`), the
+  game (`404`), its `revision` (`409 GAME_REVISION_CONFLICT`), the game `published`
+  (`409 GAME_STATUS_TRANSITION_INVALID`, the code of a review of a game in another status), the reason
+  (1–300 characters once trimmed: empty → `400 GAME_REASON_REQUIRED`, longer → `400 VALIDATION_FAILED`),
+  the latest version `approved` (`404 GAME_REPORT_NOT_FOUND`, a broken invariant), then every rule of a
+  save on the corrected report against the roster and the tournament **as they are now** (the same codes:
+  `GAME_RESULT_TIED`, `GAME_PARTICIPANTS_INVALID` with `details.rosterEntryIds` for one player marked
+  twice, `GAME_TIEBREAK_NOT_ALLOWED`, `GAME_PARTICIPANT_INVALID`), and finally that something changes: the
+  runs, the innings, the coin-toss winner or the participants (side, roster entry and sheet number, in any
+  order); otherwise `400 GAME_CORRECTION_UNCHANGED`.
+- **What it writes, in one transaction.** The approved version becomes `superseded` (kept, readable by
+  the board in the data); the correction is stored as the next version (`version` = highest + 1), `manual`,
+  directly `approved`, with `correctionReason` and the board account as both `submittedBy` and
+  `approvedBy`; the game's appearances are deleted and one `scoresheet` appearance per new participant is
+  inserted; the game keeps `published` with the new `result` (winner by runs or coin toss, the new version)
+  and a history item `{field: result, from: "5-3", to: "6-3"}` (home-away runs; a correction of only the
+  innings, the coin toss or the players keeps the same score on both sides) whose reason is the code
+  `resultCorrected`; then `game.resultCorrected` is audited with `changedFields` `result` and/or
+  `participants`. The free-text reason is never in the history every member reads nor in the audit log: it
+  stays on the version, read by the board and the game's scorer (`GET …/report`). Any failure rolls
+  everything back. Two corrections at once: the second gets `409 GAME_REVISION_CONFLICT` (or
+  `GAME_REPORT_REVISION_CONFLICT`).
+- **Visibility.** Unchanged: `GameResponse.result` shows the corrected score to every member, the
+  participants endpoint lists the new players, and `GET …/report` gives the board the corrected version.
 
 ## Schedule generation
 

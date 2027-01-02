@@ -5,6 +5,7 @@ import {
   type GameConflictDetails,
   type GameResponse,
   isCalendarDate,
+  type ScorerResponse,
   TIME_OF_DAY_PATTERN,
   type TournamentResponse,
   type UpdateGameRequest,
@@ -61,6 +62,20 @@ export function toggleUmpire(umpireIds: readonly string[], umpireId: string, che
 export function gameUmpiresChanged(game: GameResponse, values: GameFormValues): boolean {
   const stored = new Set(game.umpires.map(({ id }) => id));
   return values.umpireIds.length !== stored.size || values.umpireIds.some((id) => !stored.has(id));
+}
+
+/** A scorer a select offers; `stale` for the game's scorer that is no longer an active scorer. */
+export interface ScorerOption extends ScorerResponse {
+  readonly stale: boolean;
+}
+
+/** The active scorers, then the game's scorer when it is no longer among them. */
+export function scorerOptionsOf(active: readonly ScorerResponse[], game: GameResponse | undefined): ScorerOption[] {
+  const options = active.map((scorer) => ({ ...scorer, stale: false }));
+  const kept = game?.scorer;
+  return kept === undefined || active.some(({ userId }) => userId === kept.userId)
+    ? options
+    : [...options, { ...kept, stale: true }];
 }
 
 /** Whether the scorer of the values differs from the game's (none on both sides is no change). */

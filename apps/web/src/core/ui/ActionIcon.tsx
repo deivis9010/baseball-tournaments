@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 export type ActionIconName =
   | 'plus'
+  | 'minus'
   | 'edit'
   | 'pause'
   | 'play'
@@ -57,6 +58,7 @@ export function ActionIcon({ name }: ActionIconProps) {
 
 const PATHS: Readonly<Record<ActionIconName, ReactNode>> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
   pause: (
     <>

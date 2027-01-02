@@ -1,0 +1,5 @@
+/* The players of the review: tabular team numbers, rows at least 44 px high. */
+.review-players .list-group-item {
+  min-height: 2.75rem;
+  font-variant-numeric: tabular-nums;
+}

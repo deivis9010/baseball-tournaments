@@ -165,7 +165,7 @@ extraInningsThenCoin, maxExtraInnings}.
 | `venues`        | name, address, location, active, revision (internal)                                                                                                                                                                   |
 | `umpires`       | name, active, revision (internal)                                                                                                                                                                                      |
 | `games`         | tournamentId, scheduleId, group, round, matchday, startsAt, venueId, homeEntryId, awayEntryId, umpires[umpireId], scorerId, status, revision, changeHistory, **result**, rosterDeadlineAt, rosterReview, replaysGameId |
-| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, linescore, lines[], photos[], submittedBy, reviewComment                                                                                          |
+| `gameReports`   | gameId, version, source (manual / ai), level (quick / full), status, result, participants[], linescore, lines[], photos[], submittedBy, approvedBy, reviewComment, correctionReason                                    |
 | `boxScoreLines` | gameId, tournamentId, playerId, rosterEntryId, teamEntryId, number, sheetNumber, battingOrder, positions[], ineligible, **batting**, **pitching**                                                                      |
 | `appearances`   | tournamentId, gameId, playerId, teamEntryId, type (scoresheet / lineup / credit), reason, by                                                                                                                           |
 | `gameIssues`    | gameId, authorId, text, status, response                                                                                                                                                                               |
@@ -176,7 +176,7 @@ extraInningsThenCoin, maxExtraInnings}.
 - `umpires`: only a name per league (no account, contact data or position: umpires rotate); deactivated, never deleted. An internal `revision` (never returned) locks an umpire while a game assignment is written.
 - `games` **[D] built in B3:** `leagueId`, `tournamentId`, `homeEntryId`, `awayEntryId`, `venueId`,
   `startsAt`, `umpires`, `scorerId`, `status`, `revision`, `changeHistory`. **Planned, left out of B3:**
-  `scheduleId`, `group`, `round` and `matchday` (with the schedule generator), `result`, `rosterDeadlineAt`,
+  `scheduleId`, `group`, `round` and `matchday` (with the schedule generator), `result` (built in B4, below), `rosterDeadlineAt`,
   `rosterReview` and `replaysGameId` (with the capture and the game decisions). `scorerId` is optional: the account of an active `scorer` membership when assigned (a removed
   membership leaves it in place, see [scorer assignment](rules.md#scorer-assignment-d)), returned as
   `scorer` only to the board and the super admin.
@@ -195,10 +195,38 @@ extraInningsThenCoin, maxExtraInnings}.
   assigned ([umpire assignment](rules.md#umpire-assignment-d)). The API returns each with its name.
 - `games.status`: `scheduled` / `postponed` / `cancelled` (schedule, `GAME_STATUS_TRANSITIONS`) and
   `submitted` / `returned` / `published` (result, `GAME_RESULT_TRANSITIONS`; values introduced in B4 task
-  2, the flow that sets them comes later). `returned` replaces the earlier proposed `inReview`;
+  2, set by the capture and the review of B4 tasks 5–6). `returned` replaces the earlier proposed `inReview`;
   `suspended` is not modeled. A game in a result status has its schedule locked
-  (`409 GAME_RESULT_LOCKED`) and no longer counts for double booking.
-- `games.result`: type, homeRuns, awayRuns, winnerEntryId, inningsPlayed, offenderEntryId, decidedBy, reason.
+  (`409 GAME_RESULT_LOCKED`; only the scorer of a `returned` game may still change) and no longer counts
+  for double booking.
+- `gameReports` **[D] built in B4 (draft, submission, review and correction):** `leagueId`, `tournamentId`, `gameId`, `version`
+  (absent on the draft; 1, 2… on submitted versions), `source` (`manual`), `level` (`quick`), `status`
+  (`draft` / `submitted` / `returned` / `approved` / `superseded`), `result` (`type` `regular`, `homeRuns`, `awayRuns` 0–99,
+  `inningsPlayed` 1–20, optional `tiebreak` `{method: coinToss, winnerEntryId}`), `participants[]`
+  (`teamEntryId`, `rosterEntryId`, `playerId`, `number`, optional `sheetNumber` text of 1–10 characters),
+  `submittedBy` and `submittedAt` (set by the submission), `reviewComment` (1–500 characters, set by a
+  return), `approvedBy` and `approvedAt` (set by the approval; never returned), `revision`
+  (starts at 1, optimistic concurrency of the draft; the submission adds one), timestamps. One draft per
+  game, whoever the scorer is: a scorer assigned later continues it. Status flow: the `draft` becomes the
+  next version (`version` = highest + 1), `submitted` and immutable, with `result.winnerEntryId` set;
+  a return makes it `returned` (with the comment) and an approval `approved`. A board correction of a
+  published game (B4 task 7) adds the next version directly `approved`, with `correctionReason` (1–300
+  characters) and the board account as both `submittedBy` and `approvedBy` (same instant as `submittedAt`
+  and `approvedAt`), and turns the approved version it replaces into `superseded` (kept). A returned game
+  gets a new draft, which is shown with the comment of the returned version.
+  `playerId` and `number` are copied from the roster entry, never sent by the client; `leagueId`,
+  `source`, `level`, `playerId` and `submittedBy` are never returned. `linescore`, `lines[]` and
+  `photos[]` come with the full capture.
+- `games.result` **[D] built in B4 task 6:** set when the board publishes (and replaced by a correction,
+  task 7, with the new `reportId`, `version` and `publishedAt`): `type` (`regular`), `homeRuns`,
+  `awayRuns`, `inningsPlayed`, `winnerEntryId`, optional `tiebreak` `{method: coinToss, winnerEntryId}`,
+  plus `reportId`, `version` and `publishedAt` (stored, never returned). Every member sees the score.
+  Later: offenderEntryId, decidedBy, reason.
+- `appearances` **[D] built in B4 task 6:** `leagueId`, `tournamentId`, `gameId`, `reportId`,
+  `teamEntryId`, `rosterEntryId`, `playerId`, `number`, `type` (`scoresheet` for now), `gameDate` (league
+  date `YYYY-MM-DD`), `createdAt`. One per participant of the approved version, written in the
+  publication's transaction; a correction deletes the game's appearances and writes those of the new
+  approved version in its own transaction.
 - `result.type`: `regular` / `rainShortened` / `forfeitedByOffense` / `forfeit` / `doubleForfeit` / `voided`. No ties [D].
 - `result.tiebreak`: method (`extraInnings` / `coinToss`), decidedBy, reason.
 - `batting`: PA, AB, R, H, 2B, 3B, HR, RBI, BB, HBP, SO, SH, SF, SB, CS (in code with full names:
@@ -218,8 +246,9 @@ extraInningsThenCoin, maxExtraInnings}.
 | Unique number in the team       | `rosterEntries {leagueId, teamEntryId, number}`, partial `status: approved` |
 | Team registered once            | `teamEntries {leagueId, tournamentId, teamId}`                              |
 | One line per player and game    | `boxScoreLines {gameId, playerId}`                                          |
-| One appearance per game         | `appearances {gameId, playerId}`                                            |
-| Capture version                 | `gameReports {gameId, version}`                                             |
+| One appearance per game         | `appearances {leagueId, gameId, playerId}` (built)                          |
+| Capture version                 | `gameReports {leagueId, gameId, version}`, partial when `version` exists    |
+| One draft per game              | `gameReports {leagueId, gameId}`, partial `status: draft`                   |
 | Unique email                    | `users {email}`                                                             |
 | Category name in the league     | `categories {leagueId, name}`, name collation                               |
 | Category slug in the league     | `categories {leagueId, slug}`, partial when `slug` exists                   |
@@ -283,7 +312,9 @@ If any of these gets slow, add a cache that can be regenerated.
 ## Operations in a transaction
 
 1. **Publish:** approved capture → `boxScoreLines` + `appearances` + result + audit log.
-2. **Correct a published game:** new capture version; replaces that game's lines and appearances.
+2. **Correct a published game [D] (built for the quick capture):** new approved version, the previous one
+   `superseded`; replaces that game's appearances (and later its lines), its result, a history item and the
+   audit entry `game.resultCorrected`.
 3. **Withdraw a team:** entry `disqualified`, roster entries `released`, pending games `cancelled`. Played games do not change.
 4. **Merge players:** moves roster entries, lines and appearances; if both appear in the same game it stops and the board decides.
 5. **Forfeit by offense:** result 9-0, the player is marked `ineligible`; their lines are kept but excluded from totals, and their appearance removed.

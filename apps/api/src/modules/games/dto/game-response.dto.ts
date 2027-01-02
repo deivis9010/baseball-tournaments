@@ -8,12 +8,16 @@ import {
   type GameStatus,
   type GameUmpire,
   type GameVenue,
+  GAME_RESULT_TYPES,
+  type GameResultTiebreak,
+  type GameResultType,
   leagueDateTimeOf,
+  type PublishedGameResult,
   type ScorerResponse,
 } from '@baseball-tournaments/contracts/baseball';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TeamEntryTeamDto } from '../../team-entries/dto/team-entry-response.dto';
-import type { GameChangeRecord, GameSideView, GameView } from '../games.types';
+import type { GameChangeRecord, GamePublishedResultRecord, GameSideView, GameView } from '../games.types';
 
 /** OpenAPI description of `GameChange`: one change of one field, without who made it. */
 export class GameChangeDto implements GameChange {
@@ -75,6 +79,36 @@ export class GameSideDto implements GameSide {
   readonly team!: TeamEntryTeamDto;
 }
 
+/** OpenAPI description of `GameResultTiebreak` on a published game. */
+export class PublishedGameTiebreakDto implements GameResultTiebreak {
+  @ApiProperty({ enum: ['coinToss'] })
+  readonly method!: 'coinToss';
+
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a7f', description: 'The team entry that won the coin toss.' })
+  readonly winnerEntryId!: string;
+}
+
+/** OpenAPI description of `PublishedGameResult`: what every member sees of a published game. */
+export class PublishedGameResultDto implements PublishedGameResult {
+  @ApiProperty({ example: 5 })
+  readonly homeRuns!: number;
+
+  @ApiProperty({ example: 3 })
+  readonly awayRuns!: number;
+
+  @ApiProperty({ example: 7 })
+  readonly inningsPlayed!: number;
+
+  @ApiProperty({ enum: Object.values(GAME_RESULT_TYPES) })
+  readonly type!: GameResultType;
+
+  @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a7f', description: 'The team entry that won.' })
+  readonly winnerEntryId!: string;
+
+  @ApiPropertyOptional({ type: PublishedGameTiebreakDto, description: 'How a tie was decided.' })
+  readonly tiebreak?: PublishedGameTiebreakDto;
+}
+
 /** OpenAPI description of `GameResponse`: only public fields, instants as ISO 8601 strings in UTC. */
 export class GameResponseDto implements GameResponse {
   @ApiProperty({ example: '665f1c2e8a1b2c3d4e5f6a90' })
@@ -130,6 +164,12 @@ export class GameResponseDto implements GameResponse {
   })
   readonly changeHistory!: GameChangeDto[];
 
+  @ApiPropertyOptional({
+    type: PublishedGameResultDto,
+    description: 'The published result, for every member; absent until the board publishes it.',
+  })
+  readonly result?: PublishedGameResultDto;
+
   @ApiProperty({ format: 'date-time' })
   readonly createdAt!: string;
 
@@ -162,6 +202,20 @@ function toGameChange(change: GameChangeRecord): GameChange {
     from: change.from,
     to: change.to,
     reason: change.reason,
+  };
+}
+
+/** The public part of a published result: never which version or when (internal). */
+function toPublishedResult(result: GamePublishedResultRecord): PublishedGameResult {
+  return {
+    homeRuns: result.homeRuns,
+    awayRuns: result.awayRuns,
+    inningsPlayed: result.inningsPlayed,
+    type: result.type,
+    winnerEntryId: result.winnerEntryId,
+    ...(result.tiebreak === undefined
+      ? {}
+      : { tiebreak: { method: result.tiebreak.method, winnerEntryId: result.tiebreak.winnerEntryId } }),
   };
 }
 
@@ -199,6 +253,7 @@ export function toGameResponse(view: GameView, audience: GameResponseAudience): 
         }
       : {}),
     changeHistory: view.changeHistory.map(toGameChange),
+    ...(view.result === undefined ? {} : { result: toPublishedResult(view.result) }),
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),
   };

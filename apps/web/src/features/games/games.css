@@ -51,3 +51,13 @@
   min-width: 0;
   padding-block: 0.625rem;
 }
+
+/* The published score: tabular figures, a little larger than the team names. */
+.game-result {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-participants {
+  font-variant-numeric: tabular-nums;
+}

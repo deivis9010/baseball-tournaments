@@ -1,10 +1,16 @@
 import {
   canTransition,
+  GAME_CHANGE_FIELDS,
+  GAME_RESULT_CHANGE_REASONS,
+  GAME_RESULT_TRANSITIONS,
   GAME_STATUS_TRANSITIONS,
   GAME_STATUSES,
   type GameConflictDetails,
+  type GameResultChangeReason,
+  type GameStatus,
   LEAGUE_ROLES,
   type GameUmpireConflictDetails,
+  gameScoreLabel,
   isGameResultLocked,
   isValidGameUmpireList,
   leagueDateTimeOf,
@@ -55,6 +61,7 @@ import type {
   CreateGameInput,
   GameConflict,
   GameListFilter,
+  GamePublishedResultRecord,
   GameRecord,
   GameSchedule,
   GameScorerView,
@@ -121,8 +128,9 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    index is the last barrier of the venue rule: its duplicate key → 409 GAME_VENUE_BUSY without
  *    `details` (the failed write aborts the transaction, so the clashing game cannot be read in it).
  *
- * Editing (`update`), in this order. Allowed on `scheduled` and `postponed` games; editing the date of
- * a postponed game keeps it `postponed` (rescheduling it is a status change).
+ * Editing (`update`), in this order. Allowed on `scheduled` and `postponed` games, and on a `returned`
+ * one only to replace its scorer (step 5); editing the date of a postponed game keeps it `postponed`
+ * (rescheduling it is a status change).
  *
  * 1. The DTO (400 VALIDATION_FAILED: shapes, `startDate` and `startTime` both or neither, at least one
  *    field), then the start date exists (400 VALIDATION_FAILED on `startDate`), before the transaction.
@@ -135,7 +143,10 @@ const CREATED_FIELDS = ['tournamentId', 'homeEntryId', 'awayEntryId', 'venueId',
  *    with the current revision the caller saw the status, so it gets the status error.
  * 5. A `cancelled` game → 409 GAME_CANCELLED; a game whose result is in the review flow (`submitted`,
  *    `returned` or `published`) → 409 GAME_RESULT_LOCKED, also for a change of its umpires or scorer
- *    alone or a request that changes nothing.
+ *    alone or a request that changes nothing. One exception (`isScorerReassignment`): a `returned` game
+ *    takes a request with only a scorer id (no other field, not even an unchanged one, no reason, not
+ *    `null`), so the board can replace a scorer who can no longer resubmit. It follows the rest of the
+ *    steps as any scorer change; a returned game never takes a slot, so step 10 does not apply.
  * 6. The diff of the resulting game (`game-changes.ts`): the schedule fields, and the umpire list as a
  *    set (`diffGameUmpires`). No real change → the game as it is: nothing is written to the game or the
  *    audit log, the revision stays and a reason sent is ignored (only the tournament lock's internal
@@ -262,9 +273,10 @@ export class GamesService {
   }
 
   /**
-   * Changes the start, the venue, the teams or the umpires of a `scheduled` or `postponed` game, keeps the
-   * history of every changed schedule field and records `game.updated` (see the class comment for the
-   * order of the checks). Returns the game as it is when nothing really changes.
+   * Changes the start, the venue, the teams, the umpires or the scorer of a `scheduled` or `postponed` game
+   * (only the scorer of a `returned` one), keeps the history of every changed schedule field and records
+   * `game.updated` (see the class comment for the order of the checks). Returns the game as it is when
+   * nothing really changes.
    */
   async update(
     leagueId: string,
@@ -281,7 +293,8 @@ export class GamesService {
       if (current.status === GAME_STATUSES.CANCELLED) {
         throw new AppError(BASEBALL_ERRORS.GAME_CANCELLED, HttpStatus.CONFLICT);
       }
-      assertNotResultLocked(current);
+      // A returned game waits for its scorer to resubmit: only the scorer may change, so it can be replaced.
+      if (current.status !== GAME_STATUSES.RETURNED || !isScorerReassignment(input)) assertNotResultLocked(current);
       const next = resultingSchedule(current, {
         startsAt,
         venueId: input.venueId,
@@ -532,6 +545,143 @@ export class GamesService {
     return this.viewOne(leagueId, tournamentId, found);
   }
 
+  /**
+   * For the modules that work on a game of a tournament (the result capture): the game as stored, read
+   * with `session` when given. A missing one, or one of another league or tournament → 404
+   * GAME_NOT_FOUND. The caller checks the tournament first.
+   */
+  async findRecord(leagueId: string, tournamentId: string, id: string, session?: ClientSession): Promise<GameRecord> {
+    const found = await this.repository.findById(leagueId, tournamentId, id, session);
+    if (found === null) throw gameNotFound();
+    return found;
+  }
+
+  /**
+   * For the result capture, inside its transaction (it has locked the tournament and checked the game, its
+   * scorer and its revision): moves `game` to `submitted` along `GAME_RESULT_TRANSITIONS` (another status →
+   * 409 GAME_NOT_CAPTURABLE), with one `status` history item whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.SUBMITTED` (the web translates it; `actorId` is the scorer, never returned),
+   * and the next revision, so a screen that still has the old one (an edit, a status change) gets 409
+   * GAME_REVISION_CONFLICT instead of overwriting it. Only when the game is still at `game.revision`,
+   * otherwise 409 GAME_REVISION_CONFLICT. Not audited here: the capture records `gameReport.submitted`.
+   */
+  async markResultSubmitted(game: GameRecord, actorId: string, session: ClientSession): Promise<GameRecord> {
+    if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, GAME_STATUSES.SUBMITTED)) {
+      throw new AppError(BASEBALL_ERRORS.GAME_NOT_CAPTURABLE, HttpStatus.CONFLICT);
+    }
+    return this.moveResult(game, GAME_STATUSES.SUBMITTED, GAME_RESULT_CHANGE_REASONS.SUBMITTED, actorId, session);
+  }
+
+  /**
+   * For the board's review, inside its transaction (it has locked the tournament and checked the game's
+   * revision): moves `game` from `submitted` to `returned` (another status → 409
+   * GAME_STATUS_TRANSITION_INVALID), with a `status` history item whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.RETURNED` (the board's comment stays on the report, never in the history
+   * every member reads) and the next revision. Not audited here: the review records `gameReport.returned`.
+   */
+  async markResultReturned(game: GameRecord, actorId: string, session: ClientSession): Promise<GameRecord> {
+    assertResultTransition(game, GAME_STATUSES.RETURNED);
+    return this.moveResult(game, GAME_STATUSES.RETURNED, GAME_RESULT_CHANGE_REASONS.RETURNED, actorId, session);
+  }
+
+  /**
+   * For the board's approval, inside its transaction: moves `game` from `submitted` to `published`
+   * (another status → 409 GAME_STATUS_TRANSITION_INVALID) and stores `result`, with a `status` history item
+   * whose reason is the code `GAME_RESULT_CHANGE_REASONS.PUBLISHED` and the next revision. Not audited
+   * here: the approval records `game.published`.
+   */
+  async markResultPublished(
+    game: GameRecord,
+    result: GamePublishedResultRecord,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<GameRecord> {
+    assertResultTransition(game, GAME_STATUSES.PUBLISHED);
+    return this.moveResult(
+      game,
+      GAME_STATUSES.PUBLISHED,
+      GAME_RESULT_CHANGE_REASONS.PUBLISHED,
+      actorId,
+      session,
+      result,
+    );
+  }
+
+  /**
+   * For the board's correction of a published result, inside its transaction (it has locked the tournament
+   * and checked the game's revision): replaces the `result` of a `published` game (another status → 409
+   * GAME_STATUS_TRANSITION_INVALID), which stays `published`, with a `result` history item from the old
+   * score to the new one (`gameScoreLabel`, `5-3` → `6-3`) whose reason is the code
+   * `GAME_RESULT_CHANGE_REASONS.CORRECTED` (the board's free-text reason stays on the report version, never
+   * in the history every member reads) and the next revision. Not audited here: the correction records
+   * `game.resultCorrected`.
+   */
+  async markResultCorrected(
+    game: GameRecord,
+    result: GamePublishedResultRecord,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<GameRecord> {
+    if (game.status !== GAME_STATUSES.PUBLISHED || game.result === undefined) {
+      throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+    }
+    const draft: GameChangeDraft = {
+      field: GAME_CHANGE_FIELDS.RESULT,
+      from: gameScoreLabel(game.result),
+      to: gameScoreLabel(result),
+    };
+    return this.writeResult(game, game.status, draft, GAME_RESULT_CHANGE_REASONS.CORRECTED, actorId, session, result);
+  }
+
+  /**
+   * One move of the result flow: the new status (and the published result), one `status` history item
+   * with the reason code and `actorId` (never returned), and the next revision, so a screen that still has
+   * the old one gets 409 GAME_REVISION_CONFLICT instead of overwriting it. Only when the game is still at
+   * `game.revision`, otherwise 409 GAME_REVISION_CONFLICT.
+   */
+  private async moveResult(
+    game: GameRecord,
+    status: GameStatus,
+    reason: GameResultChangeReason,
+    actorId: string,
+    session: ClientSession,
+    result?: GamePublishedResultRecord,
+  ): Promise<GameRecord> {
+    return this.writeResult(game, status, statusDraft(game.status, status), reason, actorId, session, result);
+  }
+
+  /** The write of `moveResult` and `markResultCorrected`: one history item `draft`, conditional on the revision. */
+  private async writeResult(
+    game: GameRecord,
+    status: GameStatus,
+    draft: GameChangeDraft,
+    reason: GameResultChangeReason,
+    actorId: string,
+    session: ClientSession,
+    result?: GamePublishedResultRecord,
+  ): Promise<GameRecord> {
+    const history = toGameChangeRecords([draft], this.clock.now(), actorId, reason);
+    const write: GameUpdateData = {
+      startsAt: game.startsAt,
+      venueId: game.venueId,
+      homeEntryId: game.homeEntryId,
+      awayEntryId: game.awayEntryId,
+      status,
+      ...(result === undefined ? {} : { result }),
+    };
+    const updated = await this.repository.update(
+      game.leagueId,
+      game.tournamentId,
+      game.id,
+      game.revision,
+      write,
+      history,
+      session,
+    );
+    if (updated === null) throw revisionConflict();
+    return updated;
+  }
+
   private async viewOne(leagueId: string, tournamentId: string, game: GameRecord): Promise<GameView> {
     const [view] = await this.withReferences(leagueId, tournamentId, [game]);
     if (view === undefined) throw new Error('A game lost its view');
@@ -774,9 +924,26 @@ function toVenueBusy(error: unknown): never {
   throw isVenueStartTaken(error) ? new AppError(BASEBALL_ERRORS.GAME_VENUE_BUSY, HttpStatus.CONFLICT) : error;
 }
 
+/** A move of the result flow that `GAME_RESULT_TRANSITIONS` does not allow → 409 GAME_STATUS_TRANSITION_INVALID. */
+function assertResultTransition(game: GameRecord, status: GameStatus): void {
+  if (!canTransition(GAME_RESULT_TRANSITIONS, game.status, status)) {
+    throw new AppError(BASEBALL_ERRORS.GAME_STATUS_TRANSITION_INVALID, HttpStatus.CONFLICT);
+  }
+}
+
 /** A game whose result is in the review flow keeps its schedule → 409 GAME_RESULT_LOCKED. */
 function assertNotResultLocked(game: GameRecord): void {
   if (isGameResultLocked(game.status)) throw new AppError(BASEBALL_ERRORS.GAME_RESULT_LOCKED, HttpStatus.CONFLICT);
+}
+
+/**
+ * Whether an edit only sets a new scorer: a scorer id and nothing else but the revision (no schedule field,
+ * no umpires, no reason, and not `null`, since a returned game needs someone to resubmit it). The one
+ * edit a `returned` game takes.
+ */
+function isScorerReassignment(input: UpdateGameInput): boolean {
+  const { revision: _revision, scorerId, ...others } = input;
+  return typeof scorerId === 'string' && Object.keys(others).length === 0;
 }
 
 function gameNotFound(): AppError {

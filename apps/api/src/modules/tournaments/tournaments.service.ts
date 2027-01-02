@@ -58,6 +58,9 @@ export const SETTINGS_CHANGE_AUDIT_REASON = 'settingsChange';
 /** Statuses whose settings no longer change. */
 const CLOSED_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.FINISHED, TOURNAMENT_STATUSES.CANCELLED];
 
+/** Statuses of a tournament whose games may still change (the complement of `CLOSED_STATUSES`). */
+const OPEN_STATUSES: readonly TournamentStatus[] = [TOURNAMENT_STATUSES.DRAFT, TOURNAMENT_STATUSES.ACTIVE];
+
 /**
  * Business rules of the league's tournaments (one category in one season). It takes plain inputs,
  * string ids and the caller's `AuditContext`, returns plain records and throws `AppError` with a code.
@@ -137,6 +140,11 @@ export class TournamentsService {
   /** The tournaments of the league with these ids (a missing id or one of another league is left out). */
   findByIds(leagueId: string, ids: readonly string[]): Promise<TournamentRecord[]> {
     return this.repository.findByIds(leagueId, ids);
+  }
+
+  /** The ids of the league's open tournaments (`draft` or `active`), where games may still change. */
+  findOpenIds(leagueId: string): Promise<string[]> {
+    return this.repository.findIdsByStatus(leagueId, OPEN_STATUSES);
   }
 
   async findById(leagueId: string, id: string): Promise<TournamentRecord> {
@@ -266,6 +274,20 @@ export class TournamentsService {
     const locked = await this.repository.bumpRevision(leagueId, id, session);
     if (locked === null) throw tournamentNotFound();
     if (CLOSED_STATUSES.includes(locked.status)) {
+      throw new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT);
+    }
+    return locked;
+  }
+
+  /**
+   * As `lockOpenTournament`, for the one write a `finished` tournament still takes: the board's correction
+   * of a published result. Only a `cancelled` tournament → 409 TOURNAMENT_CLOSED (its games no longer
+   * count); a missing one or one of another league → 404 TOURNAMENT_NOT_FOUND.
+   */
+  async lockUncancelledTournament(leagueId: string, id: string, session: ClientSession): Promise<TournamentRecord> {
+    const locked = await this.repository.bumpRevision(leagueId, id, session);
+    if (locked === null) throw tournamentNotFound();
+    if (locked.status === TOURNAMENT_STATUSES.CANCELLED) {
       throw new AppError(BASEBALL_ERRORS.TOURNAMENT_CLOSED, HttpStatus.CONFLICT);
     }
     return locked;

@@ -23,6 +23,8 @@ export const myGamesEs = {
   home: 'Local',
   away: 'Visitante',
   venue: 'Estadio: {name}',
+  capture: 'Capturar',
+  captureLabel: 'Capturar {away} en {home}, {date}',
   tournament: 'Torneo: {name}',
 };
 

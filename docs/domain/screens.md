@@ -83,10 +83,63 @@ Not built: assigning games in bulk and the D7 generator.
 | N2  | Game capture | **Quick:** score, innings, umpires, participants. **Full:** box score per player. Score sheet photo [D]. Provisional players |
 
 Built for N1 (B4, task 3): the league home shows a "Mis partidos" card only to a scorer of the league;
-it opens the list of the games the board assigned to them in every tournament, grouped under "Por
+it opens the list of the games the board assigned to them in every open tournament (games of a finished
+or cancelled tournament are hidden), grouped under "Por
 capturar" (scheduled), "Devueltos" and "Enviados", each with its empty state. Each game shows its league
 date and time, both teams, the venue and the tournament. Anyone else opening the address gets the 403
-page. Not built yet: the capture action (N2) and the published games.
+page. Not built yet: the published games. "Capturar" also shows on a game whose day has not come; the
+capture page then says from which day it can be captured.
+
+Built for N2 (B4, task 4, quick capture as a draft): "Capturar" on a game to capture or returned opens
+the game (teams, date, time, venue), the runs of each team with − and + buttons (44 px) and a typed
+field, the innings played, a "Desempate" block with the coin-toss winner only while the runs are equal,
+and a fieldset per team with a checkbox per player who may play that day and, under each checked one,
+the optional number as written on the sheet. "Guardar borrador" checks the form first (the focus goes
+to the first problem), then saves and announces the time; a returned game shows the board's comment; a
+conflict or a changed game offers "Recargar". A game that can no longer be captured, or whose day has
+not come, shows a notice instead of the form.
+
+Built for N2 (B4, task 5, submission): under "Guardar borrador", "Enviar a revisión" is enabled only
+with a saved draft and no unsaved change (its help says to save first). It opens a dialog (focus kept
+inside, Esc or "Volver" return the focus to the button) with the score, the innings, the coin-toss winner
+on a tie, the players per team and "Una vez enviado no podrás cambiarlo…"; "Sí, enviar" sends it. A
+refusal shows in the dialog, with "Recargar" when the game or the draft changed. On success the page is
+read-only: "Enviado a revisión el …" (announced, with the focus) and the summary; a submitted game
+opened later shows the same. In the game's history ("Partidos de …") the status change reads "El anotador envió el
+resultado a revisión". Not built yet: umpires, the photo and the full capture.
+
+Built for D9 (B4, task 6, review): on the games of the tournament the board sees "Revisar" (a link,
+primary) only on `submitted` games. The review page shows who plays, when the scorer sent it, the
+summary, a warnings notice (a proposed player, a different sheet number, a player the roster no longer
+allows; informational only), the players of each team with the sheet number, then "Aprobar y publicar"
+(primary) and "Devolver al anotador". Approving confirms in a dialog ("lo verá toda la liga y cada
+jugador sumará una aparición"); returning asks for a required comment (the field takes the focus when
+empty or too long). A refusal shows in the dialog, with "Recargar" when the screen is out of date. On
+success the page says what happened (announced, with the focus) and links back to the games. A game
+not waiting for review shows a notice instead. A published game in the list shows the score, the
+innings and the coin-toss winner of a tie to every member, and "Ver jugadores" (`aria-expanded`, loads
+on first open) to the board, the scorers and the managers of either team. The history reads "La
+directiva devolvió el resultado al anotador" and "La directiva aprobó y publicó el resultado". On a
+`returned` game the board sees only "Cambiar anotador" (open tournament): a dialog names the game, says
+the new scorer continues the saved draft and the old one loses it, and offers the league's active
+scorers (the current one preselected, marked if no longer a scorer; no "Sin anotador", no reason). The
+same scorer closes without sending; a refusal shows in the dialog, with "Recargar" when the screen is out
+of date; success is announced. Not built
+yet: the photo next to the capture and the runs by inning. When an approval is refused because of the
+players (`GAME_PARTICIPANTS_INVALID`, `GAME_PARTICIPANT_INVALID`) the dialog adds that approving again will
+not fix it and points to "Devolver al anotador".
+
+Built for D9 (B4, task 7, correction): on a `published` game the board sees "Corregir resultado" (a
+secondary link) in the games of the tournament, also when the tournament is finished, never when it is
+cancelled, and never for a scorer or a manager. The correction page shows the published score and the
+capture form prefilled with it (steppers, innings, coin toss on a tie, players with their sheet numbers),
+then "Motivo de la corrección" (required, up to 300 characters, with a counter; `aria-invalid` and the error
+tied with `aria-describedby`). "Revisar corrección" checks the form (the first field with a problem takes
+the focus) and that something changed ("No cambiaste nada…"), then confirms in a dialog with "Marcador
+(Fake Lions-Fake Bears): 5-3 → 6-3" (home team first), the summary and the reason. A conflict says "Alguien más cambió este partido
+mientras lo corregías…" with "Recargar". On success the page says "Corregiste el resultado: 5-3 → 6-3."
+(announced, with the focus). In the history the item reads "Marcador (local-visitante): 5-3 → 6-3" and "La
+directiva corrigió el resultado publicado".
 
 ### Manager
 

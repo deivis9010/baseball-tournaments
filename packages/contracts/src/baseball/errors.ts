@@ -128,6 +128,19 @@ export const ROSTER_ERROR_CODES = {
  * result is in the review flow (`submitted`, `returned` or `published`), so its schedule, status, umpires
  * and scorer no longer change. `GAME_SCORER_INVALID`: the scorer
  * set on a game is not an active account with a `scorer` membership of the league.
+ *
+ * Capture of the result (the scorer's report): `GAME_NOT_CAPTURABLE`: the game is not `scheduled` or
+ * `returned`. `GAME_NOT_STARTED`: the league date of the game has not arrived yet.
+ * `GAME_REPORT_NOT_FOUND`: the game has no report yet. `GAME_REPORT_REVISION_CONFLICT`: the draft changed
+ * after the revision the save is based on (or someone saved the first draft meanwhile).
+ * `GAME_RESULT_TIED`: equal runs without a valid tiebreak (a winner that is one of the two teams).
+ * `GAME_TIEBREAK_NOT_ALLOWED`: the tournament does not decide ties by coin toss.
+ * `GAME_PARTICIPANTS_INVALID`: a team without participants, a participant of neither team, a roster
+ * entry repeated, or one player marked twice through two roster entries (`details.rosterEntryIds`). `GAME_PARTICIPANT_INVALID`: a roster entry that may not play for that side that day
+ * (`details.rosterEntryId`).
+ *
+ * Correction of a published result (board): `GAME_CORRECTION_UNCHANGED`: the corrected report has the
+ * same score, innings, coin toss and participants (with their sheet numbers) as the published one.
  */
 export const GAME_ERROR_CODES = {
   GAME_NOT_FOUND: 'GAME_NOT_FOUND',
@@ -143,6 +156,15 @@ export const GAME_ERROR_CODES = {
   GAME_CANCELLED: 'GAME_CANCELLED',
   GAME_RESULT_LOCKED: 'GAME_RESULT_LOCKED',
   GAME_SCORER_INVALID: 'GAME_SCORER_INVALID',
+  GAME_NOT_CAPTURABLE: 'GAME_NOT_CAPTURABLE',
+  GAME_NOT_STARTED: 'GAME_NOT_STARTED',
+  GAME_REPORT_NOT_FOUND: 'GAME_REPORT_NOT_FOUND',
+  GAME_REPORT_REVISION_CONFLICT: 'GAME_REPORT_REVISION_CONFLICT',
+  GAME_RESULT_TIED: 'GAME_RESULT_TIED',
+  GAME_TIEBREAK_NOT_ALLOWED: 'GAME_TIEBREAK_NOT_ALLOWED',
+  GAME_PARTICIPANTS_INVALID: 'GAME_PARTICIPANTS_INVALID',
+  GAME_PARTICIPANT_INVALID: 'GAME_PARTICIPANT_INVALID',
+  GAME_CORRECTION_UNCHANGED: 'GAME_CORRECTION_UNCHANGED',
 } as const;
 
 /** Every error code of the baseball domain, grouped by area above. */

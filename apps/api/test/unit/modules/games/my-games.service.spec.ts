@@ -100,7 +100,10 @@ describe('MyGamesService', () => {
   let repository: { findPageOfScorer: jest.Mock<GamesRepository['findPageOfScorer']> };
   let organizations: { hasActiveMembership: jest.Mock<OrganizationsService['hasActiveMembership']> };
   let entries: { findViews: jest.Mock<TeamEntriesService['findViews']> };
-  let tournaments: { findByIds: jest.Mock<TournamentsService['findByIds']> };
+  let tournaments: {
+    findByIds: jest.Mock<TournamentsService['findByIds']>;
+    findOpenIds: jest.Mock<TournamentsService['findOpenIds']>;
+  };
   let venues: { findByIds: jest.Mock<VenuesService['findByIds']> };
 
   beforeEach(async () => {
@@ -120,6 +123,7 @@ describe('MyGamesService', () => {
           buildTournament(TOURNAMENT_B, 'Fake Cup'),
         ]),
       ),
+      findOpenIds: jest.fn(() => Promise.resolve([TOURNAMENT_A, TOURNAMENT_B])),
     };
     venues = { findByIds: jest.fn(() => Promise.resolve([VENUE])) };
     const moduleRef = await Test.createTestingModule({
@@ -138,7 +142,13 @@ describe('MyGamesService', () => {
   it('lists the page of the caller’s games with their tournament, teams and venue', async () => {
     const page = await service.findPage(LEAGUE_ID, SCORER_ID, DEFAULT_FILTER, REQUEST);
 
-    expect(repository.findPageOfScorer).toHaveBeenCalledWith(LEAGUE_ID, SCORER_ID, DEFAULT_FILTER, REQUEST);
+    expect(repository.findPageOfScorer).toHaveBeenCalledWith(
+      LEAGUE_ID,
+      SCORER_ID,
+      [TOURNAMENT_A, TOURNAMENT_B],
+      DEFAULT_FILTER,
+      REQUEST,
+    );
     expect(page).toMatchObject({ total: 7, page: 2, limit: 5 });
     expect(page.items.map(({ id, status, tournament }) => ({ id, status, tournament }))).toEqual([
       { id: GAME_A.id, status: 'scheduled', tournament: { id: TOURNAMENT_A, name: 'Fake Aluminum Cup' } },
@@ -170,6 +180,30 @@ describe('MyGamesService', () => {
 
   it('answers an empty page, without reading games, when the scorer membership is gone', async () => {
     organizations.hasActiveMembership.mockResolvedValue(false);
+
+    const page = await service.findPage(LEAGUE_ID, SCORER_ID, DEFAULT_FILTER, REQUEST);
+
+    expect(page).toEqual({ items: [], total: 0, page: 2, limit: 5 });
+    expect(repository.findPageOfScorer).not.toHaveBeenCalled();
+  });
+
+  it('asks only for the games of the league’s open tournaments', async () => {
+    tournaments.findOpenIds.mockResolvedValue([TOURNAMENT_B]);
+
+    await service.findPage(LEAGUE_ID, SCORER_ID, DEFAULT_FILTER, REQUEST);
+
+    expect(tournaments.findOpenIds).toHaveBeenCalledWith(LEAGUE_ID);
+    expect(repository.findPageOfScorer).toHaveBeenCalledWith(
+      LEAGUE_ID,
+      SCORER_ID,
+      [TOURNAMENT_B],
+      DEFAULT_FILTER,
+      REQUEST,
+    );
+  });
+
+  it('answers an empty page, without reading games, when the league has no open tournament', async () => {
+    tournaments.findOpenIds.mockResolvedValue([]);
 
     const page = await service.findPage(LEAGUE_ID, SCORER_ID, DEFAULT_FILTER, REQUEST);
 

@@ -17,6 +17,11 @@ import { RequireSession } from '../core/session/RequireSession';
 import { AccountsCard } from '../core/users/components/AccountsCard';
 import { AccountsPage } from '../core/users/pages/AccountsPage';
 import { CategoriesPage } from '../features/categories/pages/CategoriesPage';
+import { CAPTURE_SEGMENT, GAME_ID_PARAM } from '../features/game-capture/game-capture-paths';
+import { GameCapturePage } from '../features/game-capture/pages/GameCapturePage';
+import { CORRECTION_SEGMENT, REVIEW_SEGMENT } from '../features/game-review/game-review-paths';
+import { GameCorrectionPage } from '../features/game-review/pages/GameCorrectionPage';
+import { GameReviewPage } from '../features/game-review/pages/GameReviewPage';
 import { TournamentGamesPage } from '../features/games/pages/TournamentGamesPage';
 import { ROLES_SEGMENT } from '../features/league-roles/league-roles-paths';
 import { LeagueRolesPage } from '../features/league-roles/pages/LeagueRolesPage';
@@ -250,12 +255,29 @@ export const routes: RouteObject[] = [
                         children: [
                           { path: `players/${CURP_SEARCH_SEGMENT}`, element: <CurpSearchPage /> },
                           { path: `teams/:${TEAM_ID_PARAM}/${MANAGERS_SEGMENT}`, element: <TeamManagersPage /> },
+                          {
+                            // The review of a submitted result; the API checks the board again.
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${REVIEW_SEGMENT}`,
+                            element: <GameReviewPage />,
+                          },
+                          {
+                            // The correction of a published result; the API checks the board again.
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${CORRECTION_SEGMENT}`,
+                            element: <GameCorrectionPage />,
+                          },
                         ],
                       },
                       {
-                        // A scorer of the league only: their own games; anyone else sees the 403.
+                        // A scorer of the league only: their own games and their capture; anyone else sees the
+                        // 403. The API also checks that the scorer is the game's.
                         element: <RequireLeagueScorer />,
-                        children: [{ path: MY_GAMES_SEGMENT, element: <MyGamesPage /> }],
+                        children: [
+                          { path: MY_GAMES_SEGMENT, element: <MyGamesPage /> },
+                          {
+                            path: `tournaments/:${TOURNAMENT_ID_PARAM}/games/:${GAME_ID_PARAM}/${CAPTURE_SEGMENT}`,
+                            element: <GameCapturePage />,
+                          },
+                        ],
                       },
                       {
                         // Super admin only (the list carries account emails); the board sees the 403.

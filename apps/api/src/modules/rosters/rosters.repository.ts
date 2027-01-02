@@ -180,6 +180,30 @@ export class RostersRepository {
     }
   }
 
+  /**
+   * Every entry of these team entries, whatever its status, by team entry then number (then `_id`): the
+   * roster of both sides of a game for its capture. One `$in` range per entry on the
+   * `{leagueId, teamEntryId, number, _id}` index; the `$in` is wrapped with `mongoose.trusted()`, the ids
+   * are stored ones. No ids → no query.
+   */
+  async findInTeamEntries(
+    leagueId: string,
+    teamEntryIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<RosterEntryRecord[]> {
+    if (teamEntryIds.length === 0) return [];
+    const found = await this.rosterEntryModel
+      .find({
+        leagueId,
+        teamEntryId: mongoose.trusted({ $in: teamEntryIds.map((id) => new mongoose.Types.ObjectId(id)) }),
+      })
+      .sort({ teamEntryId: 1, ...ROSTER_SORT })
+      .session(session ?? null)
+      .lean<RosterEntryStored[]>()
+      .exec();
+    return found.map(toRosterEntryRecord);
+  }
+
   /** One page of a team entry's roster, by number. */
   async findPage(leagueId: string, teamEntryId: string, request: PageRequest): Promise<Page<RosterEntryRecord>> {
     const query = { leagueId, teamEntryId };

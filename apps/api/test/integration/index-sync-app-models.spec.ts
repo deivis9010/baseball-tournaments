@@ -16,7 +16,9 @@ import { Membership } from '../../src/core/organizations/schemas/membership.sche
 import { Organization } from '../../src/core/organizations/schemas/organization.schema';
 import { PlatformLock } from '../../src/core/users/schemas/platform-lock.schema';
 import { User } from '../../src/core/users/schemas/user.schema';
+import { Appearance } from '../../src/modules/appearances/schemas/appearance.schema';
 import { Category } from '../../src/modules/categories/schemas/category.schema';
+import { GameReport } from '../../src/modules/game-reports/schemas/game-report.schema';
 import { Game } from '../../src/modules/games/schemas/game.schema';
 import { PlayerIdentity } from '../../src/modules/players/identity/schemas/player-identity.schema';
 import { Player } from '../../src/modules/players/schemas/player.schema';
@@ -34,9 +36,11 @@ import { captureOutput } from '../helpers/cli-fixtures';
  * here. This spec lives outside `core/` because, like `src/sync-indexes.ts`, it loads the whole app.
  */
 const PRODUCTION_MODELS = [
+  Appearance.name,
   AuditLog.name,
   Category.name,
   Game.name,
+  GameReport.name,
   Membership.name,
   Organization.name,
   PasswordSetupToken.name,
@@ -121,6 +125,11 @@ describe('sync-indexes on AppModule in production (integration)', () => {
     expect(await games.indexExists('leagueId_1_venueId_1_startsAt_1')).toBe(true);
     expect(await games.indexExists('leagueId_1_umpires_1_startsAt_1')).toBe(true);
     expect(await games.indexExists('leagueId_1_scorerId_1_startsAt_1__id_1')).toBe(true);
+    const reports = connection.model(GameReport.name).collection;
+    expect(await reports.indexExists('leagueId_1_gameId_1_version_1')).toBe(true);
+    expect(await reports.indexExists('leagueId_1_gameId_1')).toBe(true);
+    const appearances = connection.model(Appearance.name).collection;
+    expect(await appearances.indexExists('leagueId_1_gameId_1_playerId_1')).toBe(true);
     const after = await service.run('diff');
     expect(
       after.models.every((model) => model.status === 'ok' && model.toCreate.length + model.toDrop.length === 0),

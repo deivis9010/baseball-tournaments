@@ -1,8 +1,11 @@
 import {
   GAME_CHANGE_FIELDS,
   GAME_LIMITS,
+  GAME_REPORT_LIMITS,
+  GAME_RESULT_TYPES,
   GAME_STATUSES,
   type GameChangeField,
+  type GameResultType,
   type GameStatus,
 } from '@baseball-tournaments/contracts/baseball';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
@@ -45,6 +48,72 @@ export class GameChangeFields {
 
 export const GameChangeSchema = SchemaFactory.createForClass(GameChangeFields);
 
+const isInteger = { validator: Number.isInteger, message: '{PATH} must be an integer' } as const;
+
+/** `{ method, winnerEntryId }` of a published tie decided by coin toss. */
+@Schema({ _id: false, versionKey: false })
+export class GamePublishedTiebreakFields {
+  @Prop({ type: String, required: true, enum: ['coinToss'] })
+  method!: 'coinToss';
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  winnerEntryId!: Types.ObjectId;
+}
+
+/**
+ * The published result (`GamePublishedResultRecord`): the score of the approved version with the limits
+ * of `GAME_REPORT_LIMITS`, the winner, the tiebreak of a tie, and the version published (`reportId`,
+ * `version`) and when (`publishedAt`).
+ */
+@Schema({ _id: false, versionKey: false })
+export class GamePublishedResultFields {
+  @Prop({
+    type: Number,
+    required: true,
+    min: GAME_REPORT_LIMITS.runs.min,
+    max: GAME_REPORT_LIMITS.runs.max,
+    validate: isInteger,
+  })
+  homeRuns!: number;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: GAME_REPORT_LIMITS.runs.min,
+    max: GAME_REPORT_LIMITS.runs.max,
+    validate: isInteger,
+  })
+  awayRuns!: number;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: GAME_REPORT_LIMITS.innings.min,
+    max: GAME_REPORT_LIMITS.innings.max,
+    validate: isInteger,
+  })
+  inningsPlayed!: number;
+
+  @Prop({ type: String, required: true, enum: Object.values(GAME_RESULT_TYPES) })
+  type!: GameResultType;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  winnerEntryId!: Types.ObjectId;
+
+  /** Only on a tie; `default: undefined` stores nothing otherwise. */
+  @Prop({ type: SchemaFactory.createForClass(GamePublishedTiebreakFields), default: undefined })
+  tiebreak?: GamePublishedTiebreakFields;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  reportId!: Types.ObjectId;
+
+  @Prop({ type: Number, required: true, min: 1, validate: isInteger })
+  version!: number;
+
+  @Prop({ type: Date, required: true })
+  publishedAt!: Date;
+}
+
 /**
  * A game of a tournament (`docs/domain/data-model.md`). `leagueId` is the organization of the route,
  * and every query filters by it; `tournamentId`, both team entries and the venue point to documents of
@@ -56,7 +125,8 @@ export const GameChangeSchema = SchemaFactory.createForClass(GameChangeFields);
  * position: umpires rotate), empty until they are assigned. `scorerId` is the account of the scorer (a core membership of
  * the league with the `scorer` role when it was assigned), absent until one is. `revision` starts at 1 and grows with every change of the
  * game, for optimistic concurrency like `players.revision`. `changeHistory` keeps one
- * `GameChangeFields` item per changed field of every edit, oldest first.
+ * `GameChangeFields` item per changed field of every edit, oldest first. `result` is set when the board
+ * publishes the game (`GamePublishedResultFields`).
  *
  * `createdAt`/`updatedAt` are set by `timestamps`; `versionKey` is off, so no `__v` is stored. The `!`
  * on the properties only tells TypeScript that Mongoose fills them.
@@ -101,6 +171,10 @@ export class Game {
 
   @Prop({ type: [GameChangeSchema], default: [] })
   changeHistory!: GameChangeFields[];
+
+  /** Set by the publication; absent before (`default: undefined` stores nothing). */
+  @Prop({ type: SchemaFactory.createForClass(GamePublishedResultFields), default: undefined })
+  result?: GamePublishedResultFields;
 }
 
 export type GameDocument = HydratedDocument<Game>;

@@ -1,4 +1,5 @@
 import type { ErrorDetails } from '../core/index.js';
+import type { GameResultTiebreak, GameResultType } from './game-reports.js';
 import type { ScorerResponse } from './scorers.js';
 import type { TeamEntryTeam } from './team-entries.js';
 import type { StatusTransitions } from './transitions.js';
@@ -23,7 +24,8 @@ export type GameStatus = (typeof GAME_STATUSES)[keyof typeof GAME_STATUSES];
 /**
  * The statuses of a game whose result is in the review flow (captured, sent back or published). Its
  * schedule is locked: editing it, changing its status, its umpires or its scorer answers 409
- * GAME_RESULT_LOCKED.
+ * GAME_RESULT_LOCKED. One exception: the board may replace the scorer of a `returned` game (a request
+ * with only a new `scorerId`), so someone can resubmit it.
  */
 export const GAME_RESULT_STATUSES = [
   GAME_STATUSES.SUBMITTED,
@@ -120,6 +122,19 @@ export interface GameVenue {
   readonly name: string;
 }
 
+/**
+ * The result of a published game as every member sees it: the score, the innings, how it ended, the team
+ * entry that won (more runs, or the coin toss on a tie) and, on a tie, how it was decided.
+ */
+export interface PublishedGameResult {
+  readonly homeRuns: number;
+  readonly awayRuns: number;
+  readonly inningsPlayed: number;
+  readonly type: GameResultType;
+  readonly winnerEntryId: string;
+  readonly tiebreak?: GameResultTiebreak;
+}
+
 /** One side of a game: the team entry of the tournament and its team, to draw its name and colors. */
 export interface GameSide {
   readonly entryId: string;
@@ -157,6 +172,11 @@ export interface GameResponse {
   readonly scorer?: ScorerResponse;
   /** Changes of the schedule, oldest first; visible to every member of the league. */
   readonly changeHistory: readonly GameChange[];
+  /**
+   * The published result, visible to every member of the league; absent until the board publishes it
+   * (a captured, submitted or returned result stays with the board and the assigned scorer).
+   */
+  readonly result?: PublishedGameResult;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -181,8 +201,9 @@ export interface CreateGameRequest {
 
 /**
  * Fields of a game whose change is kept in its `changeHistory` and needs a reason: the schedule (edited
- * with `UpdateGameRequest`) and the status (changed with `ChangeGameStatusRequest`). Stable values: they
- * are stored, so a value is never renamed.
+ * with `UpdateGameRequest`), the status (changed with `ChangeGameStatusRequest`) and the published result
+ * (corrected by the board, `CorrectGameReportRequest`). Stable values: they are stored, so a value is never
+ * renamed.
  */
 export const GAME_CHANGE_FIELDS = {
   STARTS_AT: 'startsAt',
@@ -190,14 +211,38 @@ export const GAME_CHANGE_FIELDS = {
   HOME_ENTRY_ID: 'homeEntryId',
   AWAY_ENTRY_ID: 'awayEntryId',
   STATUS: 'status',
+  RESULT: 'result',
 } as const;
 
 export type GameChangeField = (typeof GAME_CHANGE_FIELDS)[keyof typeof GAME_CHANGE_FIELDS];
 
 /**
+ * The `reason` of the history items the result flow writes (not typed by a person): a stable code the web
+ * translates. Stored, so a value is never renamed.
+ */
+export const GAME_RESULT_CHANGE_REASONS = {
+  SUBMITTED: 'resultSubmitted',
+  RETURNED: 'resultReturned',
+  PUBLISHED: 'resultPublished',
+  CORRECTED: 'resultCorrected',
+} as const;
+
+export type GameResultChangeReason = (typeof GAME_RESULT_CHANGE_REASONS)[keyof typeof GAME_RESULT_CHANGE_REASONS];
+
+/**
+ * The score of a result as the history stores it (`GAME_CHANGE_FIELDS.RESULT`): home runs, a hyphen, away
+ * runs (`5-3`). The innings and the coin toss are not part of it: a correction of only those keeps the
+ * same text on both sides of the history item.
+ */
+export function gameScoreLabel(result: { readonly homeRuns: number; readonly awayRuns: number }): string {
+  return `${String(result.homeRuns)}-${String(result.awayRuns)}`;
+}
+
+/**
  * One change of one field of a game. `from` and `to` are the previous and the new value: an ISO 8601
- * instant in UTC for `startsAt`, a `GameStatus` for `status`, an id for the others. All the items of one request share `at` and
- * `reason`. Who made the change is stored but never returned.
+ * instant in UTC for `startsAt`, a `GameStatus` for `status`, the score (`gameScoreLabel`, `5-3`) for
+ * `result`, an id for the others. All the items of one request share `at` and `reason`. Who made the
+ * change is stored but never returned.
  */
 export interface GameChange {
   /** ISO 8601 instant in UTC. */
